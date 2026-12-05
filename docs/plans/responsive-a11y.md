@@ -1,0 +1,524 @@
+# Plan: Visual direction, membership page refresh, responsive and accessibility pass
+
+Going live, step 6 in `docs/spec.md` ("Responsive and accessibility pass"; the brief calls it step 5,
+milestone 6). Branch `feat/visual-direction`, from `main` at `a46221b`. This file covers three PRs,
+merged in this order:
+
+1. `feat/visual-direction`: tokens, fonts, radii, button shape, header and wordmark. No page layout
+   changes.
+2. `feat/membership-page-refresh`: the member `/account/membership` page.
+3. `fix/responsive-a11y`: the audit and its fixes. It runs last, so it covers the new UI.
+
+Each step below fits in one conversation. It names the model (Sonnet for mechanical steps, Opus for
+design and audit work), the files, the tests and the manual check. Every step ends with `/verify`
+(tsc, lint, tests) before its commit; steps that touch layout, fonts or Suspense also run
+`npm run build`.
+
+## Context
+
+The UI foundation (`docs/plans/ui-foundation.md`) shipped black, orange and white tokens on a white
+page, Geist everywhere, `rounded-lg` buttons and a header with underlined links. The approved mockup
+(desktop and phone screenshots attached to the brief) changes the look:
+- a light grey page with white cards;
+- uppercase condensed headings;
+- larger card radii and pill buttons;
+- a dark header with a two-tone wordmark and a centered pill nav.
+
+It also redesigns the member membership page around a period progress card. The spec asks for a
+responsive and accessibility pass, tested on real phones against staging, before the notifications
+milestone.
+
+## Decisions
+
+| # | Decision |
+|---|---|
+| 1 | **Tokens keep their names.** The mockup colours map onto the existing `:root` tokens (table below). No parallel tokens. `.dark` stays as it is: its values are not shipped, and the contrast test passes for it with the one new pair (decision 3). |
+| 2 | **New surface roles.** The page background is no longer white, so `muted`/`secondary` (`#f4f4f5`) now match the page. Hover surfaces and skeletons move to `accent` (`#e4e4e7`), which shows on both the page and on cards. Primitives that paint `bg-background` and expect white (the outline button, the field separator label) switch to `bg-card`. |
+| 3 | **One new contrast pair:** `primary` on `header` (the wordmark's second word and the active nav pill's surroundings): 6.36:1. `link` is never placed on `accent` (4.08:1). That is a rule, not a test pair. |
+| 4 | **Display font:** Barlow Condensed 800 through `next/font/google`, like Geist. CSS variable `--font-barlow-condensed`, exposed as the single token `--font-display` (`@theme inline`). One `@utility display-heading` in `globals.css` (`font-display font-extrabold uppercase leading-none`, slight tracking) is applied only by `PageHeader`, `SectionHeader`, `CardTitle`, `CardTitleHeading` and the new `StatTile` value. Pages never use it directly. Source text stays in sentence case; `uppercase` is CSS only, so screen readers don't spell words out. Only at 18 px and up: condensed 800 is hard to read when small. So `CardTitle` at `size="sm"` (16 px) stays in Geist semibold without `display-heading`: small cards are the dense ones (admin totals, compact rows), where Geist reads better than a bigger condensed title. |
+| 5 | **Licence and CSP.** Barlow Condensed is under the SIL Open Font License 1.1 ("Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)"; designer Jeremy Tribby; checked in `google/fonts` `ofl/barlowcondensed` on 2026-12-05). OFL allows bundling and self-hosting. `next/font` downloads the files at build time and serves them from `/_next/static/media`, so `font-src 'self'` already covers them. No CSP change. The build needs to reach Google Fonts, as it already does for Geist (CI `check` job and Vercel). |
+| 6 | **Radius:** `--radius` goes from `0.5rem` to `0.75rem`. Cards, DataTable cards and dialogs (`rounded-xl` = 1.4 × radius) become 16.8 px, inputs and alerts (`rounded-lg`) 12 px. No class changes in pages; skeletons that copy `rounded-xl` follow automatically. |
+| 7 | **Buttons are pills:** `rounded-full` in the `buttonVariants` base class, `font-semibold`. Icon buttons become circles. Sizes stay (`sm` h-8, `default` h-10, `lg` h-11) until the audit's target-size step (PR 3) decides. |
+| 8 | **Wordmark from `brand.ts`:** `APP_NAME_PARTS = ["Rack", "Lane"] as const` and `APP_NAME = APP_NAME_PARTS.join("")`, so `app-name.test.ts` still finds the name only in `brand.ts`. A rename stays a one-line edit (the parts line). A `Wordmark` component renders the parts as two adjacent spans, the second in `text-primary`, uppercased by CSS. The link text is the name itself, read as one word. |
+| 9 | **Header:** near-black bar (`header` `#161618`). Wordmark on the left. From `md` up, the main nav is a centered pill group: `MAIN_NAV` items (Membership; Admin for admins), the active item a filled `primary` pill with `aria-current="page"`. On the right is the account pill: initials avatar (decorative, `aria-hidden`) and short name ("Sami K."), linking to `/account`. The `Account` link leaves the center group, so it isn't shown twice. Signed out: "Sign in" and "Join", where Join becomes an outline pill on dark. On the sign-up page it would otherwise be a second filled button next to the form's submit (the PR 2 rule). |
+| 10 | **Phone navigation: the Sheet stays** (decided 2026-12-05), restyled to the new tokens. A bottom tab bar comes with milestone 3 (see below). |
+| 11 | **Period progress counts local calendar days** from the local day of `currentPeriodStart` to `periodLastDay(currentPeriodEnd)`, both inclusive. Manual extensions only move `currentPeriodEnd` (`manual.ts`), so this span is the whole paid coverage. Approved freezes move the end, so they lengthen the span. "Days left" is `Y − X` (whole days after today), matching the mockup ("Day 31 of 92", "61 days left"). After renewals `Y` covers all of them (a monthly plan started 5 Nov and extended twice runs to 5 Feb: "Day 40 of 93"; a yearly plan started 6 Dec 2026 and extended once runs to 6 Dec 2028: "Day 400 of 732"). That still reads sensibly, because "days left" and the end date carry the meaning; step 2.1 tests it. |
+| 12 | **One filled action per screen** on the member page, chosen by a pure, tested function; all other actions are outline. Dialog confirm buttons are their own screen and may stay filled. |
+| 13 | **The membership page's `<h1>` is the base plan's name**, with the eyebrow inside it: `<h1><span>Your membership</span> 3-Month Plan</h1>`, read as "Your membership, 3-Month Plan". It needs data, so the header moves inside the `<Suspense>`. Without a current base membership it reads "Membership". The metadata title stays "Membership". |
+| 14 | **Forced colours (Windows High Contrast):** with `forced-colors: active`, backgrounds are replaced by system colours, so anything shown only by its fill disappears. Pill buttons keep their `border border-transparent` (forced colours draw it in `ButtonText`). The active nav pill and the progress bar fill also get a transparent border. A `@media (forced-colors: active)` block in `globals.css` gives `[aria-current=page]` nav pills and the bar fill system colours (`Highlight` / `HighlightText`, `forced-color-adjust: none` on the fill only). The system colours live in that block, so no arbitrary colour classes land in files `no-raw-styles.test.ts` scans. |
+
+## Token mapping (`:root`) and contrast
+
+Ratios by the WCAG 2.x formula used in `tests/ui/theme-contrast.test.ts` (computed 2026-12-05). Every
+pair passes. Values marked *proposed* are not in the brief; they keep the zinc family consistent or
+replace a role the new background breaks.
+
+| Token | Old | New | Checked pairs |
+|---|---|---|---|
+| `background` | `#ffffff` | `#f4f4f5` | foreground 17.16, muted-foreground 7.03, link 4.71, link-hover (`#9a3412`) 6.65, destructive 5.89 |
+| `foreground`, `card-foreground`, `popover-foreground`, `secondary-foreground` | `#0a0a0a` | `#111113` | on card/popover 18.86, on secondary 17.16 |
+| `card`, `popover` | `#ffffff` | `#ffffff` | muted-foreground 7.73, link 5.18 |
+| `secondary`, `muted` | `#f5f5f5` | `#f4f4f5` | muted-foreground on muted 7.03, link on muted 4.71 |
+| `accent` *(proposed)* | `#f5f5f5` | `#e4e4e7` | accent-foreground (`#111113`) 14.86 |
+| `accent-foreground` | `#0a0a0a` | `#111113` | (above) |
+| `muted-foreground` | `#525252` | `#52525b` | (above) |
+| `primary` | `#f97316` | `#ff6b2c` | primary-foreground 6.92; **primary on header 6.36 (new pair)** |
+| `primary-foreground` | `#0a0a0a` | `#0b0b0c` | on primary-hover 5.53 |
+| `primary-hover` | `#ea580c` | `#ea580c` (kept) | (above) |
+| `link` / `link-hover` | `#c2410c` / `#9a3412` | kept | (above) |
+| `border` | `#e5e5e5` | `#e4e4e7` | decorative only |
+| `input` *(proposed)* | `#737373` | `#71717a` | vs background 4.40, vs card 4.83 (3.0 needed) |
+| `ring` | `#ea580c` | kept | vs background 3.24, card 3.56, header 5.08 (3.0 needed) |
+| `header` | `#0a0a0a` | `#161618` | header-foreground (`#ffffff`) 18.07 |
+| `header-border` | `#262626` | `#26272b` | decorative |
+| `header-muted` *(proposed)* | `#a3a3a3` | `#a1a1aa` | 7.05 |
+| `header-active` *(proposed)* | `#fb923c` | `#ff6b2c` | 6.36 (orange text on dark, e.g. a bottom tab later) |
+| `success` / `success-subtle` | `#166534` / `#f0fdf4` | `#166534` / `#dcfce7` | 6.49 |
+| `warning` / `warning-subtle` | `#854d0e` / `#fefce8` | `#92400e` / `#fef3c7` | 6.37 |
+| `status-pending` / `-foreground` *(proposed)* | `#fef9c3` / `#854d0e` | `#fef3c7` / `#92400e` | 6.37 (the mockup's "Pending" pill) |
+| `status-expired` *(proposed)* | `#f5f5f5` | `#f4f4f5` | status-expired-foreground (`#404040`) 9.43 |
+| `status-active` | `#dcfce7` / `#166534` | unchanged (already the mockup's) | 6.49 |
+
+`destructive*`, `info*` and the other status tones stay. Not text, so not tested: the progress bar
+fill (`primary`) against its track (`border`) is 2.24:1. WCAG 1.4.11 doesn't apply, because the same
+information is always shown as text next to the bar (PR 2). `viewport.themeColor` becomes `#161618`.
+
+## Phone navigation: bottom tab bar or Sheet (decided: Sheet)
+
+| | Bottom tab bar (members, below `md`) | Sheet (today, restyled) |
+|---|---|---|
+| Reach | One tap, thumb zone, current section always visible | Two taps; sections hidden until opened |
+| Destinations today | Only two real member sections: Membership and Account. "Home" would be the marketing page; Classes and check-in don't exist yet | Fits any number |
+| Admins and trainers | Still need the Sheet (or a "More" tab) for admin sections, so two patterns | One pattern for every role |
+| WCAG | Fixed bar covers content: needs bottom padding, `scroll-padding-bottom` (2.4.11 focus not obscured), safe-area insets (`viewport-fit=cover`); takes ~64 px of a 320 px-wide landscape or 200%-zoom viewport; the Android keyboard can push it over form fields | Modal: focus trap, Escape, focus return, already tested and Activity-safe |
+| Cost | New component, nav config, layout padding, tests | Restyle only |
+
+**Decided: keep the Sheet in this milestone**, restyled to the new tokens (pill links, avatar plus menu
+icon as the trigger, `aria-label="Open menu"`). The bottom tab bar comes with milestone 3, when
+members have four sections (Check in, Membership, Classes, Account). The Sheet then stays as "More"
+for admin sections.
+
+## PR 1: `feat/visual-direction`
+
+### Step 1.1 (Sonnet): plan
+- Commit this file: `docs: plan visual direction, membership refresh and a11y pass`.
+
+### Step 1.2 (Sonnet): tokens and surfaces
+- `src/app/globals.css`: the token table above; `--radius: 0.75rem`.
+- `src/components/ui/button.tsx`:
+  - `outline` to `bg-card hover:bg-accent`;
+  - `ghost` and `secondary` hovers to `accent`.
+- `src/components/ui/skeleton.tsx`: `bg-accent`.
+- `src/components/ui/field.tsx`: separator label to `bg-card`.
+- `src/components/ui/card.tsx`: `ring-1 ring-border`.
+- `src/components/data-table.tsx`: cards and table frame to `ring-border`, so they match the card
+  border.
+- Grep `bg-background`, `bg-muted` and `ring-foreground/10` in `src/components` and check each spot
+  by hand.
+- `src/app/layout.tsx`: `themeColor: "#161618"`.
+- Tests: `tests/ui/theme-contrast.test.ts` adds `["primary", "header", TEXT]` (it also passes for
+  `.dark`: `#fb923c` on `#000000`). Never lower a threshold. If a value fails, pick the nearest
+  passing one and update the table here.
+- Manual: `npm run dev`, then at 375 and 1280 px:
+  - cards are visible on the grey page;
+  - outline buttons are white on cards;
+  - skeletons are visible;
+  - focus rings show on the page, on cards and in the header.
+
+### Step 1.3 (Sonnet): display font
+- Before coding, read `node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md`
+  (variable fonts, `weight` required for static fonts, Tailwind v4 `@theme inline`) and
+  `01-getting-started/13-fonts.md`.
+- `src/app/layout.tsx`: `Barlow_Condensed({ weight: "800", subsets: ["latin"], variable:
+  "--font-barlow-condensed" })`. Defaults: `display: "swap"`, preload, `adjustFontFallback`.
+- `globals.css`: `--font-display: var(--font-barlow-condensed)` in `@theme inline`, and the
+  `display-heading` utility (decision 4).
+- Apply the utility in these places only:
+  - `PageHeader` h1: `text-4xl sm:text-5xl`;
+  - `SectionHeader` h2: `text-2xl`;
+  - `CardTitle`: `text-lg`; at `size="sm"` it keeps Geist `text-base font-semibold`, without
+    `display-heading` (decision 4);
+  - `CardTitleHeading`: `text-3xl`.
+- Tests: `src/components/page-header.test.tsx` checks that h1/h2 carry `display-heading` and that
+  their text is not uppercased in the markup. A `CardTitle` markup test checks the default size has
+  `display-heading` and `size="sm"` doesn't.
+- Manual: `npm run build`. Then check headings on auth, account and an admin list at 320 px: long
+  plan or member names wrap and are never cut off.
+
+### Step 1.4 (Sonnet): pill buttons
+- `button.tsx`: `rounded-full`, `font-semibold`.
+- Check that `buttonVariants` links (`Pagination`, auth footers, landing) and `ConfirmDialog`
+  triggers still align in rows. Row actions in DataTable cards wrap with `flex-wrap`.
+- Tests: existing suites only (no class assertions on `rounded-lg` today; grep the tests to
+  confirm).
+- Manual: admin memberships list and member detail at 768 px. Row actions fit or wrap; nothing
+  overflows.
+
+### Step 1.5 (Opus): header and wordmark
+- `src/lib/brand.ts`: `APP_NAME_PARTS` (decision 8).
+- `src/components/layout/wordmark.tsx`.
+- `src/lib/display-name.ts`:
+  - `initials(name)`: first grapheme of the first and last word, `Intl.Segmenter`, so Arabic and
+    accented names work;
+  - `shortName(name)`: first name plus last initial, or the single word.
+- `nav.ts`: a `pill` variant replaces the `header` variant's underline (h-9, `rounded-full`,
+  `aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground`).
+- `site-header.tsx`:
+  - a three-column grid from `md` up: wordmark, centered `<nav aria-label="Main">` pill group (in a
+    `bg-header-foreground/5` capsule), and the account pill (`AccountPill` link with
+    `aria-current` on `/account`);
+  - signed out: Join as the outline pill.
+- `mobile-nav.tsx`:
+  - trigger shows avatar plus `MenuIcon`, `aria-label="Open menu"`;
+  - Sheet links get the pill style;
+  - Account stays in the Sheet's list.
+- Forced colours (decision 14):
+  - the `pill` nav variant gets `border border-transparent`;
+  - `globals.css` gets the `@media (forced-colors: active)` block for `[aria-current=page]` pills;
+  - pill buttons keep the base `border border-transparent`, and the `header` button variant keeps it
+    too.
+- Tests:
+  - `src/lib/brand.test.ts`: the parts join to `APP_NAME` and each is non-empty;
+  - `wordmark.test.tsx`: link text equals `APP_NAME`, second span has `text-primary`;
+  - `display-name.test.ts`: one word, three words, Arabic, emoji or combining marks, extra spaces;
+  - `nav.test.ts` updated for the variant, including the transparent border on the `pill` variant;
+  - a button markup test: every variant keeps a `border` class.
+- Manual: Chrome DevTools > Rendering > "Emulate CSS media feature forced-colors: active". The active
+  nav pill, pill buttons (filled and outline) and the Sheet trigger stay visible and distinct.
+- **Checkpoint:** you review the header signed out, as a member and as an admin at 375 and 1280 px,
+  plus the mobile Sheet. Wait for your OK or token changes.
+
+### Step 1.6 (Sonnet): docs
+- `CLAUDE.md` UI section:
+  - new token roles (decision 2, the `link`-not-on-`accent` rule);
+  - `--font-display` and `display-heading` (only through the shared headers);
+  - `--radius`, pill buttons;
+  - `APP_NAME_PARTS` and `Wordmark`, the header layout.
+- `docs/plans/ui-foundation.md`: one line under the palette table saying it is superseded by this
+  plan's table.
+
+## PR 2: `feat/membership-page-refresh`
+
+Scope: `/account/membership` only. No business rules change. One read model gains a field (step 2.1).
+No check-in UI (milestone 3): the mockup's orange Check in card and "Show check-in code" button are
+left out, and the Manage card takes the full width.
+
+### What the page shows (top to bottom)
+1. **Header** (decision 13) with the `MembershipStatusBadge` on the right.
+2. **Period card** (`PeriodCard`) for the current base membership:
+   - top row: the big number (`StatTile` value style, `text-link`) "61" with "days left", and
+     "Day 31 of 92" on the right;
+   - the bar;
+   - "Started 5 Nov 2026" on the left;
+   - "Ends **4 Feb 2027** end of day" on the right. The day and the time are split through a new
+     `periodEndParts(end, tz)` → `{ day, time }` (`time` is "end of day" or "until 23:00").
+     `formatPeriodEnd` is rebuilt on it, so its output doesn't change.
+   - Under the bar, when relevant: "Frozen until 17 Jan 2027" (inside a freeze), or "Includes a
+     freeze, 10 to 17 Jan 2027 (8 days)" (an approved future freeze).
+3. **Stat tiles** (`StatTile`, two tiles in two columns at every width; a lone tile takes the full
+   width). There is no Member since tile (decided 2026-12-05).
+   - Freeze days left: "30 of 30", sub "per 12 months", plus "8 days waiting for approval" while a
+     request is pending. Owner of a plan with freezes only.
+   - Last payment: amount, sub "Cash, 5 Nov 2026". The latest paid or partly refunded payment on
+     this membership from the viewer's own payments, so partners never see it.
+4. **Manage card**:
+   - intro "Travelling or injured? Pause your membership and the days are added back to the end."
+     (owner, freezes on plan);
+   - open freezes as status panels (below);
+   - the not-on-plan or no-days-left line;
+   - the partner subsection (unchanged behaviour);
+   - actions: "Request a freeze" (disclosure), "Payment history" (outline link to `#payments`, when
+     there are payments), Leave membership for a partner.
+5. Add-ons (Class Pack, Class Trial): one compact `PeriodCard` each, with credits left.
+6. Free trials, Change plan or Join at the front desk, Payments (`id="payments"`), Past memberships:
+   as today, restyled by PR 1.
+
+`PageContainer` becomes `default` width (`max-w-5xl`) for the tile grid. That supersedes decision 7
+of `memberships-ui.md`: payments and past memberships show as tables from `@2xl`, cards below.
+
+### Period card states
+| Membership | Shows |
+|---|---|
+| Recurring or rolling, running | Days left, Day X of Y, bar, start and end as above. Last day: "Last day" instead of "0 days left". `X` is clamped to `1..Y`. |
+| Approved future freeze | As above; `Y` already includes the freeze days; the "Includes a freeze" line. |
+| Frozen now (`FROZEN` display status) | Frozen badge; the bar keeps counting calendar days; "Frozen until {last day}. Your end date already includes these days." |
+| Day Pass, Gym Trial (`endsAtClosing`) | No bar (1 of 1 says nothing). Big text "Today", then "Valid until closing (21:00)" or "until the end of the day" (`closingText`). |
+| Class Trial, Class Pack (add-ons, rolling) | Compact card: bar as for rolling plans (Class Trial: 8 local days), plus "Credits left: N". |
+| Past due (Stripe, later) | Past due badge; bar as for running; no extra logic now. |
+| Ended | Not a period card: it is in Past memberships as today. With no current membership, the existing empty state, and the h1 reads "Membership". |
+
+The bar is a shared `ProgressBar` (`src/components/progress-bar.tsx`): a `div` with
+`role="progressbar"`, `aria-label="Membership period"`, `aria-valuemin=1`, `aria-valuemax=Y`,
+`aria-valuenow=X` and `aria-valuetext="Day 31 of 92, 61 days left, ends 4 Feb 2027"`. The visible
+text stays. The width has no transition (nothing animates on load). The track and the fill have a
+transparent border, and the fill uses the forced-colours rule (decision 14), so the bar stays visible
+in Windows High Contrast.
+
+### Freeze status panels
+- An open freeze (requested or approved, not started) is a `StatusPanel` (new shared component: a
+  muted inset panel inside a card).
+- **Requested:**
+  - the badge;
+  - "Freeze 10 to 17 Jan 2027 (8 days)";
+  - "Waiting for front desk approval. Your end date moves when it is approved.";
+  - "Cancel request" (outline sm; existing `CancelFreezeButton`, label per status).
+- **Approved:** the same panel with "Approved. Your end date has moved to 4 Feb 2027." and "Cancel
+  freeze".
+- Completed, rejected and lapsed freezes go in a "Freeze history" list under the panels, with the
+  rejection reason as today.
+- Freeze label: `FREEZE_STATUS.REQUESTED` becomes "Pending" (the mockup; admins already see a
+  "Pending freezes" queue), app-wide.
+- Date text: `freezeDaysText` becomes "10 to 17 Jan 2027 (8 days)", "28 Jan to 3 Feb 2027" and "28 Dec
+  2026 to 3 Jan 2027", built from `formatLocal` parts. It applies app-wide, admin included: "to"
+  reads better than a dash in screen readers.
+
+### Request a freeze (disclosure)
+- A shared client `Disclosure` (`src/components/disclosure.tsx`): a `Button` with `aria-expanded`
+  and `aria-controls`. Opening moves focus to the first field; "Cancel" collapses the panel and
+  returns focus to the trigger.
+- It reveals the existing `FreezeRequestForm` in place, with no form changes.
+- After a successful request the form unmounts, because `freezeRequest` turns null while a freeze is
+  open, and the result shows in `ActionResults` as today.
+- Open state survives Activity hiding. That matches the guide's "panels the user set up" case and
+  CLAUDE.md's rule that forms keep state.
+
+### Primary action
+`primaryMemberAction(view)` in `display.ts` returns one of:
+- `request_freeze`;
+- `start_trial:GYM`;
+- `start_trial:CLASS`;
+- `send_invite`;
+- `null`.
+
+That is the priority order, among the actions present. That one button gets `variant="default"`;
+every other action, including the second trial and the invite submit, is outline.
+
+### Steps
+**Step 2.1 (Opus): read model and helpers**
+- `queries.ts`: `MyMembership.freezeDays: { left, cap, pendingDays } | null`, for the owner of a
+  running recurring base on a plan with a cap above 0. It is computed with `freezeDaysLeft` for a
+  freeze ending on the earliest start day (the same lower bound as the form), whether or not a
+  freeze is open. It is null for partners.
+- `display.ts`: `periodProgress(m, tz, now)` (a discriminated union for the table's states),
+  `periodEndParts`, the `freezeDaysText` format, `lastPaymentFor`, `primaryMemberAction`.
+- `status-badge.tsx`: the label.
+- Tests:
+  - `display.test.ts`:
+    - Day X of Y on the first, a middle and the last day;
+    - Day X of Y after two manual extensions (`extendPeriod` twice on a monthly plan): `Y` spans the
+      start day to the last extended day, `X` keeps counting from the original start, and days left
+      equals the days to the new end;
+    - `Y` spanning several renewals (a yearly plan renewed once, over a 29 Feb): the value text
+      still reads "Day N of Y, M days left, ends {date}", with no month or year arithmetic leaking
+      into it;
+    - a midnight end;
+    - across both Beirut DST changes;
+    - an approved freeze lengthening Y;
+    - inside a freeze;
+    - Day Pass;
+    - Class Trial 8 days;
+    - clamping;
+    - the freeze text across a month and a year;
+    - every primary-action branch.
+  - `queries.test.ts`: `freezeDays` with a pending freeze, after an approved one, for a partner
+    (null), on a no-freeze plan (null).
+  - Status badge and admin tests updated for "Pending".
+
+**Step 2.2 (Sonnet): shared components**
+- `ProgressBar`, `StatTile`, `StatusPanel`, `Disclosure`.
+- `PageHeader` gains `eyebrow?` (rendered inside the h1, decision 13) and `actions` placement on
+  phones.
+- Markup tests for each, including the progress bar's ARIA attributes and the transparent borders on
+  its track and fill. Behaviour checked by hand: Disclosure focus (Escape not needed), and the bar in
+  emulated forced colours.
+
+**Step 2.3 (Opus): the page**
+- `membership-view.tsx`, `membership-card.tsx` (split into `period-card.tsx`, `stat-tiles.tsx`,
+  `manage-card.tsx` as needed), `membership-actions.tsx` (variants from `primaryMemberAction`, cancel
+  labels), `page.tsx` (header into the view, skeleton matching the new layout).
+- Tests: update `membership-card.test.tsx` and `membership-view.test.tsx`:
+  - the progressbar attributes;
+  - the two tiles for an owner, and both hidden for a partner;
+  - the pending panel with its cancel button;
+  - exactly one `variant=default` button for an owner with a freeze available and a Class Trial
+    offer;
+  - the h1 text with and without a base membership.
+- **Checkpoint:** you review at 320, 375, 768 and 1280 px, with the throwaway `.local/` fixture script
+  (as in `memberships-ui.md`) for owner, partner, pending and approved freeze, Day Pass, and Class
+  Trial.
+
+**Step 2.4 (Sonnet): docs**
+- `CLAUDE.md`: the new components, `periodProgress`, the primary action rule.
+- `docs/spec.md` Membership pages (member): period card, tiles, freeze status panels.
+- `memberships-ui.md`: decision 7 superseded note.
+
+## PR 3: `fix/responsive-a11y`
+
+### Audit method (step 3.1, Opus)
+- `docker compose up -d`, `npm run dev`. The Playwright MCP (`.mcp.json`) drives the installed
+  Chrome.
+- **You sign in** in the MCP browser for each role. I never type passwords.
+- Fixture data from the `.local/` script: you create the accounts through sign-up, and the script
+  takes their emails.
+- Every page at 320, 375, 768 and 1280 px (`browser_resize`). 200% zoom is checked as 640 px CSS
+  width at 1280, plus browser zoom by hand once.
+- Keyboard only through `browser_press_key`.
+- Snapshots (accessibility tree) for names, roles, headings and landmarks.
+- Results go in a **Findings** section appended to this file: one table per page (viewport,
+  criterion, finding, severity, fix step). Nothing is fixed in this step; you review the list first.
+- `.playwright-mcp/` (MCP screenshots and snapshots, untracked today) goes into `.gitignore` in this
+  step.
+
+Pages and states:
+- Auth:
+  - `/sign-in`, `/sign-up`, `/forgot-password`, `/verify-email`;
+  - `/reset-password` (valid and invalid token);
+  - error states and success views (`focusTitle`).
+- Account:
+  - `/account`;
+  - `/account/membership` in every PR 2 state, plus the empty state and the trial dialogs.
+- Invite, `/invite/membership/[token]` and `/invite/trainer/[token]`:
+  - signed out;
+  - wrong account;
+  - matching account;
+  - accepted;
+  - expired or withdrawn.
+- Admin:
+  - `/admin/members` and `/admin/members/[userId]` (record payment, switch dialog, extend);
+  - `/admin/memberships` and `/admin/memberships/[id]` (void, refund and reject dialogs);
+  - `/admin/payments`, `/admin/users`, `/admin/trainers`.
+- Other: `/`, the not-found UI, the mobile Sheet, every `ConfirmDialog`.
+
+### WCAG 2.2 AA checklist (what is checked, how)
+| Criterion | Check |
+|---|---|
+| 1.4.10 Reflow | 320 px: `document.documentElement.scrollWidth <= innerWidth` on every page (`browser_evaluate`); tables become cards; long emails and names wrap |
+| 1.4.4 Resize text / 200% zoom | 1280 px at 200%: no clipped text, no overlapping header |
+| 2.1.1 / 2.1.2 Keyboard, no trap | Tab through each page and dialog; Sheet and dialogs trap only while open; Escape closes |
+| 2.4.3 Focus order, 2.4.7 Focus visible | Order follows layout; ring visible on grey, white and dark surfaces |
+| Dialogs return focus | Trigger, or `finalFocus` (results region) when the trigger is gone |
+| 2.5.8 Target size | Every target at least 24 px with spacing; aim for 44 px on touch: proposal `pointer-coarse:` sizes (`sm` → h-10, default → h-11) in `buttonVariants`, nav links h-11 |
+| 3.3.1 / 3.3.2 / 4.1.3 Labels, errors, status | Every control labelled; errors linked by `aria-describedby` and focused (`showFieldErrors`); results in live regions |
+| 1.3.1 / 2.4.6 Headings, landmarks | One h1 per page, no skipped levels, one `<main>`, named `<nav>`s |
+| 2.4.1 Bypass blocks | Skip link (missing today) |
+| 2.4.2 Page titled | Every route has a title; detail pages ("Member", "Membership") checked for usefulness |
+| 2.3.3 / prefers-reduced-motion | Sheet and dialog animations, skeleton pulse |
+| 1.4.1 Use of colour | Status badges carry text; progress has text; links distinguishable (underline) |
+| 1.4.3 / 1.4.11 Contrast | Covered by the token test; spot-check anything off-token |
+| Forced colours (Windows High Contrast; supports 1.4.11) | With `forced-colors: active` emulated: the active nav pill, pill buttons (filled, outline, header), the progress bar fill, status badges and focus rings stay visible and distinct (decision 14) |
+| 2.4.11 Focus not obscured | Nothing sticky or fixed today (the Sheet was kept); the admin sidebar is `sticky` but beside the content, not over it |
+
+### Fixes already known (step 3.2, Sonnet)
+- **Skip link:** "Skip to content" as the first element in `<body>`, visible on focus. It targets
+  `id="main-content"` with `tabIndex={-1}` on `PageContainer`, `CenteredPage`, the landing `<main>`
+  and the admin pages' `<main>`. Best done as a shared `Main` component so the id lives in one place.
+- **Reduced motion:** a `@media (prefers-reduced-motion: reduce)` block in `globals.css` that
+  removes animations and transitions (tw-animate-css enter/exit, `animate-pulse`).
+- **Target sizes:** the `pointer-coarse:` proposal above, if the audit confirms it.
+- Tests:
+  - `src/app/layout.test.tsx` (skip link first, target exists in each main wrapper);
+  - `tests/ui/page-titles.test.ts`: every `page.tsx` under `src/app` exports `metadata` with a
+    `title` (scan, like `no-raw-styles`).
+
+### Carried items (step 3.3, Sonnet)
+- Password hint on sign-up and reset: "At least 10 characters. Don't reuse a password from another
+  site." Built from `PASSWORD_MIN_LENGTH` as one shared constant in `src/lib/auth/schemas.ts`. No
+  strength meter, no dependency.
+- Test: `auth-forms.test.tsx` asserts the hint and its `aria-describedby` link on both forms.
+
+### Per-page fixes (step 3.4, Opus; may split into 3.4a/b by area)
+- From the approved findings list. Each fix gets a markup test where it is structural (headings,
+  labels, attributes); visual fixes are rechecked in the MCP at the failing width.
+
+### Automated checks (step 3.5, Sonnet; A and B approved 2026-12-05)
+- Pin both as exact devDependencies: `axe-core` (the version already in the lockfile) and
+  `eslint-plugin-jsx-a11y@6.10.2`.
+- A: a small script under `scripts/` (or a snippet in this plan) that the audit injects through
+  `browser_run_code_unsafe`. Its results are added to the Findings tables.
+- B: turn on the plugin's recommended rules in `eslint.config.mjs` after the Next configs. If it
+  reports more than about 20 existing issues, list them here and ask before fixing. Otherwise fix
+  them in this step, with a test where the fix is structural.
+
+The options as compared when choosing:
+| Option | What it catches | Cost and dependencies |
+|---|---|---|
+| A. `axe-core` run through the Playwright MCP during the audit (`browser_run_code_unsafe` injects it) | Rendered DOM: contrast, names, ARIA, landmarks, on real pages and states | `axe-core` as an explicit devDependency (it is already in `node_modules` only as a transitive dependency of `eslint-plugin-jsx-a11y`; MPL-2.0, no deps). Manual runs only, nothing in CI |
+| B. `eslint-plugin-jsx-a11y` recommended rules in `eslint.config.mjs` | Static JSX: missing alt or labels, bad ARIA, interactive divs | Already used through `eslint-config-next` (a subset); turning on the full set means importing it directly, so pin it (6.10.2) as a devDependency. Runs in CI lint for free |
+| C. `@axe-core/playwright` + Playwright Test in CI | Regressions on every PR | Playwright Test, browser download in CI (minutes), a running app with seeded DB in the `test` job. This is the E2E suite CLAUDE.md says doesn't exist yet |
+| D. `jest-axe`/`vitest-axe` on `renderMarkup` output | Static markup only, no CSS | jsdom plus the axe wrapper; low value |
+
+Chosen: A and B now; C comes with the first E2E work.
+
+### Your manual checks (step 3.6, you)
+- **NVDA + Chrome on Windows:**
+  - sign-up and sign-in errors;
+  - the membership page (progressbar value text, status panels, disclosure);
+  - a confirm dialog;
+  - the admin record-payment switch.
+- **TalkBack (Android) or VoiceOver (iOS):** the same member flows.
+- **Windows High Contrast** (Settings > Accessibility > Contrast themes, e.g. "Night sky" and
+  "Desert"):
+  - the header with the active nav pill;
+  - filled and outline pill buttons;
+  - the membership page's progress bar and status badges;
+  - focus rings;
+  - a confirm dialog.
+- **Invite accept flow:**
+  - with JavaScript and without (DevTools "Disable JavaScript": the accept form posts as a plain
+    form);
+  - after accepting, the hard navigation lands on the "Invite accepted" card, and focus and reading
+    start at the page top or the heading.
+- **Real phones on staging after merge:** member membership page, auth forms with the on-screen
+  keyboard, Sheet. Report anything back as a follow-up fix.
+
+### Step 3.7 (Sonnet): docs
+- `CLAUDE.md`: skip link and `Main`, reduced motion, target sizes, a11y tooling (if added),
+  `.playwright-mcp/` ignored.
+- `docs/spec.md`: Non-functional requirements gain "WCAG 2.2 AA"; Going live step 6 marked done once
+  your real-phone checks pass.
+
+## Docs to update (summary)
+- `CLAUDE.md` UI section: steps 1.6, 2.4, 3.7 (including the forced-colours rule: state shown by a
+  fill also gets a transparent border or a system colour).
+- `docs/spec.md`: member page wording (2.4), WCAG target and milestone status (3.7).
+- `docs/plans/ui-foundation.md` and `docs/plans/memberships-ui.md`: superseded notes.
+- `docs/security.md`: no row changes expected. Fonts are self-hosted and the CSP is unchanged
+  (A02/A05 stay). Re-check at the end of PR 1.
+
+## Risks
+- **Grey page background:** anything that assumed `bg-background` is white looks wrong. Decision 2
+  and the grep in step 1.2 cover the known spots; the PR 1 checkpoint catches the rest.
+- **Condensed uppercase headings:** with long user-provided text (plan and member names) they are
+  harder to read and wrap more. Kept to headings 18 px and up; checked at 320 px.
+- **Build-time font download:** needs Google Fonts reachable from CI and Vercel. Geist already does
+  this; a network failure fails the build loudly, not the site.
+- **The h1 moves inside Suspense** on the membership page: the prerendered shell has no h1 until data
+  streams in (the skeleton holds its place).
+- **Read model change** (`freezeDays`): must stay owner-only. The partner test covers it.
+- **"Requested" → "Pending" and the freeze date format** change admin pages too; their tests move
+  with them.
+- **Pill buttons** are wider: crowded admin rows may wrap. Checked at 768 px in step 1.4.
+- **Forced colours:** fills vanish under Windows High Contrast. Decision 14, the emulation checks in
+  steps 1.5 and 2.2, and your check in 3.6 cover it.
+- **`eslint-plugin-jsx-a11y` recommended set** may flag many existing spots; more than about 20 means
+  stop and ask (step 3.5).
+
+## Out of scope
+- Logo, landing page redesign (only its shared components restyle), dark mode.
+- Check-in UI (QR, occupancy, the orange card), Classes, a "Home" tab, and the bottom tab bar
+  (milestone 3).
+- An E2E test suite.
+- Redesigning admin pages beyond what tokens, fonts and shapes change.
+- Email template styling.
+
+## Decisions taken on review (2026-12-05)
+1. Phone navigation: keep the Sheet; no bottom tab bar in this milestone.
+2. The proposed token values (accent, input, header-muted, header-active, status-pending,
+   status-expired) are accepted.
+3. Freeze label "Pending" and the "10 to 17 Jan 2027" date format apply app-wide, admin included.
+4. No "Member since" tile: two tiles (Freeze days left, Last payment), two columns on phones.
+5. Automated checks A (`axe-core` through the MCP) and B (`eslint-plugin-jsx-a11y` recommended
+   rules), both pinned as devDependencies in step 3.5.
+6. `CardTitle` at `size="sm"` stays in Geist semibold (decision 4).
+7. Forced colours added: decision 14, steps 1.5 and 2.2, the checklist, and your checks in 3.6.
+8. Step 2.1 tests Day X of Y after two manual extensions and across several renewals.
