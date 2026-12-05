@@ -71,24 +71,24 @@
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate.
  */
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  --background: #ffffff;
-  --foreground: #0a0a0a;
+  --background: #f4f4f5;
+  --foreground: #111113;
   --card: #ffffff;
-  --card-foreground: #0a0a0a;
+  --card-foreground: #111113;
   --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
+  --popover-foreground: #111113;
 
-  --primary: #f97316;
-  --primary-foreground: #0a0a0a;
+  --primary: #ff6b2c;
+  --primary-foreground: #0b0b0c;
   --primary-hover: #ea580c;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #0a0a0a;
-  --muted: #f5f5f5;
-  --muted-foreground: #525252;
-  --accent: #f5f5f5;
-  --accent-foreground: #0a0a0a;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #111113;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #e4e4e7;
+  --accent-foreground: #111113;
   --link: #c2410c;
   --link-hover: #9a3412;
 
@@ -96,21 +96,21 @@
   --destructive-foreground: #ffffff;
   --destructive-subtle: #fef2f2;
   --success: #166534;
-  --success-subtle: #f0fdf4;
-  --warning: #854d0e;
-  --warning-subtle: #fefce8;
+  --success-subtle: #dcfce7;
+  --warning: #92400e;
+  --warning-subtle: #fef3c7;
   --info: #1e40af;
   --info-subtle: #eff6ff;
 
-  --border: #e5e5e5;
-  --input: #737373;
+  --border: #e4e4e7;
+  --input: #71717a;
   --ring: #ea580c;
 
-  --header: #0a0a0a;
+  --header: #161618;
   --header-foreground: #ffffff;
-  --header-muted: #a3a3a3;
-  --header-active: #fb923c;
-  --header-border: #262626;
+  --header-muted: #a1a1aa;
+  --header-active: #ff6b2c;
+  --header-border: #26272b;
 
   --status-active: #dcfce7;
   --status-active-foreground: #166534;
@@ -118,12 +118,12 @@
   --status-frozen-foreground: #075985;
   --status-past-due: #fee2e2;
   --status-past-due-foreground: #991b1b;
-  --status-expired: #f5f5f5;
+  --status-expired: #f4f4f5;
   --status-expired-foreground: #404040;
   --status-cancelled: #ede9fe;
   --status-cancelled-foreground: #5b21b6;
-  --status-pending: #fef9c3;
-  --status-pending-foreground: #854d0e;
+  --status-pending: #fef3c7;
+  --status-pending-foreground: #92400e;
 }
 
 .dark {

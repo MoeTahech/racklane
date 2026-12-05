@@ -36,7 +36,7 @@ export function DataTable<T>({
 }) {
   return (
     <div className="@container/data-table">
-      <div className="@2xl/data-table:overflow-hidden @2xl/data-table:rounded-xl @2xl/data-table:bg-card @2xl/data-table:text-card-foreground @2xl/data-table:ring-1 @2xl/data-table:ring-foreground/10">
+      <div className="@2xl/data-table:overflow-hidden @2xl/data-table:rounded-xl @2xl/data-table:bg-card @2xl/data-table:text-card-foreground @2xl/data-table:ring-1 @2xl/data-table:ring-border">
         <table role="table" aria-label={label} className="block w-full text-sm @2xl/data-table:table">
           <thead role="rowgroup" className="sr-only @2xl/data-table:not-sr-only @2xl/data-table:table-header-group">
             <tr role="row" className="border-b">
@@ -60,7 +60,7 @@ export function DataTable<T>({
               <tr
                 key={rowKey(row)}
                 role="row"
-                className="flex flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 @2xl/data-table:table-row @2xl/data-table:rounded-none @2xl/data-table:border-b @2xl/data-table:bg-transparent @2xl/data-table:p-0 @2xl/data-table:ring-0 @2xl/data-table:transition-colors @2xl/data-table:last:border-b-0 @2xl/data-table:hover:bg-muted/50"
+                className="flex flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-border @2xl/data-table:table-row @2xl/data-table:rounded-none @2xl/data-table:border-b @2xl/data-table:bg-transparent @2xl/data-table:p-0 @2xl/data-table:ring-0 @2xl/data-table:transition-colors @2xl/data-table:last:border-b-0 @2xl/data-table:hover:bg-accent/50"
               >
                 {columns.map((column) => (
                   <DataTableCell key={column.id} column={column} row={row} />
