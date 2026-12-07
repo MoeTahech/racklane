@@ -262,3 +262,25 @@
     @apply bg-background font-sans text-foreground;
   }
 }
+
+/*
+ * Forced colours (Windows High Contrast) drop author backgrounds, so a current page shown only
+ * by its fill would vanish. System colours are kept there; they live only in this block.
+ * `forced-color-adjust: none` on the current link, because the browser's Canvas text backplate
+ * would otherwise hide HighlightText; everything inside it is set to system colours here.
+ */
+@media (forced-colors: active) {
+  [data-slot="nav-link"][aria-current="page"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+    outline-color: CanvasText;
+  }
+
+  [data-slot="initials-avatar"] {
+    background-color: Canvas;
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+}

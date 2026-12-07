@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isNavItemActive, navLinkVariants, type NavItem, type NavLinkVariant } from "./nav";
+import { NavLinkContent } from "./nav-links-fallback";
 
 /**
  * Nav links with the current page marked. `usePathname` suspends under dynamic params, so
@@ -11,10 +12,12 @@ import { isNavItemActive, navLinkVariants, type NavItem, type NavLinkVariant } f
 export function NavLinks({
   items,
   variant,
+  withIcons = false,
   onNavigate,
 }: {
   items: readonly NavItem[];
   variant: NavLinkVariant;
+  withIcons?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -23,10 +26,11 @@ export function NavLinks({
       key={item.href}
       href={item.href}
       onNavigate={onNavigate}
+      data-slot="nav-link"
       aria-current={isNavItemActive(item, pathname) ? "page" : undefined}
       className={navLinkVariants({ variant })}
     >
-      {item.label}
+      <NavLinkContent item={item} withIcon={withIcons} />
     </Link>
   ));
 }

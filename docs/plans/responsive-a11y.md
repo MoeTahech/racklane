@@ -40,12 +40,12 @@ milestone.
 | 6 | **Radius:** `--radius` goes from `0.5rem` to `0.75rem`. Cards, DataTable cards and dialogs (`rounded-xl` = 1.4 × radius) become 16.8 px, inputs and alerts (`rounded-lg`) 12 px. No class changes in pages; skeletons that copy `rounded-xl` follow automatically. |
 | 7 | **Buttons are pills:** `rounded-full` in the `buttonVariants` base class, `font-semibold`. Icon buttons become circles. Sizes stay (`sm` h-8, `default` h-10, `lg` h-11) until the audit's target-size step (PR 3) decides. |
 | 8 | **Wordmark from `brand.ts`:** `APP_NAME_PARTS = ["Rack", "Lane"] as const` and `APP_NAME = APP_NAME_PARTS.join("")`, so `app-name.test.ts` still finds the name only in `brand.ts`. A rename stays a one-line edit (the parts line). A `Wordmark` component renders the parts as two adjacent spans, the second in `text-primary`, uppercased by CSS. The link text is the name itself, read as one word. |
-| 9 | **Header:** near-black bar (`header` `#161618`). Wordmark on the left. From `md` up, the main nav is a centered pill group: `MAIN_NAV` items (Membership; Admin for admins), the active item a filled `primary` pill with `aria-current="page"`. On the right is the account pill: initials avatar (decorative, `aria-hidden`) and short name ("Sami K."), linking to `/account`. The `Account` link leaves the center group, so it isn't shown twice. Signed out: "Sign in" and "Join", where Join becomes an outline pill on dark. On the sign-up page it would otherwise be a second filled button next to the form's submit (the PR 2 rule). |
+| 9 | **Header:** near-black bar (`header` `#161618`). Wordmark on the left. From `md` up, the main nav is a centered pill group: `MAIN_NAV` items (Membership; Admin for admins), the active item a filled `primary` pill with `aria-current="page"`. On the right is the account pill: initials avatar (decorative, `aria-hidden`) and short name ("Sami K."), linking to `/account`. The `Account` link leaves the center group, so it isn't shown twice. Signed out: "Sign in" (a nav pill) and "Join" (the filled `primary` pill, `h-9` like Sign in; an outline Join on dark was too easy to miss, checkpoint 2026-12-07). Each is left out on its own page (Sign in on `/sign-in`, Join on `/sign-up`), since it would point to the current page; `SignedOutLinks` reads `usePathname` inside `<Suspense>`. Phone Sheet: a top row with the initials avatar, short name and a "View account" link (`aria-current` on `/account`) replaces the Account list item; the main list leaves out Admin (`inSheet: false`), because the admin section below a divider covers it; every Sheet link starts with a decorative lucide icon named in `nav.ts` (`NAV_ICONS`), so desktop and Sheet share one config. |
 | 10 | **Phone navigation: the Sheet stays** (decided 2026-12-05), restyled to the new tokens. A bottom tab bar comes with milestone 3 (see below). |
 | 11 | **Period progress counts local calendar days** from the local day of `currentPeriodStart` to `periodLastDay(currentPeriodEnd)`, both inclusive. Manual extensions only move `currentPeriodEnd` (`manual.ts`), so this span is the whole paid coverage. Approved freezes move the end, so they lengthen the span. "Days left" is `Y − X` (whole days after today), matching the mockup ("Day 31 of 92", "61 days left"). After renewals `Y` covers all of them (a monthly plan started 5 Nov and extended twice runs to 5 Feb: "Day 40 of 93"; a yearly plan started 6 Dec 2026 and extended once runs to 6 Dec 2028: "Day 400 of 732"). That still reads sensibly, because "days left" and the end date carry the meaning; step 2.1 tests it. |
 | 12 | **One filled action per screen** on the member page, chosen by a pure, tested function; all other actions are outline. Dialog confirm buttons are their own screen and may stay filled. |
 | 13 | **The membership page's `<h1>` is the base plan's name**, with the eyebrow inside it: `<h1><span>Your membership</span> 3-Month Plan</h1>`, read as "Your membership, 3-Month Plan". It needs data, so the header moves inside the `<Suspense>`. Without a current base membership it reads "Membership". The metadata title stays "Membership". |
-| 14 | **Forced colours (Windows High Contrast):** with `forced-colors: active`, backgrounds are replaced by system colours, so anything shown only by its fill disappears. Pill buttons keep their `border border-transparent` (forced colours draw it in `ButtonText`). The active nav pill and the progress bar fill also get a transparent border. A `@media (forced-colors: active)` block in `globals.css` gives `[aria-current=page]` nav pills and the bar fill system colours (`Highlight` / `HighlightText`, `forced-color-adjust: none` on the fill only). The system colours live in that block, so no arbitrary colour classes land in files `no-raw-styles.test.ts` scans. |
+| 14 | **Forced colours (Windows High Contrast):** with `forced-colors: active`, backgrounds are replaced by system colours, so anything shown only by its fill disappears. Pill buttons keep their `border border-transparent` (forced colours draw it in `ButtonText`). The active nav pill and the progress bar fill also get a transparent border. A `@media (forced-colors: active)` block in `globals.css` gives `[aria-current=page]` nav pills (`[data-slot="nav-link"]`) and the bar fill system colours (`Highlight` / `HighlightText`). Both need `forced-color-adjust: none`: without it Chrome draws a Canvas text backplate that hides `HighlightText` (seen in emulation at step 1.5). The initials avatar gets `Canvas` / `CanvasText` there, so it stays visible inside a current pill. The system colours live in that block, so no arbitrary colour classes land in files `no-raw-styles.test.ts` scans. |
 
 ## Token mapping (`:root`) and contrast
 
@@ -168,11 +168,14 @@ for admin sections.
   - a three-column grid from `md` up: wordmark, centered `<nav aria-label="Main">` pill group (in a
     `bg-header-foreground/5` capsule), and the account pill (`AccountPill` link with
     `aria-current` on `/account`);
-  - signed out: Join as the outline pill.
+  - signed out: `SignedOutLinks` (Sign in pill, filled Join pill, each hidden on its own page).
 - `mobile-nav.tsx`:
   - trigger shows avatar plus `MenuIcon`, `aria-label="Open menu"`;
-  - Sheet links get the pill style;
-  - Account stays in the Sheet's list.
+  - Sheet links get the pill style with a leading icon (`NAV_ICONS`);
+  - an account row (avatar, short name, "View account") replaces the Account list item; Admin
+    is left out of the main list; the admin section sits below a divider.
+- `button.tsx`: `buttonVariants` merges conflicting classes (as `Button` does), so outline links
+  keep their edge.
 - Forced colours (decision 14):
   - the `pill` nav variant gets `border border-transparent`;
   - `globals.css` gets the `@media (forced-colors: active)` block for `[aria-current=page]` pills;
@@ -182,8 +185,11 @@ for admin sections.
   - `src/lib/brand.test.ts`: the parts join to `APP_NAME` and each is non-empty;
   - `wordmark.test.tsx`: link text equals `APP_NAME`, second span has `text-primary`;
   - `display-name.test.ts`: one word, three words, Arabic, emoji or combining marks, extra spaces;
-  - `nav.test.ts` updated for the variant, including the transparent border on the `pill` variant;
-  - a button markup test: every variant keeps a `border` class.
+  - `nav.test.ts` updated for the variant, including the transparent border on the `pill` variant,
+    the Sheet's main links and the icon map;
+  - a button markup test: every variant keeps a `border` class;
+  - `site-header.test.tsx`: the signed-out header on `/`, `/sign-in` and `/sign-up`;
+  - `mobile-nav.test.tsx`: Sheet lists, admin divider, icons, account row and trigger.
 - Manual: Chrome DevTools > Rendering > "Emulate CSS media feature forced-colors: active". The active
   nav pill, pill buttons (filled and outline) and the Sheet trigger stay visible and distinct.
 - **Checkpoint:** you review the header signed out, as a member and as an admin at 375 and 1280 px,
