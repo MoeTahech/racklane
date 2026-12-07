@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { accountNavItem, ADMIN_NAV, isNavItemActive, MAIN_NAV, navItemsFor, type NavItem } from "./nav";
+import {
+  accountNavItem,
+  accountPillClass,
+  ADMIN_NAV,
+  isNavItemActive,
+  MAIN_NAV,
+  NAV_ICONS,
+  navItemsFor,
+  navLinkVariants,
+  sheetItemsFor,
+  type NavItem,
+  type NavLinkVariant,
+} from "./nav";
 
 function active(items: readonly NavItem[], pathname: string): string[] {
   return items.filter((item) => isNavItemActive(item, pathname)).map((item) => item.label);
@@ -7,26 +19,26 @@ function active(items: readonly NavItem[], pathname: string): string[] {
 
 describe("isNavItemActive", () => {
   it("matches the path and its sub-paths, not a path that only shares the prefix", () => {
-    const item: NavItem = { href: "/admin/members", label: "Members" };
+    const item: NavItem = { href: "/admin/members", label: "Members", icon: "members" };
     expect(isNavItemActive(item, "/admin/members")).toBe(true);
     expect(isNavItemActive(item, "/admin/members/abc")).toBe(true);
     expect(isNavItemActive(item, "/admin/memberships")).toBe(false);
   });
 
   it("uses `match` instead of `href` when set", () => {
-    const item: NavItem = { href: "/admin/users", label: "Admin", match: "/admin" };
+    const item: NavItem = { href: "/admin/users", label: "Admin", icon: "admin", match: "/admin" };
     expect(isNavItemActive(item, "/admin/payments")).toBe(true);
     expect(isNavItemActive(item, "/account")).toBe(false);
   });
 
   it("matches only the exact path when `exact` is set", () => {
-    const item: NavItem = { href: "/account", label: "Account", exact: true };
+    const item: NavItem = { href: "/account", label: "Account", icon: "account", exact: true };
     expect(isNavItemActive(item, "/account")).toBe(true);
     expect(isNavItemActive(item, "/account/membership")).toBe(false);
   });
 
   it("`exact` still honours `match`", () => {
-    const item: NavItem = { href: "/a/start", label: "A", match: "/a", exact: true };
+    const item: NavItem = { href: "/a/start", label: "A", icon: "account", match: "/a", exact: true };
     expect(isNavItemActive(item, "/a")).toBe(true);
     expect(isNavItemActive(item, "/a/start")).toBe(false);
   });
@@ -56,7 +68,63 @@ describe("main nav", () => {
   });
 
   it("builds the account link as exact", () => {
-    expect(accountNavItem("Account")).toEqual({ href: "/account", label: "Account", exact: true });
+    expect(accountNavItem("Account")).toEqual({ href: "/account", label: "Account", icon: "account", exact: true });
+  });
+});
+
+describe("phone menu", () => {
+  it("lists the main links without Admin, which its admin section replaces", () => {
+    expect(sheetItemsFor("MEMBER").map((item) => item.label)).toEqual(["Membership"]);
+    expect(sheetItemsFor("TRAINER").map((item) => item.label)).toEqual(["Membership"]);
+    expect(sheetItemsFor("ADMIN").map((item) => item.label)).toEqual(["Membership"]);
+  });
+
+  it("keeps Admin in the desktop main links", () => {
+    expect(navItemsFor(MAIN_NAV, "ADMIN").map((item) => item.label)).toContain("Admin");
+  });
+});
+
+describe("nav icons", () => {
+  it("maps every item's icon to a component", () => {
+    for (const item of [...MAIN_NAV, ...ADMIN_NAV, accountNavItem("Account")]) {
+      expect(NAV_ICONS[item.icon], item.label).toBeTypeOf("object");
+    }
+  });
+
+  it("gives each link in the phone menu its own icon", () => {
+    const icons = [...sheetItemsFor("ADMIN"), ...ADMIN_NAV].map((item) => item.icon);
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+});
+
+describe("navLinkVariants", () => {
+  const classes = (variant: NavLinkVariant) => navLinkVariants({ variant }).split(/\s+/);
+
+  it.each(["pill", "sheet"] as const)("%s is a pill with a transparent border for forced colours", (variant) => {
+    expect(classes(variant)).toEqual(
+      expect.arrayContaining([
+        "rounded-full",
+        "border",
+        "border-transparent",
+        "aria-[current=page]:bg-primary",
+        "aria-[current=page]:text-primary-foreground",
+      ]),
+    );
+  });
+
+  it("sheet marks the current page by weight as well as fill", () => {
+    expect(classes("sheet")).toContain("aria-[current=page]:font-semibold");
+  });
+
+  it("pill is the header style: muted text on dark, no underline marker", () => {
+    expect(classes("pill")).toEqual(expect.arrayContaining(["h-9", "text-header-muted"]));
+    expect(classes("pill").some((name) => name.includes("after:"))).toBe(false);
+  });
+
+  it("the account pill has a visible edge and marks the current page", () => {
+    expect(accountPillClass.split(/\s+/)).toEqual(
+      expect.arrayContaining(["rounded-full", "border", "border-header-border", "aria-[current=page]:border-header-active"]),
+    );
   });
 });
 

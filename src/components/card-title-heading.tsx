@@ -18,7 +18,7 @@ export function CardTitleHeading({ focus, children }: { focus: boolean; children
     <h1
       ref={ref}
       tabIndex={focus ? -1 : undefined}
-      className="text-xl font-semibold tracking-tight text-card-foreground outline-none"
+      className="display-heading text-3xl wrap-anywhere text-card-foreground outline-none"
     >
       {children}
     </h1>

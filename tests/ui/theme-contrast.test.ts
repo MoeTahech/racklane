@@ -33,6 +33,7 @@ const PAIRS: [string, string, number][] = [
   ["header-foreground", "header", TEXT],
   ["header-muted", "header", TEXT],
   ["header-active", "header", TEXT],
+  ["primary", "header", TEXT],
   ...["active", "frozen", "past-due", "expired", "cancelled", "pending"].map(
     (status): [string, string, number] => [`status-${status}-foreground`, `status-${status}`, TEXT],
   ),

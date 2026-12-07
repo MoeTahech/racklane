@@ -1,43 +1,42 @@
-import Link from "next/link";
 import { Suspense } from "react";
-import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
-import { APP_NAME } from "@/lib/brand";
-import { accountNavItem, ADMIN_NAV, MAIN_NAV, navItemsFor, navLinkVariants } from "./nav";
+import { AccountPill, AccountPillFallback } from "./account-pill";
+import { MAIN_NAV, navItemsFor } from "./nav";
 import { NavLinks } from "./nav-links";
 import { NavLinksFallback } from "./nav-links-fallback";
 import { MobileNav } from "./mobile-nav";
+import { SignedOutLinks, SignedOutLinksFallback } from "./signed-out-links";
+import { Wordmark } from "./wordmark";
+
+const END = "md:col-start-3 md:justify-self-end";
 
 async function UserNav() {
   const user = await getCurrentUser();
   if (!user) {
     return (
-      <div className="flex items-center gap-2">
-        <Link href="/sign-in" className={navLinkVariants({ variant: "header" })}>
-          Sign in
-        </Link>
-        <Link href="/sign-up" className={buttonVariants({ size: "sm" })}>
-          Join
-        </Link>
+      <div className={`flex items-center gap-2 ${END}`}>
+        <Suspense fallback={<SignedOutLinksFallback />}>
+          <SignedOutLinks />
+        </Suspense>
       </div>
     );
   }
 
   const items = navItemsFor(MAIN_NAV, user.role);
-  const desktopItems = [...items, accountNavItem(user.name)];
   return (
     <>
-      <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-        <Suspense fallback={<NavLinksFallback items={desktopItems} variant="header" />}>
-          <NavLinks items={desktopItems} variant="header" />
+      <nav aria-label="Main" className="hidden items-center gap-1 rounded-full bg-header-foreground/5 p-1 md:flex md:justify-self-center">
+        <Suspense fallback={<NavLinksFallback items={items} variant="pill" />}>
+          <NavLinks items={items} variant="pill" />
         </Suspense>
       </nav>
+      <div className={`hidden md:flex ${END}`}>
+        <Suspense fallback={<AccountPillFallback name={user.name} />}>
+          <AccountPill name={user.name} />
+        </Suspense>
+      </div>
       <div className="md:hidden">
-        <MobileNav
-          userName={user.name}
-          items={[...items, accountNavItem("Account")]}
-          adminItems={user.role === "ADMIN" ? ADMIN_NAV : []}
-        />
+        <MobileNav userName={user.name} role={user.role} />
       </div>
     </>
   );
@@ -46,11 +45,11 @@ async function UserNav() {
 export function SiteHeader() {
   return (
     <header className="border-b border-header-border bg-header text-header-foreground">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4">
-        <Link href="/" className="rounded-md text-lg font-bold tracking-tight">
-          {APP_NAME}
-        </Link>
-        <Suspense fallback={<div className="h-9 w-24" aria-hidden />}>
+      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <div className="md:justify-self-start">
+          <Wordmark />
+        </div>
+        <Suspense fallback={<div className={`h-10 w-24 ${END}`} aria-hidden />}>
           <UserNav />
         </Suspense>
       </div>

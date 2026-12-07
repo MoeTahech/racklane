@@ -326,7 +326,25 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   only under a `.dark` class that nothing sets yet). Brand orange is only `primary`, `link`,
   `ring`, `header-active`; statuses use the `status-*` tokens, feedback `success`/`warning`/
   `info`/`destructive` (+ `-subtle`). `tests/ui/theme-contrast.test.ts` checks every token pair
-  for WCAG AA; add new pairs there. `src/components/ui/` holds the shadcn primitives (edit
+  for WCAG AA; add new pairs there. The light theme is a grey page (`background`) with white
+  `card`/`popover` and a near-black `header`; values and contrast numbers are in
+  `docs/plans/responsive-a11y.md`. `muted`/`secondary` equal the page, so hover surfaces and
+  skeletons use `accent` and primitives that expect white use `bg-card`; never put `link` text on
+  `accent`. `border-strong` is only the outline button's edge (panels and rows keep `border`,
+  controls use `input`). `header-*` tokens style the header; `primary` on `header` is a tested
+  pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
+  `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
+  in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
+  `CardTitle` and `CardTitleHeading`; pages never use it. `CardTitle` in a `size="sm"` card
+  reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
+  (`rounded-full`) and every variant keeps `border border-transparent`. Their focus indicator is
+  an offset outline (`focus-visible:outline-2 outline-solid outline-offset-2 outline-ring`), never
+  a ring: `outline-solid` must follow the base `outline-none`, and the outline reaches 4 px, so a
+  container that clips or scrolls buttons needs `py-1 scroll-py-1` (decision 15). Forced colours:
+  state shown only by a fill gets a transparent border or a rule in the `@media (forced-colors:
+  active)` block of `globals.css`, the only place system colours (`Highlight`, `Canvas`, …)
+  appear. Keep `forced-color-adjust: none` on the current nav link there: without it Chrome draws
+  a Canvas backplate that hides `HighlightText` (decision 14). `src/components/ui/` holds the shadcn primitives (edit
   freely). `src/components/` holds the app components pages use: `PageContainer`,
   `PageHeader`/`SectionHeader`, `CenteredPage`/`CenteredCard` (auth and invite pages; pass
   `focusTitle` on a success view that replaces a form without a page load so focus moves to its
@@ -356,9 +374,20 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `Skeleton` (Suspense fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role
   filters, `ADMIN_NAV`; add new sections there; `exact` marks an item active only on its own
-  path, e.g. `/account` vs `/account/membership`) and link styles. `SiteHeader` (near-black bar,
-  user part behind `<Suspense>` via `getCurrentUser()`), `MobileNav` (Sheet below `md`, includes
-  admin sections for admins), `AdminNav` (sidebar from `md`, rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
+  path, e.g. `/account` vs `/account/membership`; `inSheet: false` keeps an item out of the phone
+  menu), the link styles (`navLinkVariants`: `pill`, `sidebar`, `sheet`) and `NAV_ICONS` (every
+  item names its icon; only the phone menu shows them). `APP_NAME_PARTS` in `brand.ts` is the
+  name's source and `APP_NAME` its join; `Wordmark` draws the parts as two spans (the second
+  `text-primary`) in a home link whose text is the whole name. `SiteHeader` (near-black bar; user
+  part behind `<Suspense>` via `getCurrentUser()`): from `md` a grid of wordmark, a centered pill
+  `<nav aria-label="Main">` (`MAIN_NAV`, active item a filled pill) and `AccountPill` (decorative
+  `InitialsAvatar` + `shortName`, from `src/lib/display-name.ts`; Account is not in the center
+  group). Signed out, `SignedOutLinks` shows "Sign in" and a filled "Join", each left out on its
+  own page; it reads `usePathname`, so keep it in `<Suspense>`. `MobileNav` (Sheet below `md`):
+  `SheetHeader` holds the account row (avatar, short name, "View account"), then one scroll area
+  (`data-slot="mobile-nav-scroll"`, `py-1 scroll-py-1`) with the main `<nav>` and, for admins, the
+  admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
+  stay pinned (decision 16). `AdminNav` (sidebar from `md`, rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
   admin pages render their own `<main>`). `NavLinks` reads `usePathname`, which suspends under
   dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`.
 
