@@ -5,7 +5,7 @@ import type { PaymentTotals } from "@/lib/services/memberships/queries";
 function TotalsCard({ totals }: { totals: PaymentTotals }) {
   const currency = totals.currency.toUpperCase();
   return (
-    <Card>
+    <Card size="sm">
       <CardHeader>
         <CardTitle>{currency}</CardTitle>
       </CardHeader>

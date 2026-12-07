@@ -183,6 +183,7 @@
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-barlow-condensed);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -238,6 +239,11 @@
   --color-status-cancelled-foreground: var(--status-cancelled-foreground);
   --color-status-pending: var(--status-pending);
   --color-status-pending-foreground: var(--status-pending-foreground);
+}
+
+@utility display-heading {
+  @apply font-display font-extrabold uppercase leading-none;
+  letter-spacing: 0.01em;
 }
 
 @layer base {
