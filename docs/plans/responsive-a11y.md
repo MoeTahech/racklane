@@ -67,6 +67,7 @@ replace a role the new background breaks.
 | `primary-hover` | `#ea580c` | `#ea580c` (kept) | (above) |
 | `link` / `link-hover` | `#c2410c` / `#9a3412` | kept | (above) |
 | `border` | `#e5e5e5` | `#e4e4e7` | decorative only |
+| `border-strong` *(new)* | none | `#d4d4d8` (dark `#3f3f46`) | decorative only. Edge of the outline button: `border` (`#e4e4e7`) is 1.15:1 against the page and `muted` footers (`#f4f4f5`), so outline buttons read as floating white chips. `#d4d4d8` is the mockup's value (1.34:1 on the page, 1.48:1 on a card); still decorative, since the label identifies the control. `input` (`#71717a`) is too dark for a button edge and is the form-control border; `accent` equals `border`. Used only by the outline button; panels and rows keep `border` |
 | `input` *(proposed)* | `#737373` | `#71717a` | vs background 4.40, vs card 4.83 (3.0 needed) |
 | `ring` | `#ea580c` | kept | vs background 3.24, card 3.56, header 5.08 (3.0 needed) |
 | `header` | `#0a0a0a` | `#161618` | header-foreground (`#ffffff`) 18.07 |

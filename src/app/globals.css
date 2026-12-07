@@ -103,6 +103,7 @@
   --info-subtle: #eff6ff;
 
   --border: #e4e4e7;
+  --border-strong: #d4d4d8;
   --input: #71717a;
   --ring: #ea580c;
 
@@ -157,6 +158,7 @@
   --info-subtle: #172554;
 
   --border: #262626;
+  --border-strong: #3f3f46;
   --input: #8a8a8a;
   --ring: #f97316;
 
@@ -220,6 +222,7 @@
   --color-info: var(--info);
   --color-info-subtle: var(--info-subtle);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-header: var(--header);
