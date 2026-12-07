@@ -35,10 +35,32 @@ function menu(role: "MEMBER" | "TRAINER" | "ADMIN", pathname: string) {
   state.pathname = pathname;
   const tree = renderMarkup(<MobileNavLinks role={role} />);
   return {
+    scroll: find(tree, byAttr("data-slot", "mobile-nav-scroll")),
     main: find(tree, byAttr("aria-label", "Main")),
     admin: find(tree, byAttr("aria-labelledby", "mobile-nav-admin")),
   };
 }
+
+describe("MobileNavLinks scroll area", () => {
+  it("wraps both navs in one area that takes the free height and scrolls on short screens", () => {
+    const { scroll } = menu("ADMIN", "/admin/members");
+    expect(classesOf(scroll)).toEqual(
+      expect.arrayContaining(["min-h-0", "flex-1", "overflow-y-auto", "overscroll-contain"]),
+    );
+    expect(elements(scroll!).map((child) => child.tag)).toEqual(["nav", "nav"]);
+  });
+
+  it("leaves room for focus outlines at its edges, also when focus scrolls it", () => {
+    expect(classesOf(menu("MEMBER", "/").scroll)).toEqual(expect.arrayContaining(["py-1", "scroll-py-1"]));
+  });
+
+  it("keeps the account row and Sign out outside it, so they stay pinned", () => {
+    state.pathname = "/";
+    const account = renderMarkup(<MobileNavAccount userName="Sami Khan" />);
+    expect(find(account, byAttr("data-slot", "mobile-nav-scroll"))).toBeUndefined();
+    expect(findAll(menu("ADMIN", "/").scroll!, byTag("button"))).toEqual([]);
+  });
+});
 
 describe("MobileNavLinks", () => {
   it("lists Membership for members, with no admin section and no Account item", () => {

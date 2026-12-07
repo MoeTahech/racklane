@@ -58,11 +58,15 @@ export function MobileNavAccount({ userName, onNavigate }: { userName: string; o
   );
 }
 
-/** The Sheet's link lists: main links, then the admin section for admins. */
+/**
+ * The Sheet's link lists: main links, then the admin section for admins. They scroll between the
+ * pinned account row and Sign out. Focus outlines reach 4px past a link (2px offset + 2px), so
+ * `py-1` keeps them inside the clip and `scroll-py-1` makes focus scrolling leave room for them.
+ */
 export function MobileNavLinks({ role, onNavigate }: { role: AppRole; onNavigate?: () => void }) {
   const items = sheetItemsFor(role);
   return (
-    <>
+    <div data-slot="mobile-nav-scroll" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain py-1 scroll-py-1">
       <nav aria-label="Main" className="flex flex-col gap-1 px-2">
         <Suspense fallback={<NavLinksFallback items={items} variant="sheet" withIcons />}>
           <NavLinks items={items} variant="sheet" withIcons onNavigate={onNavigate} />
@@ -78,7 +82,7 @@ export function MobileNavLinks({ role, onNavigate }: { role: AppRole; onNavigate
           </Suspense>
         </nav>
       ) : null}
-    </>
+    </div>
   );
 }
 
