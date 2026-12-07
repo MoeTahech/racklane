@@ -1,5 +1,35 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { initials, shortName } from "./display-name";
+
+describe("letters that uppercase to more than one", () => {
+  it("keeps the original letter", () => {
+    expect(initials("ßophie Weber")).toBe("ßW");
+    expect(shortName("Ada ﬁsher")).toBe("Ada ﬁ.");
+  });
+});
+
+describe("without Intl.Segmenter", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  async function loadWithoutSegmenter() {
+    vi.stubGlobal("Intl", Object.assign(Object.create(Intl), { Segmenter: undefined }));
+    vi.resetModules();
+    return import("./display-name");
+  }
+
+  it("falls back to the first code point", async () => {
+    const names = await loadWithoutSegmenter();
+    expect(typeof Intl.Segmenter).toBe("undefined");
+    expect(names.initials("Sami Khan")).toBe("SK");
+    expect(names.initials("Zoë Ångström")).toBe("ZÅ");
+    expect(names.initials("ßophie Weber")).toBe("ßW");
+    expect(names.shortName("Sami Ali Khan")).toBe("Sami K.");
+    expect(names.shortName("Ada ﬁsher")).toBe("Ada ﬁ.");
+  });
+});
 
 describe("initials", () => {
   it.each([
