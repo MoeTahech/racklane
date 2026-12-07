@@ -12,7 +12,7 @@ import { describeAuthError } from "@/lib/auth/client-errors";
 import { hardNavigate } from "@/lib/auth/navigation";
 import { APP_NAME } from "@/lib/brand";
 import { showFieldErrors } from "@/lib/forms/field-errors";
-import { authPageHref, safeRedirectPath, verificationCallbackURL } from "@/lib/auth/redirect";
+import { afterSignInPath, authPageHref, verificationCallbackURL } from "@/lib/auth/redirect";
 import { fieldErrors, signInSchema } from "@/lib/auth/schemas";
 import { ResendVerification } from "../resend-verification";
 
@@ -20,7 +20,7 @@ const INVALID_CREDENTIALS = "Incorrect email or password.";
 
 export function SignInForm() {
   const params = useSearchParams();
-  const next = safeRedirectPath(params.get("next"), "/account");
+  const next = afterSignInPath(params.get("next"));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);

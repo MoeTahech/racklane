@@ -50,8 +50,9 @@ action to their account.
 
 - `src/lib/auth/redirect.ts`: `afterSignInPath`, `GUEST_ONLY_PATHS`; `verificationCallbackURL` uses
   the helper.
-- `src/app/(auth)/sign-in/sign-in-form.tsx`, `sign-up/sign-up-form.tsx`:
-  `afterSignInPath(params.get("next"))`.
+- `src/app/(auth)/sign-in/sign-in-form.tsx`, `sign-up/sign-up-form.tsx`,
+  `verify-email/verify-email-view.tsx`: `afterSignInPath(params.get("next"))`, so every reader of
+  `next` goes through the one helper.
 - `src/app/(auth)/guest-only.tsx` (new).
 - `src/app/(auth)/{sign-in,sign-up,forgot-password}/page.tsx`: take `searchParams`
   (`PageProps<"/sign-in">` etc.), wrap in `GuestOnly`; forgot-password gains `<Suspense>`.

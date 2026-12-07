@@ -19,9 +19,23 @@ export function safeRedirectPath(value: string | null | undefined, fallback = FA
   }
 }
 
+/** Pages only a signed-out visitor needs; a signed-in one is sent on, never back to them. */
+export const GUEST_ONLY_PATHS: readonly string[] = ["/sign-in", "/sign-up", "/forgot-password"];
+
+/**
+ * Where a signed-in visitor goes: the safe `next` path, or `/account` when `next` is missing, unsafe
+ * or itself a guest-only page. Takes the first value of a repeated `next`, like `URLSearchParams.get`.
+ * Shared by the sign-in and sign-up forms and the server gate so they always agree.
+ */
+export function afterSignInPath(next: string | string[] | null | undefined): string {
+  const path = safeRedirectPath(Array.isArray(next) ? next[0] : next, "/account");
+  const pathname = path.split(/[?#]/, 1)[0].replace(/\/+$/, "");
+  return GUEST_ONLY_PATHS.includes(pathname) ? "/account" : path;
+}
+
 /** Where Better Auth sends the user after an email verification link (success or error). */
 export function verificationCallbackURL(next: string): string {
-  return `/verify-email?next=${encodeURIComponent(safeRedirectPath(next, "/account"))}`;
+  return `/verify-email?next=${encodeURIComponent(afterSignInPath(next))}`;
 }
 
 /** Link to the sign-in or sign-up page that returns to `next`. Carries nothing else, never an email address. */

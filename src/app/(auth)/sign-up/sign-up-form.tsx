@@ -9,7 +9,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { TextLink } from "@/components/text-link";
 import { authClient } from "@/lib/auth/client";
 import { BREACHED_PASSWORD_MESSAGE, describeAuthError, isBreachedPasswordError } from "@/lib/auth/client-errors";
-import { authPageHref, safeRedirectPath, verificationCallbackURL } from "@/lib/auth/redirect";
+import { afterSignInPath, authPageHref, verificationCallbackURL } from "@/lib/auth/redirect";
 import { fieldErrors, PASSWORD_MIN_LENGTH, signUpSchema } from "@/lib/auth/schemas";
 import { APP_NAME } from "@/lib/brand";
 import { showFieldErrors } from "@/lib/forms/field-errors";
@@ -17,7 +17,7 @@ import { ResendVerification } from "../resend-verification";
 
 export function SignUpForm() {
   const params = useSearchParams();
-  const next = safeRedirectPath(params.get("next"), "/account");
+  const next = afterSignInPath(params.get("next"));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
