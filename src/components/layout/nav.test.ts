@@ -112,6 +112,10 @@ describe("navLinkVariants", () => {
     );
   });
 
+  it("sheet marks the current page by weight as well as fill", () => {
+    expect(classes("sheet")).toContain("aria-[current=page]:font-semibold");
+  });
+
   it("pill is the header style: muted text on dark, no underline marker", () => {
     expect(classes("pill")).toEqual(expect.arrayContaining(["h-9", "text-header-muted"]));
     expect(classes("pill").some((name) => name.includes("after:"))).toBe(false);
