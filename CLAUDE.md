@@ -417,6 +417,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   across navigations unless a stale message would mislead; then reset per the bundled
   "Preserving UI state" guide.
 - Authorization is enforced on the server, never only in the UI.
+- Guest-only pages (`/sign-in`, `/sign-up`, `/forgot-password`) redirect signed-in users on the
+  server through `GuestOnly` (`afterSignInPath`), inside the page's `<Suspense>`, never in Proxy.
 - Store times in UTC; convert to the gym's time zone (`GymSettings.timeZone`) only for
   display and for local-calendar math (periods, opening hours), via `src/lib/time.ts`.
 - Money as integer cents.

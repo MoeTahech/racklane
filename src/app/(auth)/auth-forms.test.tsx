@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { byAttr, byTag, find, findAll, renderMarkup } from "../../../tests/support/markup";
+import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup } from "../../../tests/support/markup";
 import { SignInForm } from "./sign-in/sign-in-form";
 import SignUpPage from "./sign-up/page";
 import { SignUpForm } from "./sign-up/sign-up-form";
 
 const NEXT = "/invite/membership/abc";
+
+vi.mock("@/lib/auth/session", async () => {
+  const guards = await import("@/lib/auth/guards");
+  const getSessionUser = async () => null;
+  return { ...guards, ...guards.createGuards(getSessionUser), getSessionUser };
+});
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -12,8 +18,10 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 describe("sign-up page", () => {
-  it("renders the form's fields through its wrappers", () => {
-    const page = renderMarkup(<SignUpPage />);
+  it("renders the form's fields through its wrappers", async () => {
+    const page = await renderServerMarkup(
+      <SignUpPage params={Promise.resolve({})} searchParams={Promise.resolve({ next: NEXT, email: "pat@example.test" })} />,
+    );
     for (const name of ["name", "email", "password"]) {
       expect(find(page, byAttr("name", name))).toBeDefined();
     }
