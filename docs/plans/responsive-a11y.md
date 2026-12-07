@@ -35,17 +35,19 @@ milestone.
 | 1 | **Tokens keep their names.** The mockup colours map onto the existing `:root` tokens (table below). No parallel tokens. `.dark` stays as it is: its values are not shipped, and the contrast test passes for it with the one new pair (decision 3). |
 | 2 | **New surface roles.** The page background is no longer white, so `muted`/`secondary` (`#f4f4f5`) now match the page. Hover surfaces and skeletons move to `accent` (`#e4e4e7`), which shows on both the page and on cards. Primitives that paint `bg-background` and expect white (the outline button, the field separator label) switch to `bg-card`. |
 | 3 | **One new contrast pair:** `primary` on `header` (the wordmark's second word and the active nav pill's surroundings): 6.36:1. `link` is never placed on `accent` (4.08:1). That is a rule, not a test pair. |
-| 4 | **Display font:** Barlow Condensed 800 through `next/font/google`, like Geist. CSS variable `--font-barlow-condensed`, exposed as the single token `--font-display` (`@theme inline`). One `@utility display-heading` in `globals.css` (`font-display font-extrabold uppercase leading-none`, slight tracking) is applied only by `PageHeader`, `SectionHeader`, `CardTitle`, `CardTitleHeading` and the new `StatTile` value. Pages never use it directly. Source text stays in sentence case; `uppercase` is CSS only, so screen readers don't spell words out. Only at 18 px and up: condensed 800 is hard to read when small. So `CardTitle` at `size="sm"` (16 px) stays in Geist semibold without `display-heading`: small cards are the dense ones (admin totals, compact rows), where Geist reads better than a bigger condensed title. |
+| 4 | **Display font:** Barlow Condensed 800 through `next/font/google`, like Geist. CSS variable `--font-barlow-condensed`, exposed as the single token `--font-display` (`@theme inline`). One `@utility display-heading` in `globals.css` (`font-display font-extrabold uppercase leading-none`, slight tracking) is applied only by `PageHeader`, `SectionHeader`, `CardTitle`, `CardTitleHeading` and the new `StatTile` value. Pages never use it directly. Source text stays in sentence case; `uppercase` is CSS only, so screen readers don't spell words out. Only at 18 px and up: condensed 800 is hard to read when small. So `CardTitle` at `size="sm"` (16 px) stays in Geist semibold sentence case: small cards are the dense ones (admin payment totals, compact rows), where Geist reads better than a bigger condensed title. `CardTitle` always carries `display-heading`; inside a `size="sm"` card the `group-data-[size=sm]/card:` classes (`font-sans`, `text-base`, `leading-snug`, `font-semibold`, `tracking-normal`, `normal-case`) override it, and `card.test.tsx` checks both. Headings carry `wrap-anywhere`, so a long unbroken name wraps instead of overflowing. |
 | 5 | **Licence and CSP.** Barlow Condensed is under the SIL Open Font License 1.1 ("Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)"; designer Jeremy Tribby; checked in `google/fonts` `ofl/barlowcondensed` on 2026-12-05). OFL allows bundling and self-hosting. `next/font` downloads the files at build time and serves them from `/_next/static/media`, so `font-src 'self'` already covers them. No CSP change. The build needs to reach Google Fonts, as it already does for Geist (CI `check` job and Vercel). |
 | 6 | **Radius:** `--radius` goes from `0.5rem` to `0.75rem`. Cards, DataTable cards and dialogs (`rounded-xl` = 1.4 × radius) become 16.8 px, inputs and alerts (`rounded-lg`) 12 px. No class changes in pages; skeletons that copy `rounded-xl` follow automatically. |
-| 7 | **Buttons are pills:** `rounded-full` in the `buttonVariants` base class, `font-semibold`. Icon buttons become circles. Sizes stay (`sm` h-8, `default` h-10, `lg` h-11) until the audit's target-size step (PR 3) decides. |
-| 8 | **Wordmark from `brand.ts`:** `APP_NAME_PARTS = ["Rack", "Lane"] as const` and `APP_NAME = APP_NAME_PARTS.join("")`, so `app-name.test.ts` still finds the name only in `brand.ts`. A rename stays a one-line edit (the parts line). A `Wordmark` component renders the parts as two adjacent spans, the second in `text-primary`, uppercased by CSS. The link text is the name itself, read as one word. |
+| 7 | **Buttons are pills:** `rounded-full` in the `buttonVariants` base class, `font-semibold`. Icon buttons become circles. Sizes stay (`sm` h-8, `default` h-10, `lg` h-11) until the audit's target-size step (PR 3) decides. The outline variant's edge is `border-strong` and its fill `bg-card` (token table); `buttonVariants()` merges classes like `Button`, so links styled as buttons keep that edge. The focus indicator is decision 15. |
+| 8 | **Wordmark from `brand.ts`:** `APP_NAME_PARTS = ["Rack", "Lane"] as const` and `APP_NAME = APP_NAME_PARTS.join("")`, so `app-name.test.ts` still finds the name only in `brand.ts`. A rename stays a one-line edit (the parts line). A `Wordmark` component renders the parts as two adjacent spans, the second in `text-primary`, uppercased by CSS. The link text is the name itself, read as one word. The wordmark sets `font-display` directly (it is not a heading, so it doesn't use `display-heading`). |
 | 9 | **Header:** near-black bar (`header` `#161618`). Wordmark on the left. From `md` up, the main nav is a centered pill group: `MAIN_NAV` items (Membership; Admin for admins), the active item a filled `primary` pill with `aria-current="page"`. On the right is the account pill: initials avatar (decorative, `aria-hidden`) and short name ("Sami K."), linking to `/account`. The `Account` link leaves the center group, so it isn't shown twice. Signed out: "Sign in" (a nav pill) and "Join" (the filled `primary` pill, `h-9` like Sign in; an outline Join on dark was too easy to miss, checkpoint 2026-12-07). Each is left out on its own page (Sign in on `/sign-in`, Join on `/sign-up`), since it would point to the current page; `SignedOutLinks` reads `usePathname` inside `<Suspense>`. Phone Sheet: a top row with the initials avatar, short name and a "View account" link (`aria-current` on `/account`) replaces the Account list item; the main list leaves out Admin (`inSheet: false`), because the admin section below a divider covers it; every Sheet link starts with a decorative lucide icon named in `nav.ts` (`NAV_ICONS`), so desktop and Sheet share one config. |
 | 10 | **Phone navigation: the Sheet stays** (decided 2026-12-05), restyled to the new tokens. A bottom tab bar comes with milestone 3 (see below). |
 | 11 | **Period progress counts local calendar days** from the local day of `currentPeriodStart` to `periodLastDay(currentPeriodEnd)`, both inclusive. Manual extensions only move `currentPeriodEnd` (`manual.ts`), so this span is the whole paid coverage. Approved freezes move the end, so they lengthen the span. "Days left" is `Y − X` (whole days after today), matching the mockup ("Day 31 of 92", "61 days left"). After renewals `Y` covers all of them (a monthly plan started 5 Nov and extended twice runs to 5 Feb: "Day 40 of 93"; a yearly plan started 6 Dec 2026 and extended once runs to 6 Dec 2028: "Day 400 of 732"). That still reads sensibly, because "days left" and the end date carry the meaning; step 2.1 tests it. |
 | 12 | **One filled action per screen** on the member page, chosen by a pure, tested function; all other actions are outline. Dialog confirm buttons are their own screen and may stay filled. |
 | 13 | **The membership page's `<h1>` is the base plan's name**, with the eyebrow inside it: `<h1><span>Your membership</span> 3-Month Plan</h1>`, read as "Your membership, 3-Month Plan". It needs data, so the header moves inside the `<Suspense>`. Without a current base membership it reads "Membership". The metadata title stays "Membership". |
-| 14 | **Forced colours (Windows High Contrast):** with `forced-colors: active`, backgrounds are replaced by system colours, so anything shown only by its fill disappears. Pill buttons keep their `border border-transparent` (forced colours draw it in `ButtonText`). The active nav pill and the progress bar fill also get a transparent border. A `@media (forced-colors: active)` block in `globals.css` gives `[aria-current=page]` nav pills (`[data-slot="nav-link"]`) and the bar fill system colours (`Highlight` / `HighlightText`). Both need `forced-color-adjust: none`: without it Chrome draws a Canvas text backplate that hides `HighlightText` (seen in emulation at step 1.5). The initials avatar gets `Canvas` / `CanvasText` there, so it stays visible inside a current pill. The system colours live in that block, so no arbitrary colour classes land in files `no-raw-styles.test.ts` scans. |
+| 14 | **Forced colours (Windows High Contrast):** with `forced-colors: active`, backgrounds are replaced by system colours, so anything shown only by its fill disappears. Pill buttons keep their `border border-transparent` (forced colours draw it in `ButtonText`). The active nav pill and the progress bar fill also get a transparent border. A `@media (forced-colors: active)` block in `globals.css` gives `[aria-current=page]` nav pills (`[data-slot="nav-link"]`) and the bar fill system colours (`Highlight` / `HighlightText`). Both need `forced-color-adjust: none`: without it Chrome draws a Canvas text backplate that hides `HighlightText` (seen in emulation at step 1.5). The initials avatar gets `Canvas` / `CanvasText` there, so it stays visible inside a current pill. The system colours live in that block, so no arbitrary colour classes land in files `no-raw-styles.test.ts` scans. Check with DevTools > Rendering > "Emulate CSS media feature forced-colors: active". |
+| 15 | **Button focus indicator: an outline with an offset, not a box-shadow ring** (commit `cbf4249`, a fix made in review). Symptom: a focused filled button looked unfocused (ring 1.25:1 on the fill, 1.00:1 on hover), and box-shadow rings vanish in forced colours. The first version used `focus-visible:ring-3 ring-ring` plus `border-ring`. A ring hugs the button's edge, so on the filled button it sits against the fill: `ring` (`#ea580c`) on `primary` (`#ff6b2c`) is 1.25:1, and on `primary-hover` (the same `#ea580c`) 1.00:1, so a focused primary button showed no indicator. A box-shadow is also dropped in forced colours. Now: `focus-visible:outline-2 outline-solid outline-offset-2 outline-ring` on every variant. The 2 px gap puts the outline against the surface behind the button (`ring` vs page 3.24, vs card 3.56, vs header 5.08, all above the 3.0 non-text threshold), and forced colours keep outlines. Tailwind v4: the base `outline-none` sets `outline-style: none`, so `outline-solid` is required after it, or the width and colour apply to nothing. `button.test.tsx` checks every variant, links styled with `buttonVariants`, and that no `focus-visible:ring*` or `border-ring` class returns. The outline reaches 4 px beyond the button (2 px offset plus 2 px), so any container that clips or scrolls its buttons needs room (decision 16). |
+| 16 | **The phone menu scrolls on short screens** (commit `2aca773`, a fix made in review). Symptom: at 375×498 the menu content was 527 px tall, so Sign out sat 29 px below the screen and nothing scrolled. Structure now: the `SheetHeader` holds the account row and is pinned; one scroll area (`data-slot="mobile-nav-scroll"`: `min-h-0 flex-1 overflow-y-auto overscroll-contain`) holds the main `<nav aria-label="Main">` and, for admins, the admin `<nav aria-labelledby>` below a divider; the `SheetFooter` with Sign out is pinned. The scroll area has `py-1 scroll-py-1`: it clips, and the 4 px focus outline of decision 15 would be cut off at its edges; `scroll-py-1` makes focus scrolling leave the same room. `mobile-nav.test.tsx` checks the structure. |
 
 ## Token mapping (`:root`) and contrast
 
@@ -101,10 +103,10 @@ for admin sections.
 
 ## PR 1: `feat/visual-direction`
 
-### Step 1.1 (Sonnet): plan
+### Step 1.1 (Sonnet): plan. Done, `f3b0a95`
 - Commit this file: `docs: plan visual direction, membership refresh and a11y pass`.
 
-### Step 1.2 (Sonnet): tokens and surfaces
+### Step 1.2 (Sonnet): tokens and surfaces. Done, `d1e1233`
 - `src/app/globals.css`: the token table above; `--radius: 0.75rem`.
 - `src/components/ui/button.tsx`:
   - `outline` to `bg-card hover:bg-accent`;
@@ -114,6 +116,9 @@ for admin sections.
 - `src/components/ui/card.tsx`: `ring-1 ring-border`.
 - `src/components/data-table.tsx`: cards and table frame to `ring-border`, so they match the card
   border.
+- The grep also moved `ui/alert-dialog.tsx` to `ring-border`, and the footers (`CardFooter`,
+  `AlertDialogFooter`, `TableFooter`) from `bg-muted/50` to `bg-muted`. `TableRow` hover and
+  selected go to `accent/50` and `accent`.
 - Grep `bg-background`, `bg-muted` and `ring-foreground/10` in `src/components` and check each spot
   by hand.
 - `src/app/layout.tsx`: `themeColor: "#161618"`.
@@ -126,7 +131,7 @@ for admin sections.
   - skeletons are visible;
   - focus rings show on the page, on cards and in the header.
 
-### Step 1.3 (Sonnet): display font
+### Step 1.3 (Sonnet): display font. Done, `7b048cc`
 - Before coding, read `node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md`
   (variable fonts, `weight` required for static fonts, Tailwind v4 `@theme inline`) and
   `01-getting-started/13-fonts.md`.
@@ -137,17 +142,21 @@ for admin sections.
 - Apply the utility in these places only:
   - `PageHeader` h1: `text-4xl sm:text-5xl`;
   - `SectionHeader` h2: `text-2xl`;
-  - `CardTitle`: `text-lg`; at `size="sm"` it keeps Geist `text-base font-semibold`, without
-    `display-heading` (decision 4);
-  - `CardTitleHeading`: `text-3xl`.
+  - `CardTitle`: `text-lg`; in a `size="sm"` card, `group-data-[size=sm]/card:` classes put it
+    back to Geist `text-base font-semibold` sentence case (decision 4);
+  - `CardTitleHeading`: `text-3xl`;
+  - all four get `wrap-anywhere`; the admin payment totals card is `size="sm"`.
 - Tests: `src/components/page-header.test.tsx` checks that h1/h2 carry `display-heading` and that
-  their text is not uppercased in the markup. A `CardTitle` markup test checks the default size has
-  `display-heading` and `size="sm"` doesn't.
+  their text is not uppercased in the markup. `src/components/ui/card.test.tsx` checks that the
+  default `CardTitle` has `display-heading` and `text-lg`, and that inside a `size="sm"` card the
+  override classes are present.
 - Manual: `npm run build`. Then check headings on auth, account and an admin list at 320 px: long
   plan or member names wrap and are never cut off.
 
-### Step 1.4 (Sonnet): pill buttons
+### Step 1.4 (Sonnet): pill buttons. Done, `d8cb2df`
 - `button.tsx`: `rounded-full`, `font-semibold`.
+- `globals.css`: `--border-strong` (token table); the `outline` variant's edge is
+  `border-border-strong`, because `border` made outline buttons read as floating white chips.
 - Check that `buttonVariants` links (`Pagination`, auth footers, landing) and `ConfirmDialog`
   triggers still align in rows. Row actions in DataTable cards wrap with `flex-wrap`.
 - Tests: existing suites only (no class assertions on `rounded-lg` today; grep the tests to
@@ -155,7 +164,7 @@ for admin sections.
 - Manual: admin memberships list and member detail at 768 px. Row actions fit or wrap; nothing
   overflows.
 
-### Step 1.5 (Opus): header and wordmark
+### Step 1.5 (Opus): header and wordmark. Done, `d7f7e3b`; review fixes `cbf4249`, `2aca773`
 - `src/lib/brand.ts`: `APP_NAME_PARTS` (decision 8).
 - `src/components/layout/wordmark.tsx`.
 - `src/lib/display-name.ts`:
@@ -192,17 +201,26 @@ for admin sections.
   - `mobile-nav.test.tsx`: Sheet lists, admin divider, icons, account row and trigger.
 - Manual: Chrome DevTools > Rendering > "Emulate CSS media feature forced-colors: active". The active
   nav pill, pill buttons (filled and outline) and the Sheet trigger stay visible and distinct.
+  Emulation showed that `forced-color-adjust: none` is needed on the current pill (decision 14).
 - **Checkpoint:** you review the header signed out, as a member and as an admin at 375 and 1280 px,
   plus the mobile Sheet. Wait for your OK or token changes.
+- **Changes from the review** (2026-12-07):
+  - Join is the filled `primary` pill, not outline (decision 9), in `d7f7e3b`.
+  - The button focus indicator became an offset outline (decision 15), `cbf4249`.
+  - The phone menu scrolls, with the account row and Sign out pinned (decision 16), `2aca773`.
+    Its tests are in `mobile-nav.test.tsx`; `button.test.tsx` gained the focus-outline tests.
 
-### Step 1.6 (Sonnet): docs
-- `CLAUDE.md` UI section:
-  - new token roles (decision 2, the `link`-not-on-`accent` rule);
-  - `--font-display` and `display-heading` (only through the shared headers);
-  - `--radius`, pill buttons;
-  - `APP_NAME_PARTS` and `Wordmark`, the header layout.
-- `docs/plans/ui-foundation.md`: one line under the palette table saying it is superseded by this
-  plan's table.
+### Step 1.6 (Sonnet): docs. Done, commit `docs: record the visual direction`
+- `CLAUDE.md` UI and Layout sections:
+  - the light theme (grey page, white cards, near-black header; decision 2, the header tokens, `border-strong`, the primary-on-header
+    pair, the `link`-not-on-`accent` rule);
+  - `--font-display`, `display-heading` and Barlow Condensed through `next/font`;
+  - `--radius`, pill buttons, the focus outline (decision 15);
+  - `APP_NAME_PARTS` and `Wordmark`, the header layout, the phone menu structure (decision 16);
+  - the forced-colours rules (decision 14).
+- `docs/plans/ui-foundation.md`: a note at the top that its visual tokens and header are superseded
+  by this plan.
+- `docs/spec.md`: no statement about the look was wrong, so no change.
 
 ## PR 2: `feat/membership-page-refresh`
 

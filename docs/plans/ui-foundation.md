@@ -1,5 +1,12 @@
 # Plan: UI foundation
 
+> **Superseded in part.** The visual tokens (palette, contrast table, radius, Geist-only type,
+> button shape) and the header and phone menu below were replaced by
+> [`responsive-a11y.md`](responsive-a11y.md) (PR 1, `feat/visual-direction`): grey page, condensed
+> display headings, pill buttons, a dark header with a wordmark and pill navigation. Its token
+> table is the current one. The rest of this plan (primitives, shared components, nav config,
+> page migration, guardrail tests) still describes the code.
+
 Branch `feat/ui-foundation`, from `main` at `beaf37e` (PR A merged). Step 1 saves this plan as
 `docs/plans/ui-foundation.md`.
 
