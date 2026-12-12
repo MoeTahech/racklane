@@ -51,6 +51,32 @@ describe("Disclosure", () => {
     expect(textOf(row)).toBe("Request a freezePayment history");
   });
 
+  it("leaves Cancel to children given as a function, which place their own", () => {
+    const root = renderMarkup(
+      <Disclosure label="Request a freeze" defaultOpen>
+        {({ close }) => (
+          <form>
+            <button type="submit">Request freeze</button>
+            <button type="button" onClick={close}>
+              Back
+            </button>
+          </form>
+        )}
+      </Disclosure>,
+    );
+    const trigger = find(root, byAttr("aria-expanded"))!;
+    const panel = find(root, (element) => element.attrs.id === trigger.attrs["aria-controls"])!;
+    expect(findAll(panel, byTag("button")).map(textOf)).toEqual(["Request freeze", "Back"]);
+  });
+
+  it("switches the trigger to the open variant only while open", () => {
+    expect(classesOf(render({ variant: "default", openVariant: "outline" }).trigger)).toContain("bg-primary");
+    const open = render({ variant: "default", openVariant: "outline", defaultOpen: true }).trigger;
+    expect(classesOf(open)).not.toContain("bg-primary");
+    expect(classesOf(open)).toContain("border-border-strong");
+    expect(classesOf(render({ variant: "default", defaultOpen: true }).trigger)).toContain("bg-primary");
+  });
+
   it("points the trigger at a panel id that exists exactly once", () => {
     const { root, trigger } = render();
     const id = trigger.attrs["aria-controls"];

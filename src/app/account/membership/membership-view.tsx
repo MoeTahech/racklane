@@ -1,17 +1,32 @@
+import { ActionResults, ActionResultsProvider } from "@/components/action-results";
 import { EmptyState } from "@/components/empty-state";
-import { SectionHeader } from "@/components/page-header";
+import { PageHeader, SectionHeader } from "@/components/page-header";
+import { MembershipStatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { TrialKind } from "@/generated/prisma/client";
-import { ActionResults, ActionResultsProvider } from "@/components/action-results";
 import { requirePageUser } from "@/lib/auth/session";
-import { changePlanOptions, closingText, formatPeriodEndDay } from "@/lib/memberships-ui/display";
+import {
+  changePlanOptions,
+  closingText,
+  formatPeriodEndDay,
+  primaryMemberAction,
+  type PrimaryMemberAction,
+} from "@/lib/memberships-ui/display";
 import { TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
-import { getMyMemberships, getMyTrialEligibility, listJoinablePlans, type JoinablePlan } from "@/lib/services/memberships/queries";
+import {
+  getMyMemberships,
+  getMyTrialEligibility,
+  listJoinablePlans,
+  type JoinablePlan,
+  type MyMembership,
+  type MyMembershipsView,
+} from "@/lib/services/memberships/queries";
 import type { TrialEligibility } from "@/lib/services/memberships/trials";
 import { StartTrialButton } from "./membership-actions";
 import { MembershipCard } from "./membership-card";
 import { PastMemberships, PaymentHistory } from "./membership-history";
+import { AddonPeriodCard } from "./period-card";
 
 type TrialOffer = { kind: TrialKind; eligibility: TrialEligibility };
 
@@ -50,7 +65,7 @@ export function trialCopy(kind: TrialKind, eligibility: TrialEligibility, timeZo
   };
 }
 
-export function TrialCards({ offers, timeZone }: { offers: readonly TrialOffer[]; timeZone: string }) {
+export function TrialCards({ offers, timeZone, primary }: { offers: readonly TrialOffer[]; timeZone: string; primary: PrimaryMemberAction }) {
   if (offers.length === 0) return null;
   return (
     <section>
@@ -68,7 +83,12 @@ export function TrialCards({ offers, timeZone }: { offers: readonly TrialOffer[]
               </CardHeader>
               {dialog ? (
                 <CardContent>
-                  <StartTrialButton kind={kind} label={`Start ${TRIAL_KIND_LABELS[kind]}`} {...dialog} />
+                  <StartTrialButton
+                    kind={kind}
+                    label={`Start ${TRIAL_KIND_LABELS[kind]}`}
+                    primary={primary === `start_trial:${kind}`}
+                    {...dialog}
+                  />
                 </CardContent>
               ) : null}
             </Card>
@@ -126,42 +146,71 @@ export function ChangePlanHint({ plans }: { plans: readonly JoinablePlan[] }) {
   );
 }
 
-export async function MembershipView() {
-  await requirePageUser("/account/membership");
-  const [{ timeZone, current, past, payments }, trials, plans] = await Promise.all([
-    getMyMemberships(),
-    getMyTrialEligibility(),
-    listJoinablePlans(),
-  ]);
-  const now = new Date();
+function AddOns({ memberships, timeZone, now }: { memberships: readonly MyMembership[]; timeZone: string; now: Date }) {
+  if (memberships.length === 0) return null;
+  return (
+    <section>
+      <SectionHeader title="Add-ons" />
+      <div className="grid gap-4 md:grid-cols-2">
+        {memberships.map((membership) => (
+          <AddonPeriodCard key={membership.id} membership={membership} timeZone={timeZone} now={now} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
+export type MembershipContentProps = {
+  view: MyMembershipsView;
+  trials: Record<TrialKind, TrialEligibility>;
+  plans: readonly JoinablePlan[];
+  now: Date;
+};
+
+/**
+ * The page below the site header. The `<h1>` is the current base plan's name with the eyebrow
+ * inside it (decision 13), or "Membership" without one. The services allow one open base seat.
+ */
+export function MembershipContent({ view: { timeZone, current, past, payments }, trials, plans, now }: MembershipContentProps) {
   const offers = visibleTrials(trials);
-  const hasBase = current.some((membership) => membership.plan.type === "BASE");
+  const base = current.find((membership) => membership.plan.type === "BASE") ?? null;
+  const addOns = current.filter((membership) => membership.plan.type === "ADDON");
+  const primary = primaryMemberAction({ current, trials });
 
   return (
     <ActionResultsProvider>
+      {base ? (
+        <PageHeader
+          eyebrow="Your membership"
+          title={base.plan.name}
+          actions={<MembershipStatusBadge status={base.status} />}
+          actionsOnPhone="beside"
+        />
+      ) : (
+        <PageHeader title="Membership" description="Your plan, trials, and payments." />
+      )}
       <ActionResults />
       <div className="flex flex-col gap-8">
-        {current.length === 0 ? (
+        {base ? (
+          <MembershipCard membership={base} payments={payments} timeZone={timeZone} now={now} primary={primary} />
+        ) : addOns.length === 0 ? (
           <EmptyState
             title={past.length > 0 ? "No current membership" : "No membership yet"}
             description={offers.length > 0 ? "Start a free trial below, or visit the front desk to join." : "Visit the front desk to join."}
           />
-        ) : (
-          <section>
-            <SectionHeader title="Current" />
-            <div className="flex flex-col gap-4">
-              {current.map((membership) => (
-                <MembershipCard key={membership.id} membership={membership} timeZone={timeZone} now={now} />
-              ))}
-            </div>
-          </section>
-        )}
-        <TrialCards offers={offers} timeZone={timeZone} />
-        {hasBase ? <ChangePlanHint plans={changePlanOptions(plans, current)} /> : <JoinAtFrontDesk plans={plans} />}
+        ) : null}
+        <AddOns memberships={addOns} timeZone={timeZone} now={now} />
+        <TrialCards offers={offers} timeZone={timeZone} primary={primary} />
+        {base ? <ChangePlanHint plans={changePlanOptions(plans, current)} /> : <JoinAtFrontDesk plans={plans} />}
         <PaymentHistory payments={payments} timeZone={timeZone} />
         <PastMemberships memberships={past} timeZone={timeZone} now={now} />
       </div>
     </ActionResultsProvider>
   );
+}
+
+export async function MembershipView() {
+  await requirePageUser("/account/membership");
+  const [view, trials, plans] = await Promise.all([getMyMemberships(), getMyTrialEligibility(), listJoinablePlans()]);
+  return <MembershipContent view={view} trials={trials} plans={plans} now={new Date()} />;
 }
