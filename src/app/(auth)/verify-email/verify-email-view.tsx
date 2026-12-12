@@ -11,13 +11,13 @@ import { TextLink } from "@/components/text-link";
 import { buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { describeAuthError } from "@/lib/auth/client-errors";
-import { safeRedirectPath, verificationCallbackURL } from "@/lib/auth/redirect";
+import { afterSignInPath, verificationCallbackURL } from "@/lib/auth/redirect";
 import { emailOnlySchema, fieldErrors } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 
 export function VerifyEmailView() {
   const params = useSearchParams();
-  const next = safeRedirectPath(params.get("next"), "/account");
+  const next = afterSignInPath(params.get("next"));
   const failed = params.has("error");
   const { data: session, isPending } = authClient.useSession();
 

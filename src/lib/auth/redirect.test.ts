@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authPageHref, safeRedirectPath } from "./redirect";
+import { afterSignInPath, authPageHref, GUEST_ONLY_PATHS, safeRedirectPath, verificationCallbackURL } from "./redirect";
 
 describe("safeRedirectPath", () => {
   it.each([
@@ -29,6 +29,65 @@ describe("safeRedirectPath", () => {
 
   it("uses the given fallback", () => {
     expect(safeRedirectPath("https://evil.example", "/account")).toBe("/account");
+  });
+});
+
+describe("afterSignInPath", () => {
+  it.each([
+    ["/account", "/account"],
+    ["/account/membership", "/account/membership"],
+    ["/invite/membership/abc", "/invite/membership/abc"],
+    ["/admin/users?q=sam#top", "/admin/users?q=sam#top"],
+    ["/sign-in-help", "/sign-in-help"],
+    ["/account?next=/sign-in", "/account?next=/sign-in"],
+    ["/forgot-password", "/forgot-password"],
+    ["/forgot-password?next=/admin", "/forgot-password?next=/admin"],
+  ])("keeps the safe path %s", (input, expected) => {
+    expect(afterSignInPath(input)).toBe(expected);
+  });
+
+  it.each([
+    [null],
+    [undefined],
+    [""],
+    ["https://evil.example"],
+    ["//evil.example"],
+    ["/\\evil.example"],
+    ["javascript:alert(1)"],
+    [[]],
+  ])("falls back to /account for %j", (input) => {
+    expect(afterSignInPath(input)).toBe("/account");
+  });
+
+  it("uses the first value of a repeated parameter", () => {
+    expect(afterSignInPath(["/invite/membership/abc", "/admin"])).toBe("/invite/membership/abc");
+    expect(afterSignInPath(["https://evil.example", "/admin"])).toBe("/account");
+  });
+
+  it("treats only sign-in and sign-up as guest-only", () => {
+    expect(GUEST_ONLY_PATHS).toEqual(["/sign-in", "/sign-up"]);
+  });
+
+  it.each(GUEST_ONLY_PATHS.flatMap((path) => [path, `${path}/`, `${path}?next=/admin`, `${path}/?next=/admin`, `${path}#top`]))(
+    "sends the guest-only page %s to /account",
+    (input) => {
+      expect(afterSignInPath(input)).toBe("/account");
+    },
+  );
+
+  it("does not follow a nested guest-only next", () => {
+    expect(afterSignInPath("/sign-in?next=/sign-up?next=/admin")).toBe("/account");
+  });
+});
+
+describe("verificationCallbackURL", () => {
+  it("carries a normal next", () => {
+    expect(verificationCallbackURL("/invite/membership/abc")).toBe("/verify-email?next=%2Finvite%2Fmembership%2Fabc");
+  });
+
+  it("falls back to /account for an unsafe or guest-only next", () => {
+    expect(verificationCallbackURL("https://evil.example")).toBe("/verify-email?next=%2Faccount");
+    expect(verificationCallbackURL("/sign-in")).toBe("/verify-email?next=%2Faccount");
   });
 });
 
