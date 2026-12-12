@@ -228,7 +228,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   never sends it. The member read model reports `freezeRequest` (`available` with `daysLeft`, a
   lower bound, and `capDays`; `not_on_plan`; `no_days_left`), `partnerAvailableFrom` (null when the
   cooldown outlasts the period: `partnerCooldownOutlastsPeriod`) and `canInvite`; a freeze's `category` is null for a partner.
-- Membership pages: member `/account/membership` and admin `/admin/members[/[userId]]`,
+- Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
+  `stat-tiles.tsx` and `manage-card.tsx`; tiles stack below `sm`; `FreezeRequestDisclosure` in
+  `membership-actions.tsx` opens the freeze form) and admin `/admin/members[/[userId]]`,
   `/admin/memberships[/[id]]`, `/admin/payments`. A page's data component sits in a sibling file
   (`members-list.tsx`, …) because `page.tsx` may only export what Next allows. `admin/layout.tsx`
   gates the whole admin area: inside its `<Suspense>` (neutral `AdminAreaFallback`), `AdminArea`
@@ -254,7 +256,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show
   the next day, and a payment's covered days only through `paymentCoversText`, which starts an
-  extension on the day after the previous end; `changePlanOptions` for the member page's
+  extension on the day after the previous end; `periodProgress` (union `pass` | `period`: Day X of
+  Y in local days, days left, end parts via `periodEndParts`, the freeze note, the progress bar's
+  value text), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
+  `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
+  Class Trial, else send invite, else none, and every other action is outline; `changePlanOptions` for the member page's
   change-plan hint (owned manual recurring base only); `paymentHistoryLines`: recorder, reference, note,
   void/refund who/when/why, admin pages only); `messages.ts` (typed `Record` per audience over
   every `MembershipErrorCode`, so a new code fails `tsc`); `forms.ts` (schemas shared by client
@@ -319,7 +325,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`zonedParts`, `zonedToInstant`, `addDaysZoned`, `addMonthsZoned`, `startOfZonedDay`,
   `localMinutes`, `localElapsedMs`, `formatLocal`, `formatLocalTime`). Calendar-date math on a
   `LocalDate`: `addDaysToDate`, `addMonthsToDate` (clamped), `localDaysBetween`, `localDateOf`
-  (instant to date), `formatLocalDate` ("12 Dec 2026"). New code does no ad-hoc offset
+  (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges). New code does no ad-hoc offset
   arithmetic and builds no own `Intl.DateTimeFormat`. DST gaps resolve forward, overlaps
   to the earlier instant.
 - UI: design tokens in `src/app/globals.css` (`:root` light, shipped; `.dark` defined, applied
@@ -370,8 +376,14 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   wide, a stack of cards below; a `grow` column takes the remaining width and wraps, never
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
-  it); plus primitives `Button`/`buttonVariants` (links styled as buttons), `Card`,
-  `Skeleton` (Suspense fallbacks).
+  it); `PageHeader` takes `eyebrow` (inside the h1) and `actionsOnPhone`; membership page
+  pieces `StatTile`/`StatValue`, `ProgressBar` (ARIA progressbar, text always shown beside it,
+  transparent borders for forced colours), `StatusPanel` (muted inset panel for an open freeze) and
+  `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
+  `children` may be a function getting `close` to place its own Cancel; `openVariant`; `actions`
+  beside the trigger; known gap: without JavaScript the freeze form can't be opened); plus
+  primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
+  fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role
   filters, `ADMIN_NAV`; add new sections there; `exact` marks an item active only on its own
   path, e.g. `/account` vs `/account/membership`; `inSheet: false` keeps an item out of the phone

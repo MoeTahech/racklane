@@ -240,8 +240,9 @@ left out, and the Manage card takes the full width.
      `formatPeriodEnd` is rebuilt on it, so its output doesn't change.
    - Under the bar, when relevant: "Frozen until 17 Jan 2027" (inside a freeze), or "Includes a
      freeze, 10 to 17 Jan 2027 (8 days)" (an approved future freeze).
-3. **Stat tiles** (`StatTile`, two tiles in two columns at every width; a lone tile takes the full
-   width). There is no Member since tile (decided 2026-12-05).
+3. **Stat tiles** (`StatTile`, two tiles side by side from `sm`, stacked below it; a lone tile takes
+   the full width. The plan first said two columns at every width, but a 4-digit amount was clipped
+   at 320 px: step 2.3 review). There is no Member since tile (decided 2026-12-05).
    - Freeze days left: "30 of 30", sub "per 12 months", plus "8 days waiting for approval" while a
      request is pending. Owner of a plan with freezes only.
    - Last payment: amount, sub "Cash, 5 Nov 2026". The latest paid or partly refunded payment on
@@ -254,6 +255,8 @@ left out, and the Manage card takes the full width.
    - the partner subsection (unchanged behaviour);
    - actions: "Request a freeze" (disclosure), "Payment history" (outline link to `#payments`, when
      there are payments), Leave membership for a partner.
+   - There is no Manage card when the Payment history link would be its only content: the history
+     is further down the same page, so a card holding only a link to it is noise (step 2.3 review).
 5. Add-ons (Class Pack, Class Trial): one compact `PeriodCard` each, with credits left.
 6. Free trials, Change plan or Join at the front desk, Payments (`id="payments"`), Past memberships:
    as today, restyled by PR 1.
@@ -287,8 +290,11 @@ in Windows High Contrast.
   - "Freeze 10 to 17 Jan 2027 (8 days)";
   - "Waiting for front desk approval. Your end date moves when it is approved.";
   - "Cancel request" (outline sm; existing `CancelFreezeButton`, label per status).
-- **Approved:** the same panel with "Approved. Your end date has moved to 4 Feb 2027." and "Cancel
-  freeze".
+- **Approved:** the same panel with "Your end date has moved to 4 Feb 2027." and "Cancel freeze".
+  The badge already says "Approved", so the text doesn't repeat it (step 2.3 review).
+- **In progress** (approved and started): the same panel with "In progress. A freeze can't be
+  cancelled once it has started." for the owner, "In progress." for a partner, and no cancel button
+  (`canCancelFreeze` is false from the start). Added in the step 2.3 review.
 - Completed, rejected and lapsed freezes go in a "Freeze history" list under the panels, with the
   rejection reason as today.
 - Freeze label: `FREEZE_STATUS.REQUESTED` becomes "Pending" (the mockup; admins already see a
@@ -301,7 +307,19 @@ in Windows High Contrast.
 - A shared client `Disclosure` (`src/components/disclosure.tsx`): a `Button` with `aria-expanded`
   and `aria-controls`. Opening moves focus to the first field; "Cancel" collapses the panel and
   returns focus to the trigger.
-- It reveals the existing `FreezeRequestForm` in place, with no form changes.
+- It reveals the existing `FreezeRequestForm` in place. The form gained only an `onCancel` prop (step
+  2.3 review, below).
+- `Disclosure` props beyond the trigger's `variant`/`size`:
+  - `children` can be a function that gets `{ close }` and places its own Cancel; the Disclosure then
+    leaves out the Cancel it would add below the panel. `close` collapses the panel and returns focus
+    to the trigger, as the default Cancel does;
+  - `openVariant`: the trigger's variant while the panel is open (`variant` when not given);
+  - `actions`: other buttons beside the trigger (Payment history), so the opened panel starts on its
+    own line below them.
+- `FreezeRequestDisclosure` (in `membership-actions.tsx`) wires it for the freeze form: trigger
+  "Request a freeze", `openVariant="outline"`, the form's Cancel from `close`.
+- **Known gap:** without JavaScript the freeze form can't be opened. The trigger is a script-driven
+  button and the panel renders only while open. Accepted for now.
 - After a successful request the form unmounts, because `freezeRequest` turns null while a freeze is
   open, and the result shows in `ActionResults` as today.
 - Open state survives Activity hiding. That matches the guide's "panels the user set up" case and
@@ -318,8 +336,11 @@ in Windows High Contrast.
 That is the priority order, among the actions present. That one button gets `variant="default"`;
 every other action, including the second trial and the invite submit, is outline.
 
+While the freeze form is open the fill moves from the "Request a freeze" trigger to the form's
+submit, so the page still has one filled button (step 2.3 review).
+
 ### Steps
-**Step 2.1 (Opus): read model and helpers**
+**Step 2.1 (Opus): read model and helpers. Done, `8ccd554`**
 - `queries.ts`: `MyMembership.freezeDays: { left, cap, pendingDays } | null`, for the owner of a
   running recurring base on a plan with a cap above 0. It is computed with `freezeDaysLeft` for a
   freeze ending on the earliest start day (the same lower bound as the form), whether or not a
@@ -349,7 +370,7 @@ every other action, including the second trial and the invite submit, is outline
     (null), on a no-freeze plan (null).
   - Status badge and admin tests updated for "Pending".
 
-**Step 2.2 (Sonnet): shared components**
+**Step 2.2 (Sonnet): shared components. Done, `fb54248`; unit text fix `9eb20b0`**
 - `ProgressBar`, `StatTile`, `StatusPanel`, `Disclosure`.
 - `PageHeader` gains `eyebrow?` (rendered inside the h1, decision 13) and `actions` placement on
   phones.
@@ -357,7 +378,7 @@ every other action, including the second trial and the invite submit, is outline
   its track and fill. Behaviour checked by hand: Disclosure focus (Escape not needed), and the bar in
   emulated forced colours.
 
-**Step 2.3 (Opus): the page**
+**Step 2.3 (Opus): the page. Done, `052a37c`**
 - `membership-view.tsx`, `membership-card.tsx` (split into `period-card.tsx`, `stat-tiles.tsx`,
   `manage-card.tsx` as needed), `membership-actions.tsx` (variants from `primaryMemberAction`, cancel
   labels), `page.tsx` (header into the view, skeleton matching the new layout).
@@ -371,11 +392,26 @@ every other action, including the second trial and the invite submit, is outline
 - **Checkpoint:** you review at 320, 375, 768 and 1280 px, with the throwaway `.local/` fixture script
   (as in `memberships-ui.md`) for owner, partner, pending and approved freeze, Day Pass, and Class
   Trial.
+- **Changes from the review** (2026-12-12), all in `052a37c`:
+  - The stat tiles stack below `sm` instead of two columns at every width: a 4-digit amount was
+    clipped at 320 px.
+  - "Cancel" sits beside the form's submit button, not below the panel. `Disclosure` takes a render
+    function that gets `close`, and `FreezeRequestForm` gets `onCancel`.
+  - The filled button moves to the submit while the form is open: the trigger turns outline
+    (`openVariant`), so the page still has one filled action.
+  - An approved freeze that has started shows an in-progress panel ("In progress. A freeze can't be
+    cancelled once it has started.", no cancel button).
+  - No Manage card when "Payment history" would be its only content.
+  - The approved panel drops "Approved." from its text; the badge says it.
+  - Known gap, not fixed: without JavaScript the freeze form can't be opened.
+  - Tests: `membership-card.test.tsx`, `membership-view.test.tsx`, `disclosure.test.tsx`.
 
-**Step 2.4 (Sonnet): docs**
-- `CLAUDE.md`: the new components, `periodProgress`, the primary action rule.
+**Step 2.4 (Sonnet): docs. Done, commit `docs: record the membership page refresh`**
+- `CLAUDE.md`: the new components, `periodProgress`, the primary action rule, `formatLocalDateParts`.
 - `docs/spec.md` Membership pages (member): period card, tiles, freeze status panels.
 - `memberships-ui.md`: decision 7 superseded note.
+- This plan: the step 2.3 review changes above, and the corrections in "What the page shows", "Freeze
+  status panels", "Request a freeze" and "Primary action".
 
 ## PR 3: `fix/responsive-a11y`
 
@@ -541,7 +577,8 @@ Chosen: A and B now; C comes with the first E2E work.
 2. The proposed token values (accent, input, header-muted, header-active, status-pending,
    status-expired) are accepted.
 3. Freeze label "Pending" and the "10 to 17 Jan 2027" date format apply app-wide, admin included.
-4. No "Member since" tile: two tiles (Freeze days left, Last payment), two columns on phones.
+4. No "Member since" tile: two tiles (Freeze days left, Last payment). Two columns on phones was
+   revised in the step 2.3 review: they stack below `sm`.
 5. Automated checks A (`axe-core` through the MCP) and B (`eslint-plugin-jsx-a11y` recommended
    rules), both pinned as devDependencies in step 3.5.
 6. `CardTitle` at `size="sm"` stays in Geist semibold (decision 4).
