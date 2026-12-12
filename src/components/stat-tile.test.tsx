@@ -5,7 +5,13 @@ import { StatTile, StatValue } from "./stat-tile";
 describe("StatTile", () => {
   it("reads label, value, unit and sub in that order", () => {
     const tile = renderMarkup(<StatTile label="Freeze days left" value="30" unit="of 30" sub="per 12 months" />);
-    expect(findAll(tile, byTag("p")).map(textOf)).toEqual(["Freeze days left", "30of 30", "per 12 months"]);
+    expect(findAll(tile, byTag("p")).map(textOf)).toEqual(["Freeze days left", "30 of 30", "per 12 months"]);
+  });
+
+  it("keeps the unit in its own case, unlike the uppercase value", () => {
+    const tile = renderMarkup(<StatTile label="Freeze days left" value="30" unit="of 30" />);
+    const unit = find(tile, (element) => element.tag === "span" && textOf(element) === "of 30");
+    expect(classesOf(unit)).toEqual(expect.arrayContaining(["display-heading", "normal-case"]));
   });
 
   it("is a card and leaves out the unit and the sub when not given", () => {

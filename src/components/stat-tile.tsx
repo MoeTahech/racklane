@@ -52,7 +52,12 @@ export function StatTile({ label, value, unit, sub, icon }: StatTileProps) {
         </p>
         <p>
           <StatValue>{value}</StatValue>
-          {unit ? <span className="display-heading ml-1.5 text-lg text-muted-foreground sm:text-xl">{unit}</span> : null}
+          {unit ? (
+            <>
+              {" "}
+              <span className="display-heading ml-0.5 text-lg normal-case text-muted-foreground sm:text-xl">{unit}</span>
+            </>
+          ) : null}
         </p>
         {sub ? <p className="text-sm text-muted-foreground wrap-anywhere">{sub}</p> : null}
       </CardContent>
