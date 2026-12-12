@@ -42,7 +42,7 @@ export function InviteStatusBadge({ status }: { status: InviteStatus }) {
 }
 
 const FREEZE_STATUS: Record<FreezeStatus, StatusDisplay> = {
-  REQUESTED: { tone: "pending", label: "Requested" },
+  REQUESTED: { tone: "pending", label: "Pending" },
   APPROVED: { tone: "frozen", label: "Approved" },
   COMPLETED: { tone: "expired", label: "Completed" },
   REJECTED: { tone: "past-due", label: "Rejected" },

@@ -18,7 +18,7 @@ import type { AppRole } from "@/lib/auth/constants";
 import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { userListQuery } from "@/lib/services/users";
-import { addDaysZoned, localDateOf, startOfZonedDay, zonedParts } from "@/lib/time";
+import { addDaysZoned, localDateOf, localDaysBetween, startOfZonedDay, zonedParts } from "@/lib/time";
 import { correctionOptions, LATEST_VALID_PAYMENT_ORDER, type CorrectionOptions } from "./corrections";
 import { FREEZE_LEAD_DAYS } from "./freezes";
 import { getGymClock, VALID_PAYMENT_STATUSES } from "./internal";
@@ -28,6 +28,7 @@ import {
   extendPeriod,
   freezeDaysLeft,
   freezeDisplayStatus,
+  freezeLocalDays,
   isCalendarDayPlan,
   isEnded,
   isOverdue,
@@ -231,6 +232,9 @@ export type FreezeRequestState =
   | { state: "not_on_plan" }
   | { state: "no_days_left"; capDays: number };
 
+/** The freeze days tile: `left` of the plan's `cap`, and the days a pending request asks for (0 without one). */
+export type FreezeDays = { left: number; cap: number; pendingDays: number };
+
 export type MyMembership = MembershipStanding & {
   id: string;
   plan: PlanSummary;
@@ -251,6 +255,13 @@ export type MyMembership = MembershipStanding & {
   freezes: MyFreeze[];
   /** Owner only: whether a freeze can be requested, and the plan's cap. */
   freezeRequest: FreezeRequestState | null;
+  /**
+   * Owner of a running manual recurring base whose plan allows freezes (cap above 0) only, whether
+   * or not a freeze is open: `left` for a freeze ending on the earliest start day, or on the last
+   * day of an approved freeze that isn't over when that is later, so its days count. Like
+   * `freezeRequest.daysLeft` it is a lower bound. Null otherwise, and always for a partner.
+   */
+  freezeDays: FreezeDays | null;
   /**
    * Owner of a running shared membership only: while the partner cooldown runs and ends before the
    * current period does, the start of the local day a new partner can join from; null otherwise.
@@ -303,19 +314,51 @@ type FreezableMembership = StatefulMembership & {
   freezes: readonly FreezeWindow[];
 };
 
+/** The memberships a freeze can be requested on: a manual recurring base the viewer can act on as owner. */
+function isFreezableBase(m: FreezableMembership, canAct: boolean): boolean {
+  return canAct && m.source === "MANUAL" && m.status === "ACTIVE" && m.plan.type === "BASE" && m.plan.billing === "RECURRING";
+}
+
 /** What the owner can do about a freeze now (`FreezeRequestState`); null for anyone else. */
 function freezeRequestState(m: FreezableMembership, canAct: boolean, now: Date, timeZone: string): FreezeRequestState | null {
-  if (!canAct || m.source !== "MANUAL" || m.status !== "ACTIVE" || m.plan.type !== "BASE" || m.plan.billing !== "RECURRING") {
-    return null;
-  }
+  if (!isFreezableBase(m, canAct)) return null;
   const capDays = m.plan.maxFreezeDaysPerYear;
   if (capDays === 0) return { state: "not_on_plan" };
 
   const earliestStart = earliestFreezeStart(now, timeZone);
   if (earliestStart.getTime() >= m.currentPeriodEnd.getTime() || m.freezes.some((f) => isOpenFreeze(f, now))) return null;
-  const left = freezeDaysLeft({ capDays, freezes: m.freezes, lastDay: localDateOf(earliestStart, timeZone), timeZone });
+  const left = freezeDaysLeftNow(m, now, timeZone);
   if (left === 0) return { state: "no_days_left", capDays };
   return { state: "available", earliestStart, daysLeft: left, capDays };
+}
+
+/**
+ * The freeze days left of the plan's cap for the next freeze, shared by the request form and the
+ * freeze days tile: for a freeze ending on the earliest start day, or on the last day of an
+ * approved freeze that isn't over when that is later, so its days count. A lower bound: the next
+ * freeze ends on that day or later, and a later window only drops days.
+ */
+function freezeDaysLeftNow(m: FreezableMembership, now: Date, timeZone: string): number {
+  const lastDay = m.freezes
+    .filter((f) => freezeDisplayStatus(f, now) === "APPROVED")
+    .map((f) => freezeLocalDays(f, timeZone).lastDay)
+    .reduce((latest, day) => (localDaysBetween(latest, day) > 0 ? day : latest), localDateOf(earliestFreezeStart(now, timeZone), timeZone));
+  return freezeDaysLeft({ capDays: m.plan.maxFreezeDaysPerYear, freezes: m.freezes, lastDay, timeZone });
+}
+
+function freezeLocalDayCount(f: FreezeWindow, timeZone: string): number {
+  const { firstDay, lastDay } = freezeLocalDays(f, timeZone);
+  return localDaysBetween(firstDay, lastDay) + 1;
+}
+
+/** The owner's freeze days (`MyMembership.freezeDays`); null for anyone else or a plan without freezes. */
+function freezeDaysState(m: FreezableMembership, canAct: boolean, now: Date, timeZone: string): FreezeDays | null {
+  const cap = m.plan.maxFreezeDaysPerYear;
+  if (!isFreezableBase(m, canAct) || cap === 0) return null;
+  const pendingDays = m.freezes
+    .filter((f) => freezeDisplayStatus(f, now) === "REQUESTED")
+    .reduce((sum, f) => sum + freezeLocalDayCount(f, timeZone), 0);
+  return { left: freezeDaysLeftNow(m, now, timeZone), cap, pendingDays };
 }
 
 /** When the last partner seat on each of the memberships ended, for the partner cooldown. */
@@ -414,6 +457,7 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
     const availableFrom = partnerEndedAt ? partnerAvailableFrom(partnerEndedAt, clock.timeZone) : null;
     const partnerCooldownUntil = availableFrom !== null && now.getTime() < availableFrom.getTime() ? availableFrom : null;
     const cooldownOutlastsPeriod = partnerCooldownUntil !== null && partnerCooldownUntil.getTime() >= m.currentPeriodEnd.getTime();
+    const canActOnFreezes = isOwner && seatOpen && running;
 
     const view: MyMembership = {
       id: m.id,
@@ -439,7 +483,8 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
           category: isOwner ? f.category : null,
           reason: isOwner ? f.reason : null,
         })),
-      freezeRequest: freezeRequestState(m, isOwner && seatOpen && running, now, clock.timeZone),
+      freezeRequest: freezeRequestState(m, canActOnFreezes, now, clock.timeZone),
+      freezeDays: freezeDaysState(m, canActOnFreezes, now, clock.timeZone),
       partnerAvailableFrom: partnerCooldownUntil !== null && !cooldownOutlastsPeriod ? partnerCooldownUntil : null,
       partnerCooldownOutlastsPeriod: cooldownOutlastsPeriod,
       canInvite:

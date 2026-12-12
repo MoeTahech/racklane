@@ -49,6 +49,7 @@ function membership(overrides: Partial<MyMembership> = {}): MyMembership {
     pendingInvite: null,
     freezes: [],
     freezeRequest: null,
+    freezeDays: null,
     partnerAvailableFrom: null,
     partnerCooldownOutlastsPeriod: false,
     canInvite: false,
@@ -234,7 +235,7 @@ describe("MembershipCard freezes", () => {
 
   it("lists the freezes with their dates and status", () => {
     const root = render({ freezes: [FREEZE] });
-    expect(textOf(root)).toContain("10 Dec 2026 – 16 Dec 2026 (7 days)");
+    expect(textOf(root)).toContain("10 to 16 Dec 2026 (7 days)");
     expect(textOf(root)).toContain("Approved");
   });
 

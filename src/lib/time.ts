@@ -233,10 +233,26 @@ export function formatLocal(
   return displayFormatter(timeZone, { ...style, hourCycle: "h23" }).format(instant);
 }
 
+function localDateFormatter(): Intl.DateTimeFormat {
+  return displayFormatter("UTC", { dateStyle: "medium" });
+}
+
+function localDateInstant(date: LocalDate): Date {
+  return new Date(wallClockMs({ year: date.year, month: date.month, day: date.day }));
+}
+
 /** A calendar date as "12 Dec 2026" (en-GB, medium), with no time zone involved. */
 export function formatLocalDate(date: LocalDate): string {
-  const ms = wallClockMs({ year: date.year, month: date.month, day: date.day });
-  return displayFormatter("UTC", { dateStyle: "medium" }).format(new Date(ms));
+  return localDateFormatter().format(localDateInstant(date));
+}
+
+/** The pieces of `formatLocalDate` ("12", "Dec", "2026"), for date ranges that share a month or year. */
+export function formatLocalDateParts(date: LocalDate): { day: string; month: string; year: string } {
+  const parts = { day: "", month: "", year: "" };
+  for (const part of localDateFormatter().formatToParts(localDateInstant(date))) {
+    if (part.type === "day" || part.type === "month" || part.type === "year") parts[part.type] = part.value;
+  }
+  return parts;
 }
 
 /** Local 24-hour time as HH:MM. */

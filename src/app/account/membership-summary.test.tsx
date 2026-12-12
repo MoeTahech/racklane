@@ -59,6 +59,7 @@ function membership(id: string, overrides: Partial<MyMembership> = {}): MyMember
     pendingInvite: null,
     freezes: [],
     freezeRequest: null,
+    freezeDays: null,
     partnerAvailableFrom: null,
     partnerCooldownOutlastsPeriod: false,
     canInvite: false,

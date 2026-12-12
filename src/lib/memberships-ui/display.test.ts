@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { FreezeStatus, MembershipStatus } from "@/generated/prisma/client";
-import type { OpenBaseReplacement } from "@/lib/services/memberships/rules";
-import { startOfZonedDay, type LocalDate } from "@/lib/time";
-import type { JoinablePlan, MyMembership } from "@/lib/services/memberships/queries";
+import type { FreezeStatus, MembershipStatus, PaymentStatus } from "@/generated/prisma/client";
+import {
+  computePeriod,
+  extendPeriod,
+  periodLastDay,
+  shiftPeriodEnd,
+  type GymClock,
+  type OpenBaseReplacement,
+  type PeriodPlan,
+} from "@/lib/services/memberships/rules";
+import { localDateOf, localDaysBetween, startOfZonedDay, zonedToInstant, type LocalDate } from "@/lib/time";
+import type { JoinablePlan, MyMembership, MyPayment } from "@/lib/services/memberships/queries";
 import {
   canCancelFreeze,
   changePlanOptions,
@@ -13,10 +21,14 @@ import {
   freezeLastDay,
   formatPeriodEnd,
   formatPeriodEndDay,
+  lastPaymentFor,
   pastEntry,
   paymentCoversText,
+  periodEndParts,
+  periodProgress,
   periodText,
   paymentHistoryLines,
+  primaryMemberAction,
   recordPaymentNotice,
   refundEffectText,
 } from "./display";
@@ -156,11 +168,25 @@ describe("formatPeriodEnd and formatPeriodEndDay", () => {
   });
 });
 
+describe("periodEndParts", () => {
+  it("splits a closing-time end into its day and closing time", () => {
+    expect(periodEndParts(new Date("2027-02-04T21:00:00.000Z"), TZ)).toEqual({ day: "4 Feb 2027", time: "until 23:00" });
+  });
+
+  it("shows a midnight end as the end of the day before it", () => {
+    expect(periodEndParts(new Date("2027-02-04T22:00:00.000Z"), TZ)).toEqual({ day: "4 Feb 2027", time: "end of day" });
+  });
+
+  it("shows a DST-gap midnight end as the end of the day before the gap", () => {
+    expect(periodEndParts(new Date("2027-03-27T22:00:00.000Z"), TZ)).toEqual({ day: "27 Mar 2027", time: "end of day" });
+  });
+});
+
 describe("freeze days", () => {
   it("counts whole days and shows the first and last day", () => {
     const f = freeze({ year: 2026, month: 12, day: 4 }, { year: 2026, month: 12, day: 10 });
     expect(freezeDayCount(f, TZ)).toBe(7);
-    expect(freezeDaysText(f, TZ)).toBe("4 Dec 2026 – 10 Dec 2026 (7 days)");
+    expect(freezeDaysText(f, TZ)).toBe("4 to 10 Dec 2026 (7 days)");
   });
 
   it("shows a one-day freeze as a single date", () => {
@@ -168,22 +194,36 @@ describe("freeze days", () => {
     expect(freezeDaysText(f, TZ)).toBe("4 Dec 2026 (1 day)");
   });
 
-  it("crosses a month and year end", () => {
-    const f = freeze({ year: 2026, month: 12, day: 30 }, { year: 2027, month: 1, day: 2 });
-    expect(freezeDaysText(f, TZ)).toBe("30 Dec 2026 – 2 Jan 2027 (4 days)");
+  it("names both months across a month end, once the year", () => {
+    const f = freeze({ year: 2027, month: 1, day: 28 }, { year: 2027, month: 2, day: 3 });
+    expect(freezeDaysText(f, TZ)).toBe("28 Jan to 3 Feb 2027 (7 days)");
+  });
+
+  it("names both years across a year end", () => {
+    expect(freezeDaysText(freeze({ year: 2026, month: 12, day: 28 }, { year: 2027, month: 1, day: 3 }), TZ)).toBe(
+      "28 Dec 2026 to 3 Jan 2027 (7 days)",
+    );
+    expect(freezeDaysText(freeze({ year: 2026, month: 12, day: 30 }, { year: 2027, month: 1, day: 2 }), TZ)).toBe(
+      "30 Dec 2026 to 2 Jan 2027 (4 days)",
+    );
+  });
+
+  it("keeps a two-day freeze in one month as a range", () => {
+    const f = freeze({ year: 2027, month: 1, day: 10 }, { year: 2027, month: 1, day: 11 });
+    expect(freezeDaysText(f, TZ)).toBe("10 to 11 Jan 2027 (2 days)");
   });
 
   describe("across DST (Beirut: midnight is skipped on 28 Mar 2027 and repeated hours end 24 Oct 2026)", () => {
     it("counts a freeze over the spring gap", () => {
       const f = freeze({ year: 2027, month: 3, day: 27 }, { year: 2027, month: 3, day: 29 });
       expect(f.endsAt.getTime() - f.startsAt.getTime()).toBe(3 * DAY - HOUR);
-      expect(freezeDaysText(f, TZ)).toBe("27 Mar 2027 – 29 Mar 2027 (3 days)");
+      expect(freezeDaysText(f, TZ)).toBe("27 to 29 Mar 2027 (3 days)");
     });
 
     it("finds the last day when that day starts after the gap", () => {
       const f = freeze({ year: 2027, month: 3, day: 26 }, { year: 2027, month: 3, day: 28 });
       expect(freezeLastDay(f, TZ).toISOString()).toBe("2027-03-27T22:00:00.000Z");
-      expect(freezeDaysText(f, TZ)).toBe("26 Mar 2027 – 28 Mar 2027 (3 days)");
+      expect(freezeDaysText(f, TZ)).toBe("26 to 28 Mar 2027 (3 days)");
     });
 
     it("counts a freeze that starts on the gap day", () => {
@@ -194,13 +234,171 @@ describe("freeze days", () => {
     it("counts a freeze over the autumn overlap", () => {
       const f = freeze({ year: 2026, month: 10, day: 24 }, { year: 2026, month: 10, day: 26 });
       expect(f.endsAt.getTime() - f.startsAt.getTime()).toBe(3 * DAY + HOUR);
-      expect(freezeDaysText(f, TZ)).toBe("24 Oct 2026 – 26 Oct 2026 (3 days)");
+      expect(freezeDaysText(f, TZ)).toBe("24 to 26 Oct 2026 (3 days)");
     });
 
     it("counts the longest freeze over a DST change", () => {
       const f = freeze({ year: 2027, month: 3, day: 15 }, { year: 2027, month: 4, day: 13 });
       expect(freezeDayCount(f, TZ)).toBe(30);
     });
+  });
+});
+
+describe("periodProgress", () => {
+  // The gym closes at 22:00 every day, so periods end at 22:00 on their last day.
+  const CLOCK: GymClock = {
+    timeZone: TZ,
+    openingHours: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opensAtMin: 360, closesAtMin: 1320 })),
+  };
+  const recurring = (intervalMonths: number): PeriodPlan => ({ billing: "RECURRING", intervalMonths, durationDays: null, durationMode: null });
+  const classTrial: PeriodPlan = { billing: "ONE_TIME", intervalMonths: null, durationDays: 7, durationMode: "ROLLING" };
+  /** 10:00 on a local day. */
+  const morning = (year: number, month: number, day: number) => zonedToInstant({ year, month, day, hour: 10 }, TZ);
+
+  function membership(start: Date, end: Date, freezes: Parameters<typeof periodProgress>[0]["freezes"] = []) {
+    return { currentPeriodStart: start, currentPeriodEnd: end, endsAtClosing: false, freezes };
+  }
+  function running(plan: PeriodPlan, start: Date) {
+    const period = computePeriod(plan, start, CLOCK);
+    if (!period) throw new Error("Expected a period");
+    return membership(period.start, period.end);
+  }
+  function progressAt(m: ReturnType<typeof membership>, now: Date) {
+    const progress = periodProgress(m, TZ, now);
+    if (progress.kind !== "period") throw new Error("Expected a period");
+    return progress;
+  }
+
+  describe("a monthly plan started on 2 Dec 2026 (32 days, to 2 Jan 2027)", () => {
+    const monthly = running(recurring(1), NOW);
+
+    it("on the first day", () => {
+      expect(progressAt(monthly, NOW)).toEqual({
+        kind: "period",
+        day: 1,
+        totalDays: 32,
+        daysLeft: 31,
+        isLastDay: false,
+        started: "2 Dec 2026",
+        end: { day: "2 Jan 2027", time: "until 22:00" },
+        valueText: "Day 1 of 32, 31 days left, ends 2 Jan 2027",
+        freezeNote: null,
+      });
+    });
+
+    it("on a middle day", () => {
+      expect(progressAt(monthly, morning(2026, 12, 17))).toMatchObject({ day: 16, daysLeft: 16, isLastDay: false });
+    });
+
+    it("on the day before the last, with one day left", () => {
+      expect(progressAt(monthly, morning(2027, 1, 1)).valueText).toBe("Day 31 of 32, 1 day left, ends 2 Jan 2027");
+    });
+
+    it("on the last day, until its closing time", () => {
+      const lastEvening = new Date("2027-01-02T19:59:00.000Z");
+      expect(progressAt(monthly, lastEvening)).toMatchObject({
+        day: 32,
+        daysLeft: 0,
+        isLastDay: true,
+        valueText: "Day 32 of 32, last day, ends 2 Jan 2027",
+      });
+    });
+
+    it("clamps the day to the period", () => {
+      expect(progressAt(monthly, at(-3 * DAY))).toMatchObject({ day: 1, daysLeft: 31 });
+      expect(progressAt(monthly, morning(2027, 1, 9))).toMatchObject({ day: 32, daysLeft: 0, isLastDay: true });
+    });
+  });
+
+  it("spans two manual extensions and keeps counting from the original start", () => {
+    const first = running(recurring(1), morning(2026, 11, 5));
+    const plan = { intervalMonths: 1 };
+    const end = extendPeriod(plan, extendPeriod(plan, first.currentPeriodEnd, CLOCK).end, CLOCK).end;
+    const extended = membership(first.currentPeriodStart, end);
+    const now = morning(2026, 12, 14);
+
+    const progress = progressAt(extended, now);
+    expect(progress).toMatchObject({ day: 40, totalDays: 93, daysLeft: 53, started: "5 Nov 2026", end: { day: "5 Feb 2027" } });
+    expect(progress.daysLeft).toBe(localDaysBetween(localDateOf(now, TZ), periodLastDay(end, TZ)));
+  });
+
+  it("spans a yearly plan renewed once, over 29 Feb 2028, in days only", () => {
+    const first = running(recurring(12), morning(2026, 12, 6));
+    const extended = membership(first.currentPeriodStart, extendPeriod({ intervalMonths: 12 }, first.currentPeriodEnd, CLOCK).end);
+
+    expect(progressAt(extended, morning(2028, 1, 9)).valueText).toBe("Day 400 of 732, 332 days left, ends 6 Dec 2028");
+    expect(progressAt(extended, morning(2028, 2, 28)).day).toBe(450);
+    expect(progressAt(extended, morning(2028, 2, 29)).day).toBe(451);
+    expect(progressAt(extended, morning(2028, 3, 1)).valueText).toBe("Day 452 of 732, 280 days left, ends 6 Dec 2028");
+  });
+
+  it("ends a period with a midnight end on the day before it", () => {
+    const m = membership(new Date("2026-11-26T12:37:00.000Z"), new Date("2026-12-26T22:00:00.000Z"));
+    expect(progressAt(m, NOW)).toMatchObject({ day: 7, totalDays: 31, daysLeft: 24, end: { day: "26 Dec 2026", time: "end of day" } });
+    expect(progressAt(m, new Date("2026-12-26T21:30:00.000Z"))).toMatchObject({ day: 31, isLastDay: true });
+  });
+
+  describe("across DST in Beirut", () => {
+    it("counts the spring gap day (28 Mar 2027) as one day", () => {
+      const m = running(recurring(1), morning(2027, 3, 1));
+      expect(progressAt(m, new Date("2027-03-27T21:59:00.000Z"))).toMatchObject({ day: 27, totalDays: 32 });
+      expect(progressAt(m, new Date("2027-03-27T22:30:00.000Z"))).toMatchObject({ day: 28, totalDays: 32, daysLeft: 4 });
+    });
+
+    it("counts both copies of the repeated autumn hour (24 Oct 2026) on the same day", () => {
+      const m = running(recurring(1), morning(2026, 10, 1));
+      expect(progressAt(m, new Date("2026-10-24T20:30:00.000Z"))).toMatchObject({ day: 24, totalDays: 32 });
+      expect(progressAt(m, new Date("2026-10-24T21:30:00.000Z"))).toMatchObject({ day: 24, totalDays: 32 });
+      expect(progressAt(m, new Date("2026-10-24T22:30:00.000Z"))).toMatchObject({ day: 25, totalDays: 32 });
+    });
+  });
+
+  describe("with an approved freeze of 10 to 17 Jan 2027 on a 3-month plan started 5 Nov 2026", () => {
+    const base = running(recurring(3), morning(2026, 11, 5));
+    const approved = { status: "APPROVED" as const, ...freeze({ year: 2027, month: 1, day: 10 }, { year: 2027, month: 1, day: 17 }) };
+    const frozen = membership(base.currentPeriodStart, shiftPeriodEnd(base.currentPeriodEnd, 8, CLOCK), [approved]);
+
+    it("lengthens the period by the freeze days and names the freeze", () => {
+      expect(progressAt(base, NOW)).toMatchObject({ day: 28, totalDays: 93, end: { day: "5 Feb 2027" } });
+      expect(progressAt(frozen, NOW)).toMatchObject({
+        day: 28,
+        totalDays: 101,
+        end: { day: "13 Feb 2027" },
+        freezeNote: { kind: "includes_freeze", text: "Includes a freeze, 10 to 17 Jan 2027 (8 days)" },
+      });
+    });
+
+    it("inside the freeze, keeps counting calendar days and says until when it is frozen", () => {
+      expect(progressAt(frozen, morning(2027, 1, 12))).toMatchObject({
+        day: 69,
+        totalDays: 101,
+        freezeNote: { kind: "frozen", text: "Frozen until 17 Jan 2027. Your end date already includes these days." },
+      });
+    });
+
+    it("says nothing once the freeze is over, or about a freeze that wasn't approved", () => {
+      expect(progressAt(frozen, morning(2027, 1, 18)).freezeNote).toBeNull();
+      for (const status of ["REQUESTED", "REJECTED", "CANCELLED"] as const) {
+        const m = membership(base.currentPeriodStart, base.currentPeriodEnd, [{ ...approved, status }]);
+        expect(progressAt(m, NOW).freezeNote).toBeNull();
+      }
+    });
+  });
+
+  it("shows a Day Pass as valid today until closing, with no day count", () => {
+    const dayPass = { ...membership(NOW, new Date("2026-12-02T20:00:00.000Z")), endsAtClosing: true };
+    expect(periodProgress(dayPass, TZ, NOW)).toEqual({ kind: "pass", isToday: true, day: "2 Dec 2026", until: "closing (22:00)" });
+  });
+
+  it("shows a Gym Trial ending at midnight as valid until the end of the day", () => {
+    const trial = { ...membership(NOW, new Date("2026-12-02T22:00:00.000Z")), endsAtClosing: true };
+    expect(periodProgress(trial, TZ, NOW)).toMatchObject({ kind: "pass", isToday: true, until: "the end of the day" });
+  });
+
+  it("counts a Class Trial over its 8 local days", () => {
+    const trial = running(classTrial, NOW);
+    expect(progressAt(trial, NOW)).toMatchObject({ day: 1, totalDays: 8, daysLeft: 7, end: { day: "9 Dec 2026" } });
+    expect(progressAt(trial, morning(2026, 12, 9))).toMatchObject({ day: 8, isLastDay: true });
   });
 });
 
@@ -480,6 +678,83 @@ describe("recordPaymentNotice", () => {
       expect(notice).toMatchObject({ tone: "warning", blocked: true, needsConfirm: false });
       expect(notice?.text).toContain("Day Pass");
     }
+  });
+});
+
+describe("lastPaymentFor", () => {
+  const payment = (id: string, overrides: Partial<Pick<MyPayment, "membershipId" | "status" | "paidAt">> = {}) => ({
+    id,
+    membershipId: "m1",
+    status: "SUCCEEDED" as PaymentStatus,
+    paidAt: NOW,
+    ...overrides,
+  });
+
+  it("picks the latest paid or partly refunded payment on the membership", () => {
+    const payments = [
+      payment("older", { paidAt: at(-60 * DAY) }),
+      payment("partly", { status: "PARTIALLY_REFUNDED", paidAt: at(-30 * DAY) }),
+      payment("other-membership", { membershipId: "m2", paidAt: at(-DAY) }),
+    ];
+    expect(lastPaymentFor("m1", payments)?.id).toBe("partly");
+    expect(lastPaymentFor("m2", payments)?.id).toBe("other-membership");
+  });
+
+  it.each<PaymentStatus>(["VOIDED", "REFUNDED", "PENDING", "FAILED", "DISPUTED"])("skips a %s payment", (status) => {
+    const payments = [payment("skipped", { status, paidAt: NOW }), payment("paid", { paidAt: at(-DAY) })];
+    expect(lastPaymentFor("m1", payments)?.id).toBe("paid");
+  });
+
+  it("is null without a payment on the membership, as for a partner", () => {
+    expect(lastPaymentFor("m1", [])).toBeNull();
+    expect(lastPaymentFor("m1", [payment("voided", { status: "VOIDED" }), payment("elsewhere", { membershipId: null })])).toBeNull();
+  });
+});
+
+describe("primaryMemberAction", () => {
+  const AVAILABLE = { state: "available", earliestStart: NOW, daysLeft: 30, capDays: 30 } as const;
+  const membership = (overrides: Partial<Pick<MyMembership, "freezeRequest" | "canInvite" | "pendingInvite">> = {}) => ({
+    freezeRequest: null,
+    canInvite: false,
+    pendingInvite: null,
+    ...overrides,
+  });
+  const trials = (gym: boolean, cls: boolean) => ({ GYM: { eligible: gym }, CLASS: { eligible: cls } });
+  const INVITE = { id: "invite", email: "partner@example.test", createdAt: NOW, expiresAt: at(DAY) };
+
+  it("prefers requesting a freeze over everything else", () => {
+    const current = [membership({ freezeRequest: AVAILABLE, canInvite: true })];
+    expect(primaryMemberAction({ current, trials: trials(true, true) })).toBe("request_freeze");
+  });
+
+  it("then the Gym Trial", () => {
+    expect(primaryMemberAction({ current: [membership({ canInvite: true })], trials: trials(true, true) })).toBe("start_trial:GYM");
+  });
+
+  it("then the Class Trial", () => {
+    expect(primaryMemberAction({ current: [membership({ canInvite: true })], trials: trials(false, true) })).toBe("start_trial:CLASS");
+  });
+
+  it("then sending an invite", () => {
+    expect(primaryMemberAction({ current: [membership({ canInvite: true })], trials: trials(false, false) })).toBe("send_invite");
+  });
+
+  it("finds the action on any current membership", () => {
+    const current = [membership(), membership({ freezeRequest: AVAILABLE })];
+    expect(primaryMemberAction({ current, trials: trials(true, false) })).toBe("request_freeze");
+  });
+
+  it("doesn't count a freeze that can't be requested, or an invite already pending", () => {
+    const current = [
+      membership({ freezeRequest: { state: "not_on_plan" } }),
+      membership({ freezeRequest: { state: "no_days_left", capDays: 30 } }),
+      membership({ canInvite: true, pendingInvite: INVITE }),
+    ];
+    expect(primaryMemberAction({ current, trials: trials(false, false) })).toBeNull();
+  });
+
+  it("is null with nothing to do", () => {
+    expect(primaryMemberAction({ current: [], trials: trials(false, false) })).toBeNull();
   });
 });
 

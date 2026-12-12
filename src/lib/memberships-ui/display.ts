@@ -1,18 +1,29 @@
-import type { FreezeStatus, MembershipStatus } from "@/generated/prisma/client";
+import type { FreezeStatus, MembershipStatus, PaymentStatus, TrialKind } from "@/generated/prisma/client";
 import { formatMoney } from "@/lib/money";
 import type {
   JoinablePlan,
   MembershipDetailPayment,
+  MyFreeze,
   MyMembership,
+  MyPayment,
   OpenBaseView,
   RecordablePlan,
 } from "@/lib/services/memberships/queries";
-import { freezeDisplayStatus, periodLastDay, type FreezeWindow } from "@/lib/services/memberships/rules";
-import { addDaysToDate, addDaysZoned, formatLocal, formatLocalDate, formatLocalTime, localDateOf, zonedParts } from "@/lib/time";
+import { freezeDisplayStatus, freezeLocalDays, periodLastDay, type FreezeWindow } from "@/lib/services/memberships/rules";
+import {
+  addDaysToDate,
+  addDaysZoned,
+  formatLocal,
+  formatLocalDate,
+  formatLocalDateParts,
+  formatLocalTime,
+  localDateOf,
+  localDaysBetween,
+  type LocalDate,
+} from "@/lib/time";
 import { CONFLICT_REASON_MESSAGES, switchLossText } from "./messages";
 
 const DATE_ONLY = { dateStyle: "medium" } as const;
-const DAY_MS = 86_400_000;
 
 /** A date as "12 Nov 2026" in the gym's time zone. */
 export function formatDay(instant: Date, timeZone: string): string {
@@ -36,10 +47,23 @@ export function closingText(end: Date, timeZone: string): string {
   return isMidnightEnd(end, timeZone) ? "the end of the day" : `closing (${formatLocalTime(end, timeZone)})`;
 }
 
+/** A period end's last day and its closing time, or null for a midnight end (the whole day). */
+function periodEndPieces(end: Date, timeZone: string): { day: string; closing: string | null } {
+  return { day: formatPeriodEndDay(end, timeZone), closing: isMidnightEnd(end, timeZone) ? null : formatLocalTime(end, timeZone) };
+}
+
+export type PeriodEndParts = { day: string; time: string };
+
+/** A period end split for display: `{ day: "4 Feb 2027", time: "until 23:00" }`, or `time: "end of day"` for a midnight end. */
+export function periodEndParts(end: Date, timeZone: string): PeriodEndParts {
+  const { day, closing } = periodEndPieces(end, timeZone);
+  return { day, time: closing === null ? "end of day" : `until ${closing}` };
+}
+
 /** A period end as "26 Dec 2026, 23:00", or "26 Dec 2026, end of day" for a midnight end. */
 export function formatPeriodEnd(end: Date, timeZone: string): string {
-  const time = isMidnightEnd(end, timeZone) ? "end of day" : formatLocalTime(end, timeZone);
-  return `${formatPeriodEndDay(end, timeZone)}, ${time}`;
+  const { day, closing } = periodEndPieces(end, timeZone);
+  return `${day}, ${closing ?? "end of day"}`;
 }
 
 export function pluralDays(days: number): string {
@@ -82,17 +106,138 @@ export function freezeLastDay(f: FreezeDates, timeZone: string): Date {
 
 /** Whole local days the freeze covers (a DST shift inside it changes nothing). */
 export function freezeDayCount(f: FreezeDates, timeZone: string): number {
-  const first = zonedParts(f.startsAt, timeZone);
-  const last = zonedParts(freezeLastDay(f, timeZone), timeZone);
-  return Math.round((Date.UTC(last.year, last.month - 1, last.day) - Date.UTC(first.year, first.month - 1, first.day)) / DAY_MS) + 1;
+  const { firstDay, lastDay } = freezeLocalDays(f, timeZone);
+  return localDaysBetween(firstDay, lastDay) + 1;
 }
 
-/** "4 Dec 2026 – 10 Dec 2026 (7 days)", or "4 Dec 2026 (1 day)". */
+/** "10 to 17 Jan 2027", "28 Jan to 3 Feb 2027", "28 Dec 2026 to 3 Jan 2027", or "4 Dec 2026" for one day. */
+function localDateRangeText(first: LocalDate, last: LocalDate): string {
+  const from = formatLocalDateParts(first);
+  const to = formatLocalDate(last);
+  if (first.year !== last.year) return `${from.day} ${from.month} ${from.year} to ${to}`;
+  if (first.month !== last.month) return `${from.day} ${from.month} to ${to}`;
+  if (first.day !== last.day) return `${from.day} to ${to}`;
+  return to;
+}
+
+/** "10 to 17 Jan 2027 (8 days)", "28 Dec 2026 to 3 Jan 2027 (7 days)", or "4 Dec 2026 (1 day)". */
 export function freezeDaysText(f: FreezeDates, timeZone: string): string {
-  const days = freezeDayCount(f, timeZone);
-  const first = formatDay(f.startsAt, timeZone);
-  const range = days === 1 ? first : `${first} – ${formatDay(freezeLastDay(f, timeZone), timeZone)}`;
-  return `${range} (${pluralDays(days)})`;
+  const { firstDay, lastDay } = freezeLocalDays(f, timeZone);
+  return `${localDateRangeText(firstDay, lastDay)} (${pluralDays(freezeDayCount(f, timeZone))})`;
+}
+
+// ─── Period progress ─────────────────────────────────────────────────────────
+
+type ProgressFreeze = Pick<MyFreeze, "status" | "startsAt" | "endsAt">;
+type ProgressMembership = PeriodView & { freezes: readonly ProgressFreeze[] };
+
+/** A line under the bar: inside an approved freeze, or an approved freeze still ahead. */
+export type PeriodFreezeNote = { kind: "frozen" | "includes_freeze"; text: string };
+
+/**
+ * What the period card shows (decision 11):
+ * - `pass`: a pass that ends at closing (Day Pass, Gym Trial) has no bar; `until` is
+ *   `closingText` ("closing (21:00)", "the end of the day"), `isToday` whether its day is today;
+ * - `period`: Day `day` of `totalDays`, counted in local calendar days from the start day to the
+ *   last day (both inclusive), `day` clamped to `1..totalDays`; `daysLeft` is the whole days after
+ *   today. `valueText` is the progress bar's `aria-valuetext`.
+ */
+export type PeriodProgress =
+  | { kind: "pass"; isToday: boolean; day: string; until: string }
+  | {
+      kind: "period";
+      day: number;
+      totalDays: number;
+      daysLeft: number;
+      isLastDay: boolean;
+      started: string;
+      end: PeriodEndParts;
+      valueText: string;
+      freezeNote: PeriodFreezeNote | null;
+    };
+
+function periodFreezeNote(freezes: readonly ProgressFreeze[], timeZone: string, now: Date): PeriodFreezeNote | null {
+  const t = now.getTime();
+  const approved = freezes.filter((f) => f.status === "APPROVED" && f.endsAt.getTime() > t);
+  const current = approved.find((f) => f.startsAt.getTime() <= t);
+  if (current) {
+    const until = formatLocalDate(freezeLocalDays(current, timeZone).lastDay);
+    return { kind: "frozen", text: `Frozen until ${until}. Your end date already includes these days.` };
+  }
+  const next = approved.reduce<ProgressFreeze | null>(
+    (soonest, f) => (soonest === null || f.startsAt.getTime() < soonest.startsAt.getTime() ? f : soonest),
+    null,
+  );
+  return next ? { kind: "includes_freeze", text: `Includes a freeze, ${freezeDaysText(next, timeZone)}` } : null;
+}
+
+export function periodProgress(m: ProgressMembership, timeZone: string, now: Date): PeriodProgress {
+  const today = localDateOf(now, timeZone);
+  const lastDay = periodLastDay(m.currentPeriodEnd, timeZone);
+  if (m.endsAtClosing) {
+    return {
+      kind: "pass",
+      isToday: localDaysBetween(today, lastDay) === 0,
+      day: formatLocalDate(lastDay),
+      until: closingText(m.currentPeriodEnd, timeZone),
+    };
+  }
+
+  const startDay = localDateOf(m.currentPeriodStart, timeZone);
+  const totalDays = Math.max(1, localDaysBetween(startDay, lastDay) + 1);
+  const day = Math.min(totalDays, Math.max(1, localDaysBetween(startDay, today) + 1));
+  const daysLeft = totalDays - day;
+  const end = periodEndParts(m.currentPeriodEnd, timeZone);
+  const left = daysLeft === 0 ? "last day" : `${pluralDays(daysLeft)} left`;
+  return {
+    kind: "period",
+    day,
+    totalDays,
+    daysLeft,
+    isLastDay: daysLeft === 0,
+    started: formatLocalDate(startDay),
+    end,
+    valueText: `Day ${day} of ${totalDays}, ${left}, ends ${end.day}`,
+    freezeNote: periodFreezeNote(m.freezes, timeZone, now),
+  };
+}
+
+// ─── Stat tiles and the primary action ───────────────────────────────────────
+
+const LAST_PAYMENT_STATUSES: readonly PaymentStatus[] = ["SUCCEEDED", "PARTIALLY_REFUNDED"];
+
+/**
+ * The latest paid or partly refunded payment on the membership, from the viewer's own payments
+ * (`MyMembershipsView.payments`), so a partner never sees the owner's; null without one.
+ */
+export function lastPaymentFor<P extends Pick<MyPayment, "membershipId" | "status" | "paidAt">>(
+  membershipId: string,
+  payments: readonly P[],
+): P | null {
+  const paidAt = (p: P) => p.paidAt?.getTime() ?? -Infinity;
+  return payments
+    .filter((p) => p.membershipId === membershipId && LAST_PAYMENT_STATUSES.includes(p.status))
+    .reduce<P | null>((latest, p) => (latest === null || paidAt(p) > paidAt(latest) ? p : latest), null);
+}
+
+export type PrimaryMemberAction = "request_freeze" | `start_trial:${TrialKind}` | "send_invite" | null;
+
+type PrimaryActionView = {
+  current: readonly Pick<MyMembership, "freezeRequest" | "canInvite" | "pendingInvite">[];
+  trials: Readonly<Record<TrialKind, { eligible: boolean }>>;
+};
+
+/**
+ * The one action the member page fills (decision 12), in priority order among those on the page:
+ * requesting a freeze, starting the Gym Trial, then the Class Trial, then sending an invite (the
+ * invite form shows only without a pending invite). Null when none is there.
+ */
+export function primaryMemberAction({ current, trials }: PrimaryActionView): PrimaryMemberAction {
+  if (current.some((m) => m.freezeRequest?.state === "available")) return "request_freeze";
+  if (trials.GYM.eligible) return "start_trial:GYM";
+  if (trials.CLASS.eligible) return "start_trial:CLASS";
+  if (current.some((m) => m.canInvite && m.pendingInvite === null)) return "send_invite";
+  return null;
 }
 
 const CANCELLABLE_FREEZE_STATUSES: readonly FreezeStatus[] = ["REQUESTED", "APPROVED"];
