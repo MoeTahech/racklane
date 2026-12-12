@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { StatTile, StatValue } from "./stat-tile";
+
+describe("StatTile", () => {
+  it("reads label, value, unit and sub in that order", () => {
+    const tile = renderMarkup(<StatTile label="Freeze days left" value="30" unit="of 30" sub="per 12 months" />);
+    expect(findAll(tile, byTag("p")).map(textOf)).toEqual(["Freeze days left", "30of 30", "per 12 months"]);
+  });
+
+  it("is a card and leaves out the unit and the sub when not given", () => {
+    const tile = renderMarkup(<StatTile label="Last payment" value="$40.00" />);
+    expect(find(tile, byAttr("data-slot", "card"))).toBeDefined();
+    expect(findAll(tile, byTag("p")).map(textOf)).toEqual(["Last payment", "$40.00"]);
+  });
+
+  it("shows the value in the display font", () => {
+    const value = find(renderMarkup(<StatTile label="Last payment" value="$40.00" />), (element) =>
+      classesOf(element).includes("display-heading"),
+    );
+    expect(value && textOf(value)).toBe("$40.00");
+  });
+
+  it("hides the icon from assistive technology and from phones", () => {
+    const tile = renderMarkup(<StatTile label="Last payment" value="$40.00" icon={<svg data-testid="icon" />} />);
+    const wrapper = find(tile, byAttr("aria-hidden", "true"));
+    expect(wrapper && find(wrapper, byTag("svg"))).toBeDefined();
+    expect(classesOf(wrapper)).toEqual(expect.arrayContaining(["hidden", "sm:inline-flex"]));
+  });
+
+  it("has no icon wrapper without an icon", () => {
+    expect(find(renderMarkup(<StatTile label="Last payment" value="$40.00" />), byAttr("aria-hidden"))).toBeUndefined();
+  });
+});
+
+describe("StatValue", () => {
+  it("uses the link colour for the period card's big number, and a larger size on request", () => {
+    const value = find(renderMarkup(<StatValue tone="link" size="lg">61</StatValue>), byTag("span"));
+    expect(textOf(value!)).toBe("61");
+    expect(classesOf(value)).toEqual(expect.arrayContaining(["display-heading", "text-link", "text-6xl"]));
+  });
+
+  it("is foreground-coloured by default", () => {
+    expect(classesOf(find(renderMarkup(<StatValue>30</StatValue>), byTag("span")))).toContain("text-foreground");
+  });
+});

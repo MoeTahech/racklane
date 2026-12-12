@@ -283,4 +283,10 @@
     border-color: CanvasText;
     color: CanvasText;
   }
+
+  [data-slot="progress-fill"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
+  }
 }
