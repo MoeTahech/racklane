@@ -20,7 +20,7 @@ export function safeRedirectPath(value: string | null | undefined, fallback = FA
 }
 
 /** Pages only a signed-out visitor needs; a signed-in one is sent on, never back to them. */
-export const GUEST_ONLY_PATHS: readonly string[] = ["/sign-in", "/sign-up", "/forgot-password"];
+export const GUEST_ONLY_PATHS: readonly string[] = ["/sign-in", "/sign-up"];
 
 /**
  * Where a signed-in visitor goes: the safe `next` path, or `/account` when `next` is missing, unsafe

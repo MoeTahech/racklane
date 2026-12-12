@@ -24,10 +24,6 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const PAGES: { name: string; render: (searchParams: SearchParams) => ReactElement }[] = [
   { name: "sign-in", render: (search) => <SignInPage params={Promise.resolve({})} searchParams={Promise.resolve(search)} /> },
   { name: "sign-up", render: (search) => <SignUpPage params={Promise.resolve({})} searchParams={Promise.resolve(search)} /> },
-  {
-    name: "forgot-password",
-    render: (search) => <ForgotPasswordPage params={Promise.resolve({})} searchParams={Promise.resolve(search)} />,
-  },
 ];
 
 const member: SessionUser = {
@@ -70,13 +66,6 @@ describe.each(PAGES)("$name page", ({ render }) => {
       const digest = await digestOf(renderServerMarkup(render(search)));
       expect(digest).toMatch(redirectTarget("/account"));
     });
-
-    it("keeps the form out of the shell", () => {
-      session.user = member;
-      const shell = renderMarkup(render({ next: "/account/membership" }));
-      expect.soft(find(shell, byTag("form")), "form").toBeUndefined();
-      expect.soft(find(shell, byTag("input")), "input").toBeUndefined();
-    });
   });
 
   describe("signed out", () => {
@@ -85,5 +74,16 @@ describe.each(PAGES)("$name page", ({ render }) => {
       expect(find(page, byTag("form"))).toBeDefined();
       expect(find(page, byAttr("name", "email"))).toBeDefined();
     });
+  });
+});
+
+describe("forgot-password page", () => {
+  it("renders its form in the static shell for a signed-in user", async () => {
+    session.user = member;
+    const shell = renderMarkup(<ForgotPasswordPage />);
+    expect(find(shell, byTag("form"))).toBeDefined();
+    expect(find(shell, byAttr("name", "email"))).toBeDefined();
+    const page = await renderServerMarkup(<ForgotPasswordPage />);
+    expect(find(page, byAttr("name", "email"))).toBeDefined();
   });
 });

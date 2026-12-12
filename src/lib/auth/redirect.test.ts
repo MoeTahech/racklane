@@ -40,6 +40,8 @@ describe("afterSignInPath", () => {
     ["/admin/users?q=sam#top", "/admin/users?q=sam#top"],
     ["/sign-in-help", "/sign-in-help"],
     ["/account?next=/sign-in", "/account?next=/sign-in"],
+    ["/forgot-password", "/forgot-password"],
+    ["/forgot-password?next=/admin", "/forgot-password?next=/admin"],
   ])("keeps the safe path %s", (input, expected) => {
     expect(afterSignInPath(input)).toBe(expected);
   });
@@ -60,6 +62,10 @@ describe("afterSignInPath", () => {
   it("uses the first value of a repeated parameter", () => {
     expect(afterSignInPath(["/invite/membership/abc", "/admin"])).toBe("/invite/membership/abc");
     expect(afterSignInPath(["https://evil.example", "/admin"])).toBe("/account");
+  });
+
+  it("treats only sign-in and sign-up as guest-only", () => {
+    expect(GUEST_ONLY_PATHS).toEqual(["/sign-in", "/sign-up"]);
   });
 
   it.each(GUEST_ONLY_PATHS.flatMap((path) => [path, `${path}/`, `${path}?next=/admin`, `${path}/?next=/admin`, `${path}#top`]))(
