@@ -317,15 +317,28 @@ Admins can record payments made outside Stripe.
 
 ### Membership pages
 Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
-- **Member** (`/account/membership`, one column of cards, phone first):
-  - Current memberships show status, period, and credits left when the plan has credits. On
-    a Couples membership the owner manages the partner (invite, resend, withdraw the invite,
-    remove) and the partner can leave. Everyone on a membership sees its freezes, including
-    the reason of a rejected one; the owner requests, withdraws or cancels them. The owner's
-    request form asks for a reason category and shows the freeze days left; on a plan without
+- **Member** (`/account/membership`, phone first):
+  - The current base membership has a period card: the days left, "Day X of Y", a progress bar
+    (with the same information as text) and the start and end dates. A Day Pass or Gym Trial shows
+    "Today" and its closing time instead of a bar. Under the bar a line says when the member is
+    frozen or has an approved freeze coming. A base plan with class credits also shows the credits
+    left.
+  - Two stat tiles follow, side by side from the `sm` breakpoint and stacked below it: freeze days
+    left (the owner of a plan with freezes) and the last payment (the member's own, so a partner
+    never sees the owner's).
+  - Add-ons (Class Pack, Class Trial) show a compact period card with their credits left.
+  - A Manage card holds what the member can do. On a Couples membership the owner manages the
+    partner (invite, resend, withdraw the invite, remove) and the partner can leave. Everyone on a
+    membership sees its freezes, including the reason of a rejected one. An open freeze (requested,
+    or approved and not over) is a status panel: a requested one says it waits for approval, an
+    approved one says where the end date moved, and one that has started says it is in progress. The
+    owner can withdraw or cancel one until it starts. "Request a freeze" opens the request form in
+    place; it asks for a reason category and shows the freeze days left. On a plan without
     freezes, or with no days left, a one-line explanation replaces it. Only the owner sees
     the reason category. During the partner cooldown the invite form is replaced by the date
-    from which a partner can be invited.
+    from which a partner can be invited. The page fills one button as its main action: the freeze
+    request, else a free trial, else the partner invite. The Manage card is left out when it would
+    only hold a link to the payment history.
   - "Change plan" (owners of a current recurring base only): the other recurring base plans
     with their prices and the front desk message (see Change plan hint).
   - Free trials: a trial the member can start shows a card and a confirmation dialog (see

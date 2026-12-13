@@ -20,7 +20,7 @@ function expectDisplay(element: Parameters<typeof renderMarkup>[0], label: strin
 
 describe("FreezeStatusBadge", () => {
   const expected: Record<FreezeStatus, [string, StatusTone]> = {
-    REQUESTED: ["Requested", "pending"],
+    REQUESTED: ["Pending", "pending"],
     APPROVED: ["Approved", "frozen"],
     COMPLETED: ["Completed", "expired"],
     REJECTED: ["Rejected", "past-due"],

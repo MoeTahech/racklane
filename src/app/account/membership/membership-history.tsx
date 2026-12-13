@@ -13,7 +13,7 @@ function PastStatusBadge({ status }: { status: PastEntry["status"] }) {
 export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPayment[]; timeZone: string }) {
   if (payments.length === 0) return null;
   return (
-    <section>
+    <section id="payments">
       <SectionHeader title="Payments" />
       <DataTable
         label="Your payments"

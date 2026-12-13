@@ -6,6 +6,7 @@ import {
   addMonthsZoned,
   formatLocal,
   formatLocalDate,
+  formatLocalDateParts,
   formatLocalTime,
   isoDate,
   localDateOf,
@@ -283,6 +284,17 @@ describe("formatLocalDate", () => {
     expect(formatLocalDate(date(2026, 12, 12))).toBe("12 Dec 2026");
     expect(formatLocalDate(date(2028, 2, 29))).toBe("29 Feb 2028");
     expect(formatLocalDate(date(2027, 1, 1))).toBe("1 Jan 2027");
+  });
+});
+
+describe("formatLocalDateParts", () => {
+  it("gives the pieces formatLocalDate joins", () => {
+    expect(formatLocalDateParts(date(2026, 12, 12))).toEqual({ day: "12", month: "Dec", year: "2026" });
+    expect(formatLocalDateParts(date(2027, 1, 1))).toEqual({ day: "1", month: "Jan", year: "2027" });
+    for (const d of [date(2026, 12, 12), date(2028, 2, 29), date(2027, 9, 30)]) {
+      const { day, month, year } = formatLocalDateParts(d);
+      expect(`${day} ${month} ${year}`).toBe(formatLocalDate(d));
+    }
   });
 });
 

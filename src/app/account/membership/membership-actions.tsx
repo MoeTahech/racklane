@@ -1,11 +1,13 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useEffect, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 import { useActionResults, type RowAction } from "@/components/action-results";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Disclosure } from "@/components/disclosure";
 import { InputField, SelectField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
+import { Button } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { FreezeCategory } from "@/generated/prisma/enums";
 import { freezeRequestFormSchema, inviteFormSchema } from "@/lib/memberships-ui/forms";
@@ -53,16 +55,19 @@ function useMemberForm<S extends z.ZodType>(action: RowAction, schema: S, key: s
 
 // ─── Trials ──────────────────────────────────────────────────────────────────
 
+/** `primary` fills the trigger: the page's one filled action (`primaryMemberAction`). */
 export function StartTrialButton({
   kind,
   label,
   title,
   description,
+  primary,
 }: {
   kind: "GYM" | "CLASS";
   label: string;
   title: string;
   description: string;
+  primary: boolean;
 }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const key = `trial:${kind}`;
@@ -70,7 +75,7 @@ export function StartTrialButton({
     <ConfirmDialog
       triggerLabel={label}
       pendingLabel="Starting…"
-      triggerVariant="default"
+      triggerVariant={primary ? "default" : "outline"}
       title={title}
       description={description}
       confirmLabel="Start trial"
@@ -158,7 +163,8 @@ export function InviteRowActions({ inviteId, email }: { inviteId: string; email:
   );
 }
 
-export function InviteForm({ membershipId }: { membershipId: string }) {
+/** `primary` fills the submit button: the page's one filled action (`primaryMemberAction`). */
+export function InviteForm({ membershipId, primary }: { membershipId: string; primary: boolean }) {
   const { formRef, pending, errors, onSubmit } = useMemberForm(
     createInviteAction,
     inviteFormSchema,
@@ -180,7 +186,7 @@ export function InviteForm({ membershipId }: { membershipId: string }) {
         maxLength={254}
         required
       />
-      <SubmitButton pending={pending} className="self-start">
+      <SubmitButton pending={pending} variant={primary ? "default" : "outline"} className="self-start">
         {pending ? "Sending…" : "Send invite"}
       </SubmitButton>
     </form>
@@ -194,7 +200,7 @@ export function CancelFreezeButton({ freezeId, approved, daysText }: { freezeId:
   const key = `cancel-freeze:${freezeId}`;
   return (
     <ConfirmDialog
-      triggerLabel="Cancel"
+      triggerLabel={approved ? "Cancel freeze" : "Cancel request"}
       pendingLabel="Cancelling…"
       triggerSize="sm"
       title={approved ? "Cancel this freeze?" : "Withdraw this freeze request?"}
@@ -215,7 +221,31 @@ export function CancelFreezeButton({ freezeId, approved, daysText }: { freezeId:
   );
 }
 
-/** `earliestStart` is a local date (YYYY-MM-DD); `earliestLabel` the same date for reading. */
+type FreezeRequestFields = {
+  membershipId: string;
+  /** A local date (YYYY-MM-DD). */
+  earliestStart: string;
+  /** `earliestStart` for reading. */
+  earliestLabel: string;
+  maxDays: number;
+  daysLeft: number;
+  capDays: number;
+};
+
+/**
+ * "Request a freeze" opening the request form in place. While open the trigger turns outline and
+ * the form's submit carries the fill (when this is the page's primary action), and the form's own
+ * Cancel sits beside its submit. While a request is being sent the panel can't be closed: closing
+ * would not stop the request, so it would look dropped and still be created.
+ */
+export function FreezeRequestDisclosure({ primary, actions, ...fields }: FreezeRequestFields & { primary: boolean; actions?: ReactNode }) {
+  return (
+    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline" actions={actions}>
+      {({ close, setBusy }) => <FreezeRequestForm {...fields} primary={primary} onCancel={close} onPendingChange={setBusy} />}
+    </Disclosure>
+  );
+}
+
 export function FreezeRequestForm({
   membershipId,
   earliestStart,
@@ -223,20 +253,22 @@ export function FreezeRequestForm({
   maxDays,
   daysLeft,
   capDays,
-}: {
-  membershipId: string;
-  earliestStart: string;
-  earliestLabel: string;
-  maxDays: number;
-  daysLeft: number;
-  capDays: number;
-}) {
+  primary,
+  onCancel,
+  onPendingChange,
+}: FreezeRequestFields & { primary: boolean; onCancel: () => void; onPendingChange?: (pending: boolean) => void }) {
   const { formRef, pending, errors, onSubmit } = useMemberForm(
     requestFreezeAction,
     freezeRequestFormSchema,
     `freeze-request:${membershipId}`,
     "Requesting the freeze…",
   );
+
+  useEffect(() => {
+    if (!onPendingChange) return;
+    onPendingChange(pending);
+    return () => onPendingChange(false);
+  }, [pending, onPendingChange]);
 
   return (
     <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
@@ -284,9 +316,14 @@ export function FreezeRequestForm({
       <p className="text-sm text-muted-foreground">
         {daysLeft} of {capDays} freeze days left (per 12 months). The gym approves a freeze before it starts.
       </p>
-      <SubmitButton pending={pending} variant="outline" className="self-start">
-        {pending ? "Requesting…" : "Request freeze"}
-      </SubmitButton>
+      <div className="flex flex-wrap gap-2">
+        <SubmitButton pending={pending} variant={primary ? "default" : "outline"}>
+          {pending ? "Requesting…" : "Request freeze"}
+        </SubmitButton>
+        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     </form>
   );
 }

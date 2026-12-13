@@ -249,6 +249,11 @@
   letter-spacing: 0.01em;
 }
 
+@utility display-figure {
+  @apply font-display font-extrabold leading-none;
+  letter-spacing: 0.01em;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;
@@ -282,5 +287,11 @@
     background-color: Canvas;
     border-color: CanvasText;
     color: CanvasText;
+  }
+
+  [data-slot="progress-fill"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
   }
 }

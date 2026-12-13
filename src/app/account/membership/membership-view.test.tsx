@@ -1,16 +1,104 @@
 import { describe, expect, it } from "vitest";
 import { ActionResultsProvider } from "@/components/action-results";
-import type { JoinablePlan } from "@/lib/services/memberships/queries";
+import type { TrialKind } from "@/generated/prisma/client";
+import type { JoinablePlan, MyMembership, MyMembershipsView, PlanSummary } from "@/lib/services/memberships/queries";
 import type { TrialEligibility } from "@/lib/services/memberships/trials";
-import { byTag, findAll, renderMarkup, textOf } from "../../../../tests/support/markup";
-import { ChangePlanHint, TrialCards, trialCopy } from "./membership-view";
+import { startOfZonedDay } from "@/lib/time";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../../tests/support/markup";
+import { ChangePlanHint, MembershipContent, TrialCards, trialCopy } from "./membership-view";
 
 const TZ = "Asia/Beirut";
 // Wednesday 2 December 2026 in Beirut (UTC+2): closing at 21:00 local, or at the end of the day.
 const CLOSING_21 = new Date("2026-12-02T19:00:00.000Z");
 const MIDNIGHT = new Date("2026-12-02T22:00:00.000Z");
+const NOW = new Date("2026-12-02T08:00:00.000Z");
+const DAY = 86_400_000;
 
-const eligible = (endsAt: Date): TrialEligibility => ({ eligible: true, planId: "plan-1", planName: "Gym Trial", endsAt });
+const eligible = (endsAt: Date, planName = "Gym Trial"): TrialEligibility => ({ eligible: true, planId: "plan-1", planName, endsAt });
+
+const PLAN: PlanSummary = {
+  id: "plan-3m",
+  name: "Premium 3 months",
+  type: "BASE",
+  billing: "RECURRING",
+  openAccess: true,
+  classAccess: "UNLIMITED",
+  credits: null,
+  intervalMonths: 3,
+  durationDays: null,
+  durationMode: null,
+  maxMembers: 1,
+  trialKind: null,
+  priceCents: 13500,
+  currency: "USD",
+};
+
+const BASE: MyMembership = {
+  id: "0190f2a0-0000-7000-8000-000000000001",
+  plan: PLAN,
+  source: "MANUAL",
+  status: "ACTIVE",
+  usable: true,
+  endedAt: null,
+  endsAtClosing: false,
+  startsAt: new Date(NOW.getTime() - 30 * DAY),
+  currentPeriodStart: new Date(NOW.getTime() - 30 * DAY),
+  currentPeriodEnd: new Date(NOW.getTime() + 61 * DAY),
+  cancelAtPeriodEnd: false,
+  creditBalance: null,
+  seat: { role: "OWNER", joinedAt: new Date(NOW.getTime() - 30 * DAY), endedAt: null },
+  ownerName: "Sam Owner",
+  partners: [],
+  pendingInvite: null,
+  freezes: [],
+  freezeRequest: { state: "available", earliestStart: startOfZonedDay({ year: 2026, month: 12, day: 4 }, TZ), daysLeft: 30, capDays: 30 },
+  freezeDays: { left: 30, cap: 30, pendingDays: 0 },
+  partnerAvailableFrom: null,
+  partnerCooldownOutlastsPeriod: false,
+  canInvite: false,
+};
+
+const NO_TRIALS: Record<TrialKind, TrialEligibility> = {
+  GYM: { eligible: false, reason: "HAS_ACTIVE_BASE" },
+  CLASS: { eligible: false, reason: "TRIAL_ALREADY_USED" },
+};
+
+function renderContent(current: MyMembership[], trials: Record<TrialKind, TrialEligibility> = NO_TRIALS) {
+  const view: MyMembershipsView = { timeZone: TZ, current, past: [], payments: [] };
+  return renderMarkup(<MembershipContent view={view} trials={trials} plans={[]} now={NOW} />);
+}
+
+describe("MembershipContent header", () => {
+  it("names the base plan in the h1, read after the eyebrow, with the status badge beside it", () => {
+    const root = renderContent([BASE]);
+    const h1s = findAll(root, byTag("h1"));
+    expect(h1s).toHaveLength(1);
+    expect(textOf(h1s[0])).toBe("Your membership, Premium 3 months");
+    expect(textOf(h1s[0].parent!.parent!)).toContain("Active");
+  });
+
+  it("reads Membership without a current base membership", () => {
+    const h1s = findAll(renderContent([]), byTag("h1"));
+    expect(h1s.map(textOf)).toEqual(["Membership"]);
+  });
+});
+
+describe("MembershipContent primary action", () => {
+  const filled = (root: ReturnType<typeof renderContent>) =>
+    findAll(root, (el) => (el.tag === "button" || el.tag === "a") && classesOf(el).includes("bg-primary"));
+
+  it("fills only Request a freeze for an owner who can also start the Class Trial", () => {
+    const root = renderContent([BASE], { ...NO_TRIALS, CLASS: eligible(MIDNIGHT, "Class Trial") });
+    expect(findAll(root, byTag("button")).map(textOf)).toContain("Start Class Trial");
+    expect(filled(root).map(textOf)).toEqual(["Request a freeze"]);
+  });
+
+  it("fills the Gym Trial over the Class Trial without a membership", () => {
+    const root = renderContent([], { GYM: eligible(CLOSING_21), CLASS: eligible(MIDNIGHT, "Class Trial") });
+    expect(filled(root).map(textOf)).toEqual(["Start Gym Trial"]);
+    expect(find(root, byAttr("role", "progressbar"))).toBeUndefined();
+  });
+});
 
 describe("trialCopy for the Gym Trial", () => {
   it("names the closing time", () => {
@@ -31,7 +119,7 @@ describe("TrialCards", () => {
   it("shows the end of the day on the Gym Trial card when closing is at midnight", () => {
     const root = renderMarkup(
       <ActionResultsProvider>
-        <TrialCards offers={[{ kind: "GYM", eligibility: eligible(MIDNIGHT) }]} timeZone={TZ} />
+        <TrialCards offers={[{ kind: "GYM", eligibility: eligible(MIDNIGHT) }]} timeZone={TZ} primary="start_trial:GYM" />
       </ActionResultsProvider>,
     );
     expect(textOf(root)).toContain("Valid today until the end of the day");
