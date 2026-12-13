@@ -380,7 +380,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   pieces `StatTile`/`StatValue`, `ProgressBar` (ARIA progressbar, text always shown beside it,
   transparent borders for forced colours), `StatusPanel` (muted inset panel for an open freeze) and
   `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
-  `children` may be a function getting `close` to place its own Cancel; `openVariant`; `actions`
+  `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
+  the trigger and `close` while the panel's action is in flight; `openVariant`; `actions`
   beside the trigger; known gap: without JavaScript the freeze form can't be opened); plus
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
   fallbacks).

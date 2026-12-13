@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 import { useActionResults, type RowAction } from "@/components/action-results";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -235,12 +235,13 @@ type FreezeRequestFields = {
 /**
  * "Request a freeze" opening the request form in place. While open the trigger turns outline and
  * the form's submit carries the fill (when this is the page's primary action), and the form's own
- * Cancel sits beside its submit.
+ * Cancel sits beside its submit. While a request is being sent the panel can't be closed: closing
+ * would not stop the request, so it would look dropped and still be created.
  */
 export function FreezeRequestDisclosure({ primary, actions, ...fields }: FreezeRequestFields & { primary: boolean; actions?: ReactNode }) {
   return (
     <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline" actions={actions}>
-      {({ close }) => <FreezeRequestForm {...fields} primary={primary} onCancel={close} />}
+      {({ close, setBusy }) => <FreezeRequestForm {...fields} primary={primary} onCancel={close} onPendingChange={setBusy} />}
     </Disclosure>
   );
 }
@@ -254,13 +255,20 @@ export function FreezeRequestForm({
   capDays,
   primary,
   onCancel,
-}: FreezeRequestFields & { primary: boolean; onCancel: () => void }) {
+  onPendingChange,
+}: FreezeRequestFields & { primary: boolean; onCancel: () => void; onPendingChange?: (pending: boolean) => void }) {
   const { formRef, pending, errors, onSubmit } = useMemberForm(
     requestFreezeAction,
     freezeRequestFormSchema,
     `freeze-request:${membershipId}`,
     "Requesting the freeze…",
   );
+
+  useEffect(() => {
+    if (!onPendingChange) return;
+    onPendingChange(pending);
+    return () => onPendingChange(false);
+  }, [pending, onPendingChange]);
 
   return (
     <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
@@ -312,7 +320,7 @@ export function FreezeRequestForm({
         <SubmitButton pending={pending} variant={primary ? "default" : "outline"}>
           {pending ? "Requesting…" : "Request freeze"}
         </SubmitButton>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
           Cancel
         </Button>
       </div>

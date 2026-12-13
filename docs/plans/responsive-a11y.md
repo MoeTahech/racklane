@@ -405,6 +405,11 @@ submit, so the page still has one filled button (step 2.3 review).
   - The approved panel drops "Approved." from its text; the badge says it.
   - Known gap, not fixed: without JavaScript the freeze form can't be opened.
   - Tests: `membership-card.test.tsx`, `membership-view.test.tsx`, `disclosure.test.tsx`.
+- **Changes from the code review** (2026-12-13):
+  - The freeze panel stays open while a request is being sent: the form's Cancel is disabled and
+    the panel's `setBusy` (from `Disclosure`) disables the trigger and `close`. Closing never stopped
+    the request, so a member could think it was dropped while it was still created. Checked by hand
+    with a delayed and an aborted server action; static markup can't reach the pending state.
 
 **Step 2.4 (Sonnet): docs. Done, commit `docs: record the membership page refresh`**
 - `CLAUDE.md`: the new components, `periodProgress`, the primary action rule, `formatLocalDateParts`.
