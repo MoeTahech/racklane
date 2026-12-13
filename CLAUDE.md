@@ -341,7 +341,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
-  `CardTitle` and `CardTitleHeading`; pages never use it. `CardTitle` in a `size="sm"` card
+  `CardTitle` and `CardTitleHeading`; pages never use it. `display-figure` is the same font without
+  the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
   (`rounded-full`) and every variant keeps `border border-transparent`. Their focus indicator is
   an offset outline (`focus-visible:outline-2 outline-solid outline-offset-2 outline-ring`), never

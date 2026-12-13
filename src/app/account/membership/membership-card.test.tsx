@@ -139,6 +139,12 @@ describe("MembershipCard period", () => {
     expect(text).not.toContain("0 days left");
   });
 
+  it("shows the credits left on a base plan with class credits, and none on an unlimited one", () => {
+    const credits = render({ plan: { ...PLAN, classAccess: "CREDITS", credits: 8 }, creditBalance: 8 });
+    expect(textOf(credits)).toContain("Credits left8");
+    expect(textOf(render())).not.toContain("Credits left");
+  });
+
   it("notes an approved freeze ahead under the bar", () => {
     expect(textOf(render({ freezes: [FREEZE] }))).toContain("Includes a freeze, 10 to 16 Dec 2026 (7 days)");
   });
@@ -261,7 +267,7 @@ describe("MembershipCard as the owner", () => {
   });
 
   it("links to the payment history when there are payments and something else to manage", () => {
-    const withFreezes = { freezeDays: { left: 30, cap: 30, pendingDays: 0 } };
+    const withFreezes = { freezeDays: { left: 30, cap: 30, pendingDays: 0 }, freezeRequest: AVAILABLE };
     const link = find(render(withFreezes, { payments: [PAYMENT] }), byAttr("href", "#payments"));
     expect(link && textOf(link)).toBe("Payment history");
     expect(find(render(withFreezes), byAttr("href", "#payments"))).toBeUndefined();
@@ -275,9 +281,14 @@ describe("MembershipCard as the owner", () => {
 });
 
 describe("MembershipCard freezes", () => {
-  it("explains freezes to the owner of a plan that has them", () => {
+  it("explains freezes to the owner only when a freeze can be requested", () => {
     const intro = "Travelling or injured? Pause your membership and the days are added back to the end.";
-    expect(textOf(render({ freezeDays: { left: 30, cap: 30, pendingDays: 0 } }))).toContain(intro);
+    const freezeDays = { left: 30, cap: 30, pendingDays: 0 };
+    expect(textOf(render({ freezeDays, freezeRequest: AVAILABLE }))).toContain(intro);
+    expect(textOf(render({ freezeDays, freezeRequest: null, freezes: [FREEZE] }))).not.toContain(intro);
+    expect(textOf(render({ freezeDays: { ...freezeDays, left: 0 }, freezeRequest: { state: "no_days_left", capDays: 30 } }))).not.toContain(
+      intro,
+    );
     expect(textOf(render({ freezeRequest: { state: "not_on_plan" } }))).not.toContain(intro);
   });
 

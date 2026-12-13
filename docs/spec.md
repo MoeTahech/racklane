@@ -321,7 +321,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   - The current base membership has a period card: the days left, "Day X of Y", a progress bar
     (with the same information as text) and the start and end dates. A Day Pass or Gym Trial shows
     "Today" and its closing time instead of a bar. Under the bar a line says when the member is
-    frozen or has an approved freeze coming.
+    frozen or has an approved freeze coming. A base plan with class credits also shows the credits
+    left.
   - Two stat tiles follow, side by side from the `sm` breakpoint and stacked below it: freeze days
     left (the owner of a plan with freezes) and the last payment (the member's own, so a partner
     never sees the owner's).

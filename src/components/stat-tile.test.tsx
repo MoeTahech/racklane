@@ -8,10 +8,11 @@ describe("StatTile", () => {
     expect(findAll(tile, byTag("p")).map(textOf)).toEqual(["Freeze days left", "30 of 30", "per 12 months"]);
   });
 
-  it("keeps the unit in its own case, unlike the uppercase value", () => {
+  it("shows the unit in the display figure style, never the uppercase heading style", () => {
     const tile = renderMarkup(<StatTile label="Freeze days left" value="30" unit="of 30" />);
     const unit = find(tile, (element) => element.tag === "span" && textOf(element) === "of 30");
-    expect(classesOf(unit)).toEqual(expect.arrayContaining(["display-heading", "normal-case"]));
+    expect(classesOf(unit)).toContain("display-figure");
+    expect(classesOf(unit)).not.toContain("display-heading");
   });
 
   it("is a card and leaves out the unit and the sub when not given", () => {
@@ -22,7 +23,7 @@ describe("StatTile", () => {
 
   it("shows the value in the display font", () => {
     const value = find(renderMarkup(<StatTile label="Last payment" value="$40.00" />), (element) =>
-      classesOf(element).includes("display-heading"),
+      classesOf(element).includes("display-figure"),
     );
     expect(value && textOf(value)).toBe("$40.00");
   });
@@ -43,7 +44,8 @@ describe("StatValue", () => {
   it("uses the link colour for the period card's big number, and a larger size on request", () => {
     const value = find(renderMarkup(<StatValue tone="link" size="lg">61</StatValue>), byTag("span"));
     expect(textOf(value!)).toBe("61");
-    expect(classesOf(value)).toEqual(expect.arrayContaining(["display-heading", "text-link", "text-6xl"]));
+    expect(classesOf(value)).toEqual(expect.arrayContaining(["display-figure", "text-link", "text-6xl"]));
+    expect(classesOf(value)).not.toContain("display-heading");
   });
 
   it("is foreground-coloured by default", () => {

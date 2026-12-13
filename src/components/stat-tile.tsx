@@ -10,12 +10,12 @@ type StatValueProps = {
   className?: string;
 };
 
-/** A figure in the display font. Source text keeps its case; the uppercase is CSS only. */
+/** A figure in the display font (`display-figure`: not a heading, so it keeps its case). */
 export function StatValue({ children, tone = "default", size = "default", className }: StatValueProps) {
   return (
     <span
       className={cn(
-        "display-heading",
+        "display-figure",
         size === "lg" ? "text-6xl sm:text-7xl" : "text-3xl sm:text-4xl",
         tone === "link" ? "text-link" : "text-foreground",
         className,
@@ -55,7 +55,7 @@ export function StatTile({ label, value, unit, sub, icon }: StatTileProps) {
           {unit ? (
             <>
               {" "}
-              <span className="display-heading ml-0.5 text-lg normal-case text-muted-foreground sm:text-xl">{unit}</span>
+              <span className="display-figure ml-0.5 text-lg text-muted-foreground sm:text-xl">{unit}</span>
             </>
           ) : null}
         </p>

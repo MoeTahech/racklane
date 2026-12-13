@@ -77,13 +77,17 @@ function PassBody({ progress }: { progress: PassPeriod }) {
   );
 }
 
-/** The current base membership's period: days left, the bar and its dates, or a pass's day and closing time. */
+/**
+ * The current base membership's period: days left, the bar and its dates, or a pass's day and
+ * closing time; plus the credits left on a base plan with class credits.
+ */
 export function PeriodCard({ membership, timeZone, now }: PeriodCardProps) {
   const progress = periodProgress(membership, timeZone, now);
   return (
     <Card size="lg">
       <CardContent className="flex flex-col gap-5">
         {progress.kind === "pass" ? <PassBody progress={progress} /> : <RunningPeriodBody progress={progress} />}
+        {membership.creditBalance !== null ? <DetailList items={[{ term: "Credits left", value: membership.creditBalance }]} /> : null}
       </CardContent>
     </Card>
   );

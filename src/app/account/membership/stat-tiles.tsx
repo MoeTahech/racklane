@@ -45,7 +45,7 @@ function LastPaymentTile({ payment, timeZone }: { payment: MyPayment; timeZone: 
 
 /**
  * Freeze days left (owner of a plan with freezes) and the last payment (from the viewer's own
- * payments, so a partner sees neither): two columns at every width, a lone tile takes the row.
+ * payments, so a partner sees neither): side by side from `sm`, stacked below; a lone tile takes the row.
  */
 export function StatTiles({ membership, payments, timeZone }: { membership: MyMembership; payments: readonly MyPayment[]; timeZone: string }) {
   const tiles: ReactElement[] = [];

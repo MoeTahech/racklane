@@ -203,10 +203,10 @@ export function ManageCard({
 }: ManageProps & { primary: PrimaryMemberAction; hasPayments: boolean }) {
   const isOwner = membership.seat.role === "OWNER";
   const { open, history } = groupFreezes(membership.freezes, now);
-  const intro = isOwner ? (membership.freezeDays ? FREEZE_INTRO : null) : `Shared with you by ${membership.ownerName}.`;
+  const canRequestFreeze = membership.freezeRequest?.state === "available";
+  const intro = isOwner ? (canRequestFreeze ? FREEZE_INTRO : null) : `Shared with you by ${membership.ownerName}.`;
   const requestLine = freezeRequestLine(membership);
   const partners = hasPartnerSection(membership);
-  const canRequestFreeze = membership.freezeRequest?.state === "available";
   if (!intro && open.length === 0 && history.length === 0 && !requestLine && !partners && !canRequestFreeze) return null;
 
   return (

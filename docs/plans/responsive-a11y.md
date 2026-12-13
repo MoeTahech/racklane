@@ -272,7 +272,8 @@ of `memberships-ui.md`: payments and past memberships show as tables from `@2xl`
 | Frozen now (`FROZEN` display status) | Frozen badge; the bar keeps counting calendar days; "Frozen until {last day}. Your end date already includes these days." |
 | Day Pass, Gym Trial (`endsAtClosing`) | No bar (1 of 1 says nothing). Big text "Today", then "Valid until closing (21:00)" or "until the end of the day" (`closingText`). |
 | Class Trial, Class Pack (add-ons, rolling) | Compact card: bar as for rolling plans (Class Trial: 8 local days), plus "Credits left: N". |
-| Past due (Stripe, later) | Past due badge; bar as for running; no extra logic now. |
+| Base plan with class credits | As for its billing, plus "Credits left: N" under it. |
+| Past due (Stripe, later) | Past due badge; bar as for running; no extra logic now. Late renewals: see Follow-ups. |
 | Ended | Not a period card: it is in Past memberships as today. With no current membership, the existing empty state, and the h1 reads "Membership". |
 
 The bar is a shared `ProgressBar` (`src/components/progress-bar.tsx`): a `div` with
@@ -410,6 +411,20 @@ submit, so the page still has one filled button (step 2.3 review).
     the panel's `setBusy` (from `Disclosure`) disables the trigger and `close`. Closing never stopped
     the request, so a member could think it was dropped while it was still created. Checked by hand
     with a delayed and an aborted server action; static markup can't reach the pending state.
+  - The "Travelling or injured?" intro shows only when the owner can request a freeze
+    (`freezeRequest.state === "available"`), not whenever the plan has freeze days: with a freeze
+    already open there is no request button to introduce.
+  - The base period card shows "Credits left: N" when `creditBalance` is not null, as the old card
+    did; the refresh had kept it only on add-on cards.
+  - `StatValue` and the `StatTile` unit use a new `display-figure` utility (the display font without
+    the uppercase) instead of `display-heading`, which is for headings only; the unit's
+    `normal-case` override is gone. Figures such as "Last day" now keep their case.
+
+### Follow-ups (not in this PR)
+- **Stripe milestone:** an auto-renewing membership stays current past `currentPeriodEnd`
+  (`isRunning`) while a renewal is late, and the period card then clamps to "Last day", "Day Y of Y"
+  and "Ends {past date}". Such memberships need their own state: a renewal label ("Renews …") rather
+  than "Ends", and no silent clamp (code review, 2026-12-13).
 
 **Step 2.4 (Sonnet): docs. Done, commit `docs: record the membership page refresh`**
 - `CLAUDE.md`: the new components, `periodProgress`, the primary action rule, `formatLocalDateParts`.
