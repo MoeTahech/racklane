@@ -507,6 +507,17 @@ Pages and states:
   strength meter, no dependency.
 - Test: `auth-forms.test.tsx` asserts the hint and its `aria-describedby` link on both forms.
 
+### Known items from earlier reviews (added in step 3.1a)
+| Item | Fix | Step |
+|---|---|---|
+| The phone menu's "View account" has only a hidden `aria-current`, no visible current-page cue | Give the account row the same visible current state as the active `sheet` nav link (and a forced-colours rule) | 3.4 |
+| The header shifts about 8 px between pages with and without a vertical scrollbar | `scrollbar-gutter: stable` on `html` in `globals.css` | 3.2 |
+| After a successful freeze request the form unmounts and focus drops to `<body>` | Move focus to the results message (`ActionResults`' `resultsRef`) after success | 3.4 |
+| Auth forms: an email typed just as the page loads is sometimes cleared (suspected hydration reset) | Reproduced in 3.1a: dev only (React Strict Mode remounts `ResetWhenHidden`'s children once); production keeps the value. No fix; a note in `CLAUDE.md` (Findings, `/sign-in`) | 3.7 |
+| Payments "Covers" uses an en dash while freezes use "to" | One range format: "10 to 17 Jan 2027" in `paymentCoversText` too | 3.4 |
+| The Change plan list shows monthly prices without "/month" | Add the billing period to the price in `changePlanOptions` output | 3.4 |
+| After token or class changes `next dev` can serve a stale `.next` cache | A short note in `CLAUDE.md` (stop the dev server, delete `.next`), or a `dev:clean` script | 3.7 |
+
 ### Per-page fixes (step 3.4, Opus; may split into 3.4a/b by area)
 - From the approved findings list. Each fix gets a markup test where it is structural (headings,
   labels, attributes); visual fixes are rechecked in the MCP at the failing width.
@@ -604,3 +615,133 @@ Chosen: A and B now; C comes with the first E2E work.
 6. `CardTitle` at `size="sm"` stays in Geist semibold (decision 4).
 7. Forced colours added: decision 14, steps 1.5 and 2.2, the checklist, and your checks in 3.6.
 8. Step 2.1 tests Day X of Y after two manual extensions and across several renewals.
+
+## Findings (3.1a)
+
+Scope: auth pages, `/account`, `/account/membership`, the invite pages. Admin pages, `/`, the
+not-found UI, the Sheet and the admin dialogs follow in 3.1b. Nothing in `src/` was changed.
+
+How it was run (2026-12-14): `next dev` (Next 16.4.6) and the Playwright MCP on the installed Chrome.
+Four throwaway local accounts were created through sign-up and verified through Mailpit. Their
+password lived only in the MCP tab's `sessionStorage`. PR 2 states came from
+`.local/checkpoint-membership-page.ts` and `.local/checkpoint-couples.ts`. Invite states came from the
+real UI (send, withdraw, accept) plus a throwaway `.local/audit-invites.ts` (trainer invites, expiry).
+Per page and state:
+- reflow: `scrollWidth` against `clientWidth` at 320, 640 (200% zoom of 1280), 768 and 1280 px, and
+  375 only when 320 failed;
+- targets under 24 px;
+- headings and landmarks;
+- `axe-core` 4.14.1 (from `node_modules`, injected with `addScriptTag`; tags wcag2a/aa, wcag21a/aa,
+  wcag22aa, best-practice) at 320 and 1280;
+- keyboard walks and dialog checks with Playwright key presses;
+- forced colours (emulated, light and dark) on `/sign-in` and `/account/membership`;
+- reduced motion (emulated).
+
+Severity: **High** blocks a task or fails Level A with no workaround; **Medium** fails a WCAG A/AA
+criterion with a workaround; **Low** polish or best practice; **Info** checked, no fix proposed.
+Source: **axe** = reported by axe-core, **own** = found by the manual checks.
+
+What passed everywhere in scope:
+- no horizontal overflow at any width, long names and emails included (a 61-character name and a
+  70-character email wrap on `/account`, the sign-up success view and the invite pages);
+- one `h1` per view, no skipped heading levels, one `<main>`, named `<nav>`;
+- every control labelled;
+- errors linked through `aria-describedby`, with the first invalid field focused;
+- results in live regions;
+- every `ConfirmDialog` seen traps Tab, closes on Escape and returns focus to its trigger, or to the
+  results message when the trigger is gone (Class Trial, withdraw invite);
+- `focusTitle` success views focus their heading;
+- the button focus outline is visible on grey, white and dark surfaces.
+
+### Shared (header and primitives; seen on every page below, listed once)
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| < 768 (Sheet trigger) | 2.5.3 Label in name | The menu button shows only the decorative initials ("AO") and a menu icon, but its name is "Open menu". axe: `label-content-name-mismatch` (serious) on every signed-in page. Borderline, since the initials identify the user rather than label the button | Low | axe | 3.4: decide. Either drop the initials from the trigger (the Sheet's account row repeats them) or add a visible "Menu" label; or record it as accepted |
+| all | 2.4.1 Bypass blocks | No skip link: the first Tab stop is the wordmark (known) | Medium | own | 3.2 (planned) |
+| all, forced colours | 1.4.11 / 2.4.7 | Inputs, selects and textareas (`outline-none` plus a box-shadow `ring`) lose their focus ring in forced colours. Focus then shows only as a 1 px border colour change | Medium | own | 3.4: give `Input`, `NativeSelect` and `Textarea` the buttons' outline focus (decision 15 pattern), or a forced-colours rule |
+| all, forced colours | 1.4.11 | `Card` draws its edge with `ring-1` (box-shadow), which forced colours removes. Cards, stat tiles and the auth/invite `CenteredCard` lose their outline and run into the page | Low | own | 3.4: transparent border on `Card` (decision 14 rule) |
+| all | 2.3.3 / reduced motion | No `prefers-reduced-motion` rule exists. Buttons keep `transition: all 0.15s` (the focus outline animates in), and dialog zoom/fade still run (known) | Low | own | 3.2 (planned) |
+| 320–1280 | 2.5.8 Target size | All buttons and inputs are 40 px high (the small "Cancel request"/"Cancel freeze" buttons 32 px): above 24 px, below the 44 px touch aim. Text links under 24 px ("Forgot password?", "Back to sign in", "Create an account", "Request a new link", "Back to RackLane") pass through the inline or spacing exception | Info | own | 3.2: confirms the `pointer-coarse:` size proposal |
+| < 640 (dialogs) | Reflow, layout | The alert dialog is as wide as the viewport at 320 px (`max-w-xs`), with no side margin | Low | own | 3.4: `w-[calc(100%-2rem)]` or similar on `AlertDialogContent` |
+| < 640 (dialogs) | 2.4.3 Focus order | The footer is reversed on phones: the confirm button sits above Cancel, but Tab reaches Cancel first. The order is still logical | Low | own | 3.4: decide; accept, or keep DOM and visual order the same |
+
+### `/sign-in`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 3.3.1 / 4.1.3 | Passed: empty submit focuses the email field, both errors are linked; wrong credentials give a live `alert` and focus stays in the form | Info | own | none |
+| all (dev only) | Known item: early-typed email cleared | **Real, but only in `next dev`.** With 6× CPU throttling, an email typed as soon as the input is visible was lost on every load of `/sign-in`, `/sign-up` and `/forgot-password`. The input element is replaced once after hydration. Cause: React Strict Mode (on by default with the App Router) runs `ResetWhenHidden`'s layout-effect cleanup once on mount, and that bumps the key and remounts the form. The same test against `next build` + `next start` kept the typed value and the same element on 6 of 6 loads. No hydration mismatch is involved | Info | own | No fix in `src/`. 3.7: one line in `CLAUDE.md` (dev only, Strict Mode) |
+
+### `/sign-up`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 3.3.1 / 3.3.3 | Passed: empty and short-password errors are linked and focused. The missing password hint is the carried item | Info | own | 3.3 (planned) |
+| all | 2.4.2 Page titled | The success view ("Check your email") keeps the tab title "Create account" | Low | own | 3.4: decide; accept, or a client `document.title` change on success views |
+
+### `/forgot-password`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 2.4.2 Page titled | Its title "Reset password" is close to `/reset-password`'s "Choose a new password", but distinct enough. Passed: errors, success view focus | Info | own | none |
+
+### `/verify-email`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | — | Passed in every state: resend form, expired link (`?error=`), and verified and signed in. The resend status is a live `status` | Info | own | none |
+
+### `/reset-password`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 2.4.6 Headings and labels | Without a token, or with `?error=INVALID_TOKEN`, the `h1` still reads "Choose a new password" while the page only says the link is invalid. `/verify-email` uses "This link has expired" for the same case | Low | own | 3.4: an error heading for the invalid view |
+| all | 2.4.3 Focus order | Submitting with an invalid or expired token swaps the form for the invalid view and focus drops to `<body>`. The alert is still announced | Medium | own | 3.4: `focusTitle` on the invalid view |
+| all | 4.1.3 | "Password updated": the message sits both in a live region and next to the focused heading, so screen readers may read it twice | Low | own | 3.4: check with NVDA in 3.6 first |
+
+### `/account`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 1.3.1 | The details card (Name, Email, Role) has no heading, while the membership card has one (level 2) | Low | own | 3.4: a visually matching "Details" heading, or accept |
+| ≥ 768 | Known item | The account pill's current state is visible (orange border). Only the phone menu's "View account" lacks a cue (known) | Info | own | 3.4 (known item) |
+
+### `/account/membership`
+States checked: empty, both trial dialogs, Class Trial started, owner (Premium 3 months), freeze
+form open, freeze pending, freeze approved, Day Pass, large payment (US$1,250.00), couples owner
+(invite form, invite pending, withdraw dialog), partner (leave dialog).
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 2.4.3 Focus order | Known item confirmed: after "Request freeze" succeeds, focus drops to `<body>`; the status is announced | Medium | own | 3.4 (known item) |
+| all | 2.4.3 Focus order | **New, same pattern:** after "Send invite" succeeds on a Couples membership, the form unmounts and focus drops to `<body>` ("Invite sent." is announced) | Medium | own | 3.4: same fix as the freeze form (focus the results message) |
+| all | 3.2.4 Consistent identification | The invite row's button reads "Revoke", but its dialog says "Withdraw this invite?" / "Withdraw invite", and the result says "Invite withdrawn." | Low | own | 3.4: label the button "Withdraw" |
+| all | 1.3.1 | Freeze tile: "per 12 months" and "5 days waiting for approval" are one `<p>`, with the second line a `block` span, so they are read as one run-on sentence | Low | own | 3.4: two elements, or punctuation |
+| all | Content | Period end formats differ: the base card says "Ends 14 Mar 2027 until 20:00", the add-on card "21 Dec 2026, 23:00" | Low | own | 3.4: one format through `formatPeriodEnd` |
+| all | Content | Class Trial: the dialog says "valid 7 days (until 21 Dec 2026)", but the card shows "Day 1 of 8" and "7 days left". Both may be correct (today plus 7), but they read as a contradiction | Low | own | 3.4: decide the wording |
+| all | Content | Known item, wider than thought: "Join at the front desk" on the empty state shows monthly prices without "/month" too ("Basic US$30.00"), as does Change plan | Low | own | 3.4 (known item; both lists) |
+| all | 1.3.1 | Empty state: "No membership yet" looks like a card title but isn't a heading. "Free trials" (h2) follows it | Low | own | 3.4: decide; heading or accept |
+| all | Known items | Payments "Covers" still uses an en dash ("14 Dec 2026 – 14 Mar 2027") | Low | own | 3.4 (known item) |
+| all | — | Passed: progressbars have `aria-valuetext` ("Day 1 of 8, 7 days left, ends 21 Dec 2026"); the freeze disclosure (`aria-expanded`, focus to "First day", date hints linked); "Payment history" moves the focus start to `#payments`; at 320 px the payments render as cards; the 1,250.00 tile fits at 320 and 640 | Info | own | none |
+| 375, forced colours | 1.4.11 | Passed except the shared card edge: progress fill (`Highlight`), status badges, buttons and the focus outline stay visible. Filled and outline buttons look alike, which is acceptable | Info | own | (see Shared) |
+
+### `/invite/membership/[token]`
+States checked: signed out (pending), wrong account, matching account, accepted (hard navigation),
+expired, withdrawn.
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 2.4.3 | Passed: after accepting, the hard navigation starts focus and reading at the page top with the "Invite accepted" card, as the plan expects. "Sign out" on the wrong-account view goes to `/sign-in?next=<invite>` | Info | own | none |
+| all | 2.4.2 Page titled | Every state has the title "Membership invite", including "This invite has expired" and "Wrong account" | Low | own | 3.4: decide; accept (the `h1` names the state) |
+
+### `/invite/trainer/[token]`
+States checked: signed out (pending), wrong account, matching account, accepted, used (opened by
+another account), expired, withdrawn.
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | — | Passed in every state. The only axe result is the shared menu-trigger one. The title "Trainer invite" stays the same in every state (as for membership invites) | Info | own | (see membership invite) |
+
+### Summary for review
+- axe found 1 rule, on every signed-in page: `label-content-name-mismatch` on the Sheet trigger.
+  Nothing else at 320 or 1280, error and dialog states included.
+- Medium, from own checks:
+  - inputs lose their focus indicator in forced colours;
+  - focus drops to `<body>` after a successful freeze request (known) and after sending an invite
+    (new);
+  - focus drops to `<body>` after submitting with an invalid reset token;
+  - no skip link (known, 3.2).
+- The suspected hydration reset is a dev-only Strict Mode effect; production keeps the typed email.
+- The rest is Low or Info: wording, page titles, card edges in forced colours, dialog margin on
+  phones.
