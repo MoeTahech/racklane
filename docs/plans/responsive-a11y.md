@@ -745,3 +745,174 @@ another account), expired, withdrawn.
 - The suspected hydration reset is a dev-only Strict Mode effect; production keeps the typed email.
 - The rest is Low or Info: wording, page titles, card edges in forced colours, dialog margin on
   phones.
+
+## Findings review (2026-12-14)
+
+Decisions on the 3.1a findings:
+1. **Phone menu button** (Shared, 2.5.3): add a visible menu icon beside the initials, keep the
+   accessible name "Open menu", and make the initials `aria-hidden`. Rerun axe afterwards. Step 3.4.
+2. **Input focus in forced colours** (Shared, 1.4.11 / 2.4.7): inputs, selects and textareas get
+   the buttons' offset outline (decision 15). This is a shared fix, moved from 3.4 to 3.2.
+3. **Focus after a result:** after a freeze request, after sending a partner invite, and on the
+   invalid reset link, focus moves to the result or error message. One pattern for all three, in
+   step 3.4. On `/reset-password` this replaces the `focusTitle` proposal.
+4. **Low items to fix in 3.4:**
+   - "Withdraw" everywhere instead of "Revoke";
+   - one period-end format;
+   - "/month" in both price lists (empty state and Change plan);
+   - a transparent border on `Card` for forced colours;
+   - a side margin for dialogs on phones.
+5. **Class Trial:** the card shows "Valid until {date}" instead of a day count. The trial rule stays
+   as it is. Step 3.4.
+6. **Accepted:**
+   - page titles that don't change with the view (sign-up success, invite states);
+   - the early-typed email that is cleared in `next dev` only. It gets a `CLAUDE.md` note in 3.7.
+
+Still open from 3.1a (not covered above):
+- the reversed dialog footer on phones;
+- the heading of the invalid `/reset-password` view;
+- "Password updated" possibly read twice (check with NVDA in 3.6 first);
+- the `/account` details card without a heading;
+- the freeze tile's run-on sentence;
+- the empty state's "No membership yet" that isn't a heading.
+
+## Findings (3.1b)
+
+Scope:
+- `/admin/members` and `/admin/members/[userId]` (record payment, switch dialog, extend);
+- `/admin/memberships` and `/admin/memberships/[id]` (void, refund and reject dialogs);
+- `/admin/payments`, `/admin/users`, `/admin/trainers`;
+- `/`, the not-found UI, the mobile Sheet (admin) and every admin `ConfirmDialog`.
+
+Nothing in `src/` was changed. Rows already in the 3.1a Shared table are not repeated, for
+example the menu-trigger axe result, which shows on every signed-in page here too.
+
+How it was run (2026-12-14): the same setup and checks as 3.1a. The only change is to the reflow
+widths: every page was measured at 320, 640, 768 and 1280 px.
+
+Accounts and data:
+- The 3.1a password was gone with the old MCP tab. One of the four 3.1a accounts had its password
+  reset through `/forgot-password` and Mailpit. The new random password lived only in the tab's
+  `sessionStorage`.
+- That account was promoted to ADMIN through `changeUserRole`, from a throwaway
+  `.local/audit-users.ts`.
+- Extra states:
+  - a pending freeze (`.local/checkpoint-membership-page.ts request-freeze`) on the account with
+    the 61-character name;
+  - a pending trainer invite (`.local/audit-invites.ts`).
+- Changes made to the throwaway data while checking:
+  - one extension recorded;
+  - one Class Pack recorded;
+  - that freeze rejected through the dialog (its reason is optional).
+
+Not opened:
+- the admin "Revoke" dialog for a membership invite. It needs a pending invite on a Couples
+  membership with a free seat, and it is the same component and copy as the trainer one;
+- the switch dialog's confirm. Confirming would end the member's membership; the dialog was opened
+  and closed.
+
+What passed everywhere in scope:
+- No horizontal overflow at any width. The 61-character name and the 70-character email wrap on
+  the member detail page, in the members list and in the pending freezes. `DataTable` switches to
+  cards below `@2xl`.
+- One `h1` per page and one `<main>`, except the not-found UI. Every `<nav>` is named: Main,
+  Admin, Pagination. In the Sheet, the admin nav is named through `aria-labelledby`.
+- Every control is labelled. The filters, search, plan, method, amount and reason fields have
+  their errors linked and the first invalid field focused. Record payment validates before its
+  switch dialog opens, and its plan notice is a live region.
+- Every admin `ConfirmDialog` passed. They are: switch, void, refund, reject, cancel freeze,
+  remove partner, revoke trainer invite, and removing your own admin role. Each one:
+  - is an `alertdialog`, named by its title and described by its text;
+  - opens with focus on the safe button ("Cancel", "Keep it") or on its first field;
+  - traps Tab, closes on Escape and returns focus to its trigger;
+  - after reject, which removes the row, focus goes to the results message.
+- Void and refund stay open on an empty confirm, focus the reason and link its error.
+- The keyboard order on admin pages is header, sidebar, filters, then list. Every stop shows the
+  outline (inputs show their ring).
+- Admin Sheet at 375 px:
+  - focus starts on "View account", Tab is trapped, and Escape returns focus to "Open menu";
+  - in forced colours the current item stays visible (`Highlight`) and the panel keeps its 1 px
+    edge.
+- The admin sidebar's current link stays visible in forced colours.
+- `/`, signed in and signed out: no axe results, outlines everywhere, targets 36–44 px.
+
+### Shared (new in 3.1b)
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 2.4.3 Focus order | `SubmitButton` sets native `disabled` while pending, so Chrome drops focus to `<body>` as soon as a form submits. Seen after Record payment and after Extend. It applies to every form built on `SubmitButton`: role change, trainer invite, and the member forms (a second cause besides the unmount behind the 3.1a freeze-request and invite findings). The result is announced, but the next Tab starts at the top of the page | Medium | own | 3.4, with decision 3: keep the button focusable while pending (`aria-disabled` and ignore repeat submits, or Base UI's `focusableWhenDisabled`), then focus the result message |
+| landscape phones (667×375) | 1.4.10 Reflow | `AlertDialogContent` is fixed and centred, with no max height and no scroll. At 667×375 the Refund dialog runs from −53 to 428 px, so its title and both buttons are cut off. They can't be scrolled into view; Tab still reaches the buttons. At 320×568 it fits with no room to spare, so an on-screen keyboard will cut it off too | Medium | own | 3.4, with the phone margin (decision 4): `max-h-[calc(100dvh-2rem)] overflow-y-auto` on `AlertDialogContent` |
+| all, forced colours | 1.4.11 | Dialog edges disappear: the ring is removed and there is no border, so only the footer's top rule shows over the translucent backdrop. Same cause as the Card edge | Low | own | 3.4, with the Card fix (decision 4): transparent border on `AlertDialogContent` |
+
+### `/admin/members`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 2.5.8 | Passed: the member name links are 18–20 px tall, one per row, and pass through the spacing exception. Search labelled, pagination named | Info | own | none |
+
+### `/admin/members/[userId]`
+States checked:
+- member with Premium 3 months and a Class Trial;
+- the long name and email, with Premium 3 months and a Day Pass;
+- a member with only a partner seat.
+
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | Content | The Record payment plan list shows "Basic · US$30.00" without the billing period: a third price list for decision 4's "/month" | Low | own | 3.4 (decision 4) |
+| all | 2.4.2 Page titled | Every member page is titled "Member". Putting the name in `generateMetadata` would resolve it outside the admin gate and leak names to non-admins (decision 10 in `docs/plans/memberships-ui.md`) | Low | own | 3.4: decide; recommended: accept |
+| all | — | Passed: headings go h1, then h2, with "Extend Premium 3 months" as h3 under "Extend". Extend validation focuses the method. The switch dialog reads "Switch Premium 3 months to Basic?" with the days that will be lost | Info | own | none |
+
+### `/admin/memberships`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 2.5.8 Target size | Pending freezes: the member name link and the plan link sit on stacked 18 px lines with no gap between them. axe: `target-size` (serious) | Medium | axe | 3.4: space the two lines (`gap-1`, or a 24 px minimum line height) in the pending-freeze row; rerun axe |
+| all | 2.5.8 | The "Ending in the next 7 days" checkbox is 16 px, but its label is part of the target | Info | own | none |
+
+### `/admin/memberships/[id]`
+States checked:
+- Premium 3 months with two payments and an approved freeze;
+- Couples Premium with a partner and past invites;
+- Class Trial with credits.
+
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 1.3.1 Headings | `ExtendCard` always renders its title as level 3 (`aria-level={3}`). Here it comes right after the `h1`; on the member page it sits under the "Extend" `h2`. axe: `heading-order` (moderate) | Low | axe | 3.4: a `headingLevel` prop on `ExtendCard`, set to 2 here |
+| all | 2.4.6 Labels | Each payment row's buttons read only "Void" and "Refund", and the same goes for "Cancel freeze" and "Remove". A screen reader's button list shows several identical names; only the dialog text says which payment | Low | own | 3.4: decide. Either add visually hidden context after the visible text (e.g. the amount and date), which keeps 2.5.3, or accept |
+| all | 3.2.4 Consistent identification | Decision 4 ("Withdraw") reaches the admin side too: the "Revoke" buttons, "Revoke this invite?" and "Revoke invite" in `row-actions.tsx` and `trainers/invite-forms.tsx`, the results "Invite revoked.", and the `Revoked` invite badge. Audit action names and enums stay | Low | own | 3.4 (decision 4) |
+| all | 2.4.2 | Titled "Membership" on every membership; same reasoning as the member page | Low | own | (see `/admin/members/[userId]`) |
+
+### `/admin/payments`, `/admin/users`, `/admin/trainers`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | — | Passed: no axe results. The text links in payment rows pass through the spacing exception. The self-demotion dialog and the trainer invite dialog pass. The pending-focus loss from Save and Send invite is in the Shared row | Info | own | none |
+
+### `/`
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | — | Passed signed in and signed out: no overflow, no axe results, one `h1`, outline focus. Targets are 29 px (wordmark), 36 px (header) and 44 px (hero) | Info | own | none |
+
+### Not-found UI
+Checked on an unknown URL, signed in and signed out, and on an unknown membership id (the UI
+non-admins also get on admin URLs).
+
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| all | 1.3.1 / 2.4.1 / 2.4.2 | This is Next's built-in 404; there is no `src/app/not-found.tsx`. Problems:<br>• no `<main>` (axe: `landmark-one-main`, `region`), so the 3.2 skip link has no target here;<br>• an `h1` "404" followed by an `h2` "This page could not be found.";<br>• the title "404: This page could not be found." has no app name;<br>• no link back, and no styling from our tokens | Low | axe + own | 3.4, or with the skip link in 3.2: `src/app/not-found.tsx` built from the shared components (`Main`/`PageContainer`, `h1` "Page not found", a link home, `metadata.title`) |
+
+### Mobile Sheet (admin)
+| Viewport | Criterion | Finding | Severity | Source | Fix step |
+|---|---|---|---|---|---|
+| < 768 | 2.4.3 | The Close button is shown top right but comes last in Tab order (after Sign out); focus starts on "View account". The order is still logical | Info | own | none |
+
+### Summary for review (3.1b)
+- axe found three new rules:
+  - `target-size` on the pending freezes;
+  - `heading-order` on membership detail;
+  - `landmark-one-main` and `region` on the not-found UI.
+- Medium, from own checks and axe:
+  - `SubmitButton`'s pending `disabled` drops focus to `<body>` on every form;
+  - dialogs are cut off on landscape phones;
+  - the pending freezes' stacked links are too close together.
+- Decisions needed:
+  - identical row button names ("Void", "Refund");
+  - detail page titles (recommended: accept);
+  - whether the not-found page comes with the skip link (3.2) or in 3.4.
+- Decision 4 grows: "Withdraw" on the admin side, and "/month" in the admin plan list.
