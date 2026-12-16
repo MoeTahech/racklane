@@ -500,6 +500,7 @@ Pages and states:
   - `src/app/layout.test.tsx` (skip link first, target exists in each main wrapper);
   - `tests/ui/page-titles.test.ts`: every `page.tsx` under `src/app` exports `metadata` with a
     `title` (scan, like `no-raw-styles`).
+- **Accepted:** at 667x375 the focus outline is clipped by 1 px; no fix.
 
 ### Carried items (step 3.3, Sonnet)
 - Password hint on sign-up and reset: "At least 10 characters. Don't reuse a password from another
@@ -521,6 +522,13 @@ Pages and states:
 ### Per-page fixes (step 3.4, Opus; may split into 3.4a/b by area)
 - From the approved findings list. Each fix gets a markup test where it is structural (headings,
   labels, attributes); visual fixes are rechecked in the MCP at the failing width.
+- Follow-ups from 3.2:
+  - `SubmitButton` no longer disables itself while pending (it stays focusable). The three other
+    disable-while-pending buttons get the same treatment: resend verification, `SignOutButton`
+    and the `ConfirmDialog` trigger.
+  - Check the browser tab title on the admin URLs (the layout gates the area, so the `metadata`
+    title may not reach the tab; decision 10 in `docs/plans/memberships-ui.md` accepts the gap in
+    the prerendered shell only).
 
 ### Automated checks (step 3.5, Sonnet; A and B approved 2026-12-05)
 - Pin both as exact devDependencies: `axe-core` (the version already in the lockfile) and
@@ -530,6 +538,8 @@ Pages and states:
 - B: turn on the plugin's recommended rules in `eslint.config.mjs` after the Next configs. If it
   reports more than about 20 existing issues, list them here and ask before fixing. Otherwise fix
   them in this step, with a test where the fix is structural.
+- Also in this step: add `.playwright-mcp/` to the ESLint ignores in `eslint.config.mjs` (its
+  scratch scripts currently raise 12 `no-unused-expressions` warnings in `npm run lint`).
 
 The options as compared when choosing:
 | Option | What it catches | Cost and dependencies |
@@ -562,6 +572,8 @@ Chosen: A and B now; C comes with the first E2E work.
     start at the page top or the heading.
 - **Real phones on staging after merge:** member membership page, auth forms with the on-screen
   keyboard, Sheet. Report anything back as a follow-up fix.
+  - On Android, check the dialog height with the on-screen keyboard open: the dialog must stay
+    within the visible viewport and its buttons reachable.
 
 ### Step 3.7 (Sonnet): docs
 - `CLAUDE.md`: skip link and `Main`, reduced motion, target sizes, a11y tooling (if added),
