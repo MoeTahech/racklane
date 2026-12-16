@@ -776,6 +776,26 @@ Still open from 3.1a (not covered above):
 - the freeze tile's run-on sentence;
 - the empty state's "No membership yet" that isn't a heading.
 
+Decisions on the 3.1b findings:
+1. **Repeated row button names** ("Void", "Refund", "Cancel freeze", "Remove"): keep the visible
+   word and add visually hidden context after it (for example the payment's amount and date), so
+   the name still starts with the visible label (2.5.3). Step 3.4.
+2. **Detail page titles** ("Member", "Membership"): accepted, for the reason given in the finding.
+3. **Not-found page:** a custom `src/app/not-found.tsx` that uses the shared `Main`, in step 3.2
+   with the skip link.
+4. **Shared fixes moved to 3.2:**
+   - `SubmitButton` stays focusable while pending;
+   - dialogs get a maximum height with inner scrolling;
+   - transparent border on `Card` and on dialogs for forced colours (moved from 3.4);
+   - the dialog footer's visual order on phones matches DOM and Tab order (this settles the
+     3.1a open item; moved from 3.4).
+5. **Step 3.4:**
+   - space the stacked links in the pending freezes;
+   - a heading level prop on `ExtendCard` (level 2 on membership detail);
+   - "Withdraw" instead of "Revoke" everywhere, admin pages and the invite status badge included
+     (audit action names and enums stay);
+   - "/month" on the admin Record payment plan list as well.
+
 ## Findings (3.1b)
 
 Scope:
