@@ -16,7 +16,7 @@ import {
   isBreachedPasswordError,
   isRateLimited,
 } from "@/lib/auth/client-errors";
-import { fieldErrors, newPasswordSchema, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
+import { fieldErrors, newPasswordSchema, PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 
 const LINK_INVALID = "This reset link is invalid or has expired.";
@@ -80,7 +80,7 @@ export function ResetPasswordForm() {
               autoComplete="new-password"
               required
               minLength={PASSWORD_MIN_LENGTH}
-              hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+              hint={PASSWORD_HINT}
               error={errors.password}
             />
             <InputField

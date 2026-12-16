@@ -10,7 +10,7 @@ import { TextLink } from "@/components/text-link";
 import { authClient } from "@/lib/auth/client";
 import { BREACHED_PASSWORD_MESSAGE, describeAuthError, isBreachedPasswordError } from "@/lib/auth/client-errors";
 import { afterSignInPath, authPageHref, verificationCallbackURL } from "@/lib/auth/redirect";
-import { fieldErrors, PASSWORD_MIN_LENGTH, signUpSchema } from "@/lib/auth/schemas";
+import { fieldErrors, PASSWORD_HINT, PASSWORD_MIN_LENGTH, signUpSchema } from "@/lib/auth/schemas";
 import { APP_NAME } from "@/lib/brand";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 import { ResendVerification } from "../resend-verification";
@@ -96,7 +96,7 @@ export function SignUpForm() {
           autoComplete="new-password"
           required
           minLength={PASSWORD_MIN_LENGTH}
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+          hint={PASSWORD_HINT}
           error={errors.password}
         />
         <SubmitButton pending={pending} size="lg">{pending ? "Creating account…" : "Create account"}</SubmitButton>
