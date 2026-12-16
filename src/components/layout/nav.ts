@@ -85,9 +85,9 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
 export const navLinkVariants = cva("flex items-center font-medium transition-colors", {
   variants: {
     variant: {
-      pill: "h-9 rounded-full border border-transparent px-4 text-sm text-header-muted hover:bg-header-foreground/10 hover:text-header-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
+      pill: "h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted hover:bg-header-foreground/10 hover:text-header-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
       sidebar:
-        "h-9 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
+        "h-9 pointer-coarse:h-11 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
       // font-semibold is the non-colour cue: primary on popover is 2.84:1, so not in the contrast test.
       sheet:
         "h-11 gap-3 rounded-full border border-transparent px-4 text-base text-foreground hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
@@ -99,4 +99,4 @@ export type NavLinkVariant = NonNullable<Parameters<typeof navLinkVariants>[0]>[
 
 /** The header capsule holding the initials avatar: the account link and the phone menu trigger. */
 export const accountPillClass =
-  "flex h-10 items-center gap-2 rounded-full border border-header-border py-1 pr-3 pl-1 text-sm font-medium text-header-foreground transition-colors hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10 aria-[current=page]:border-header-active aria-[current=page]:bg-header-foreground/10";
+  "flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-full border border-header-border py-1 pr-3 pl-1 text-sm font-medium text-header-foreground transition-colors hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10 aria-[current=page]:border-header-active aria-[current=page]:bg-header-foreground/10";

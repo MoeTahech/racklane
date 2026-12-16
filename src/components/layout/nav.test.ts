@@ -121,6 +121,14 @@ describe("navLinkVariants", () => {
     expect(classes("pill").some((name) => name.includes("after:"))).toBe(false);
   });
 
+  it.each(["pill", "sidebar", "sheet"] as const)("%s is 44 px tall on a coarse pointer", (variant) => {
+    expect(classes(variant).some((name) => name === "h-11" || name === "pointer-coarse:h-11")).toBe(true);
+  });
+
+  it("the account pill is 44 px tall on a coarse pointer", () => {
+    expect(accountPillClass.split(/\s+/)).toContain("pointer-coarse:h-11");
+  });
+
   it("the account pill has a visible edge and marks the current page", () => {
     expect(accountPillClass.split(/\s+/)).toEqual(
       expect.arrayContaining(["rounded-full", "border", "border-header-border", "aria-[current=page]:border-header-active"]),
