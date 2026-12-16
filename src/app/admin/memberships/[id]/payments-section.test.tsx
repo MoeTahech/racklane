@@ -108,7 +108,21 @@ describe("PaymentsSection", () => {
     const correctable = payment({ id: "open", corrections: { canVoid: true, canRefund: true, canRefundFull: true } });
     const root = render([correctable, VOIDED]);
     const [open, voided] = elements(find(root, byTag("tbody"))!);
-    expect(findAll(open, byTag("button")).map(textOf)).toEqual(["Void", "Refund"]);
+    expect(findAll(open, byTag("button")).map(textOf)).toEqual(["Void payment, US$30.00, 2 Nov 2026", "Refund payment, US$30.00, 2 Nov 2026"]);
     expect(findAll(voided, byTag("button"))).toEqual([]);
+  });
+
+  it("tells the rows' Void and Refund buttons apart with hidden text after the visible word", () => {
+    const first = payment({ id: "first", corrections: { canVoid: true, canRefund: true, canRefundFull: false } });
+    const second = payment({ id: "second", amountCents: 4500, paidAt: PERIOD_END, corrections: { canVoid: true, canRefund: true, canRefundFull: false } });
+    const rows = elements(find(render([first, second]), byTag("tbody"))!);
+    const names = rows.map((row) => findAll(row, byTag("button")).map(textOf));
+    expect(names).toEqual([
+      ["Void payment, US$30.00, 2 Nov 2026", "Refund payment, US$30.00, 2 Nov 2026"],
+      ["Void payment, US$45.00, 2 Dec 2026", "Refund payment, US$45.00, 2 Dec 2026"],
+    ]);
+    const hidden = findAll(rows[0], byTag("button")).map((button) => find(button, byTag("span")));
+    expect(hidden.map((span) => classesOf(span))).toEqual([["sr-only"], ["sr-only"]]);
+    expect(hidden.map((span) => span && textOf(span))).toEqual([" payment, US$30.00, 2 Nov 2026", " payment, US$30.00, 2 Nov 2026"]);
   });
 });

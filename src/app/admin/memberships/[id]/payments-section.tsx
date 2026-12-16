@@ -3,7 +3,7 @@ import { EmptyState } from "@/components/empty-state";
 import { SectionHeader } from "@/components/page-header";
 import { PaymentStatusBadge } from "@/components/status-badge";
 import type { MembershipStatus } from "@/generated/prisma/client";
-import { correctionEffect, formatDay, paymentCoversText, paymentHistoryLines } from "@/lib/memberships-ui/display";
+import { correctionEffect, formatDay, paymentButtonContext, paymentCoversText, paymentHistoryLines } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import type { MembershipDetailPayment } from "@/lib/services/memberships/queries";
@@ -95,7 +95,11 @@ export function PaymentsSection({
                 return (
                   <div className="flex flex-wrap gap-2">
                     {canVoid ? (
-                      <VoidPaymentButton paymentId={payment.id} description={correctionEffect(payment, membership, timeZone, now)} />
+                      <VoidPaymentButton
+                        paymentId={payment.id}
+                        description={correctionEffect(payment, membership, timeZone, now)}
+                        context={paymentButtonContext(payment, timeZone)}
+                      />
                     ) : null}
                     {canRefund ? (
                       <RefundPaymentButton
@@ -109,6 +113,7 @@ export function PaymentsSection({
                           timeZone,
                           now,
                         }}
+                        context={paymentButtonContext(payment, timeZone)}
                       />
                     ) : null}
                   </div>

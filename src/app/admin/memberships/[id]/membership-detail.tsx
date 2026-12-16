@@ -211,7 +211,13 @@ function Freezes({ detail, now }: { detail: MembershipDetail; now: Date }) {
                 );
               }
               if (running && freeze.status === "APPROVED" && canCancelFreeze(freeze, now)) {
-                return <CancelFreezeButton freezeId={freeze.id} daysText={pluralDays(freezeDayCount(freeze, timeZone))} />;
+                return (
+                  <CancelFreezeButton
+                    freezeId={freeze.id}
+                    daysText={pluralDays(freezeDayCount(freeze, timeZone))}
+                    rangeText={freezeDaysText(freeze, timeZone)}
+                  />
+                );
               }
               return null;
             },

@@ -348,6 +348,15 @@ export function refundEffectText(
   return "A partial refund changes only the amounts; the membership stays as it is.";
 }
 
+/**
+ * The visually hidden text after a payment row's "Void" or "Refund": " payment, US$135.00, 12 Dec
+ * 2026". The date is left out when the payment has none.
+ */
+export function paymentButtonContext(payment: { amountCents: number; currency: string; paidAt: Date | null }, timeZone: string): string {
+  const amount = formatMoney(payment.amountCents, payment.currency);
+  return payment.paidAt ? ` payment, ${amount}, ${formatDay(payment.paidAt, timeZone)}` : ` payment, ${amount}`;
+}
+
 // ─── Payment history (admin only) ────────────────────────────────────────────
 
 type PaymentHistory = Pick<

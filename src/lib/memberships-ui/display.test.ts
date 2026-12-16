@@ -27,6 +27,7 @@ import {
   periodEndParts,
   periodProgress,
   periodText,
+  paymentButtonContext,
   paymentHistoryLines,
   planPriceText,
   primaryMemberAction,
@@ -550,6 +551,17 @@ describe("planPriceText", () => {
   it("shows the bare price for longer plans and one-time plans, whose names carry the period", () => {
     expect(planPriceText({ ...plan, intervalMonths: 3 })).toBe("US$30.00");
     expect(planPriceText({ ...plan, billing: "ONE_TIME", intervalMonths: null })).toBe("US$30.00");
+  });
+});
+
+describe("paymentButtonContext", () => {
+  it("names the payment by amount and local day, after the visible button word", () => {
+    const payment = { amountCents: 13_500, currency: "USD", paidAt: new Date("2026-12-12T22:30:00.000Z") };
+    expect(paymentButtonContext(payment, TZ)).toBe(" payment, US$135.00, 13 Dec 2026");
+  });
+
+  it("leaves the date out of a payment that has none", () => {
+    expect(paymentButtonContext({ amountCents: 13_500, currency: "USD", paidAt: null }, TZ)).toBe(" payment, US$135.00");
   });
 });
 

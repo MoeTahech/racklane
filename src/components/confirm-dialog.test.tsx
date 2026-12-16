@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { byAttr, byTag, find, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, find, renderMarkup, textOf } from "../../tests/support/markup";
 import { ConfirmDialog, confirmSubmit, isImplicitSubmit, shouldOpen } from "./confirm-dialog";
 
 function stubForm() {
@@ -34,6 +34,30 @@ describe("ConfirmDialog", () => {
     expect(trigger && textOf(trigger)).toBe("Withdraw");
     expect(trigger?.attrs).not.toHaveProperty("disabled");
     expect(trigger?.attrs).not.toHaveProperty("aria-busy");
+  });
+
+  it("puts hidden context text after the visible label, so the name still starts with it", () => {
+    const trigger = find(
+      renderMarkup(
+        <ConfirmDialog
+          triggerLabel="Void"
+          triggerContext=" payment, US$135.00, 12 Dec 2026"
+          title="Void this payment?"
+          description="Use this for a payment recorded by mistake."
+          confirmLabel="Void payment"
+          action={() => {}}
+        />,
+      ),
+      byTag("button"),
+    );
+    expect(trigger && textOf(trigger)).toBe("Void payment, US$135.00, 12 Dec 2026");
+    const hidden = trigger && find(trigger, byTag("span"));
+    expect(hidden && classesOf(hidden)).toEqual(["sr-only"]);
+    expect(hidden && textOf(hidden)).toBe(" payment, US$135.00, 12 Dec 2026");
+  });
+
+  it("adds no hidden text without a context", () => {
+    expect(find(find(render(), byTag("button"))!, byTag("span"))).toBeUndefined();
   });
 
   it("renders no form of its own when it submits an existing form", () => {

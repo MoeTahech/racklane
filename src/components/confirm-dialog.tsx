@@ -80,6 +80,8 @@ export function isImplicitSubmit({ key, target, isComposing }: { key: string; ta
 /**
  * A trigger button that asks for confirmation before submitting a form: its own hidden form
  * posting to `action` (e.g. a `useActionState` dispatcher), or an existing one given as `form`.
+ * `triggerContext` adds hidden text after the visible label (the name still starts with it, so voice
+ * control by the visible word works); use it where a list repeats the same button.
  * After confirming, focus moves to `finalFocus` when given (use an element that survives the
  * action, e.g. a results region, if the trigger may disappear); cancelling returns it to the trigger.
  *
@@ -94,6 +96,7 @@ export function isImplicitSubmit({ key, target, isComposing }: { key: string; ta
  */
 export function ConfirmDialog({
   triggerLabel,
+  triggerContext,
   pendingLabel,
   triggerVariant = "outline",
   triggerSize = "default",
@@ -112,6 +115,8 @@ export function ConfirmDialog({
   ...target
 }: {
   triggerLabel: string;
+  /** Visually hidden text after the label that tells repeated row buttons apart (starts with a space or comma). */
+  triggerContext?: string;
   pendingLabel?: string;
   triggerVariant?: ButtonProps["variant"];
   triggerSize?: ButtonProps["size"];
@@ -201,6 +206,7 @@ export function ConfirmDialog({
           }
         >
           {pending && pendingLabel ? pendingLabel : triggerLabel}
+          {triggerContext ? <span className="sr-only">{triggerContext}</span> : null}
         </AlertDialogTrigger>
         <AlertDialogContent finalFocus={focusOnClose}>
           <AlertDialogHeader>
