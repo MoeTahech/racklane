@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
 import { ResetPasswordForm } from "./reset-password/reset-password-form";
@@ -14,10 +14,18 @@ vi.mock("@/lib/auth/session", async () => {
   return { ...guards, ...guards.createGuards(getSessionUser), getSessionUser };
 });
 
+const DEFAULT_SEARCH = { next: NEXT, email: "pat@example.test", token: "reset-token" };
+
+const search = vi.hoisted(() => ({ params: {} as Record<string, string> }));
+
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
-  useSearchParams: () => new URLSearchParams({ next: NEXT, email: "pat@example.test", token: "reset-token" }),
+  useSearchParams: () => new URLSearchParams(search.params),
 }));
+
+beforeEach(() => {
+  search.params = DEFAULT_SEARCH;
+});
 
 describe("sign-up page", () => {
   it("renders the form's fields through its wrappers", async () => {
@@ -43,6 +51,33 @@ describe.each([
 
   it("builds the hint from the minimum length", () => {
     expect(PASSWORD_HINT).toBe(`At least ${PASSWORD_MIN_LENGTH} characters. Don't reuse a password from another site.`);
+  });
+});
+
+describe("reset-password form", () => {
+  it("asks for a new password while the link carries a token", () => {
+    const root = renderMarkup(<ResetPasswordForm />);
+    expect(textOf(find(root, byTag("h1"))!)).toBe("Choose a new password");
+    expect(find(root, byTag("form"))).toBeDefined();
+  });
+
+  it.each<{ name: string; params: Record<string, string> }>([
+    { name: "without a token", params: { next: NEXT } },
+    { name: "with an error from the link", params: { token: "reset-token", error: "INVALID_TOKEN" } },
+  ])("names the expired link in its heading and shows no form $name", ({ params }) => {
+    search.params = params;
+    const root = renderMarkup(<ResetPasswordForm />);
+    expect(textOf(find(root, byTag("h1"))!)).toBe("This link has expired");
+    expect(textOf(find(root, byAttr("role", "alert"))!)).toBe("This reset link is invalid or has expired.");
+    expect(find(root, byTag("form"))).toBeUndefined();
+    expect(find(root, byTag("a"))?.attrs.href).toBe("/forgot-password");
+  });
+
+  it("holds its message in a focusable region, so a failed submit can move focus to it", () => {
+    search.params = { next: NEXT };
+    const region = find(renderMarkup(<ResetPasswordForm />), (el) => el.attrs.tabindex === "-1");
+    expect(region).toBeDefined();
+    expect(textOf(find(region!, byAttr("role", "alert"))!)).toBe("This reset link is invalid or has expired.");
   });
 });
 

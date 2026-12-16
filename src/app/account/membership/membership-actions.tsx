@@ -33,13 +33,14 @@ function submitTo(run: Run, key: string, pendingMessage: string, action: RowActi
 /**
  * A member form with fields: its own values, errors, pending state and focus
  * (`useMembershipForm`), and its message in the page's results region, which survives the refresh
- * that removes the form (a sent invite replaces the invite form).
+ * that removes the form (a sent invite replaces the invite form). After a success focus moves to
+ * that message, since the form and its focused submit button may be gone.
  */
 function useMemberForm<S extends z.ZodType>(action: RowAction, schema: S, key: string, pendingMessage: string) {
   const { announce, report } = useActionResults();
   const form = useMembershipForm(action, schema, {
     onStart: () => announce({ key, message: pendingMessage }),
-    onSettled: report,
+    onSettled: (outcome) => report(outcome, { focus: outcome.status === "success" }),
   });
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
