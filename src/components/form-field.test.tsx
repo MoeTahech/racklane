@@ -72,13 +72,18 @@ describe("TextareaField", () => {
     expect(textOf(find(root, (el) => el.attrs.id === "note-hint")!)).toBe("No personal data");
   });
 
-  it("marks the textarea invalid and shows the error instead of the hint", () => {
+  it("marks the textarea invalid and keeps the hint beside the error, described by the error first", () => {
     const root = renderMarkup(<TextareaField id="note" name="note" label="Note" hint="No personal data" error="Remove the email address" />);
     const textarea = find(root, byTag("textarea"));
     expect(textarea?.attrs["aria-invalid"]).toBe("true");
-    expect(textarea?.attrs["aria-describedby"]).toBe("note-error");
+    expect(textarea?.attrs["aria-describedby"]).toBe("note-error note-hint");
     expect(textOf(find(root, (el) => el.attrs.id === "note-error")!)).toBe("Remove the email address");
-    expect(find(root, (el) => el.attrs.id === "note-hint")).toBeUndefined();
+    expect(textOf(find(root, (el) => el.attrs.id === "note-hint")!)).toBe("No personal data");
+  });
+
+  it("describes the textarea by the error alone when there is no hint", () => {
+    const root = renderMarkup(<TextareaField id="note" name="note" label="Note" error="Remove the email address" />);
+    expect(find(root, byTag("textarea"))?.attrs["aria-describedby"]).toBe("note-error");
   });
 
   it("uses the shared textarea styling", () => {

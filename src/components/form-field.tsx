@@ -13,10 +13,13 @@ export type FieldControlProps = {
 
 type FieldProps = { id: string; label: string; hint?: ReactNode; error?: string };
 
-/** Label, control, hint and error with the ids and ARIA wiring between them. The hint hides while an error shows. */
+/**
+ * Label, control, hint and error with the ids and ARIA wiring between them. The hint stays while
+ * an error shows (it often says how to fix it); the control is described by the error first.
+ */
 export function FormField({ id, label, hint, error, children }: FieldProps & { children: (control: FieldControlProps) => ReactNode }) {
   const errorId = error ? `${id}-error` : undefined;
-  const hintId = hint && !error ? `${id}-hint` : undefined;
+  const hintId = hint ? `${id}-hint` : undefined;
   return (
     <Field data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
