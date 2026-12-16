@@ -55,6 +55,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `npx -y @playwright/mcp@<exact version>` (not an npm dependency; bump the pin by hand).
   A new or changed project MCP server needs a one-time approval in `/mcp` after a window
   reload before its tools connect. It uses the installed Chrome. No Playwright Test, no E2E yet.
+- Accessibility tooling: `eslint-plugin-jsx-a11y` recommended rules run in `npm run lint`
+  (`eslint.config.mjs` adds only the rules; `eslint-config-next` registers the plugin), and
+  `axe-core` (both pinned devDependencies) is injected by `scripts/axe-audit.js` through
+  `browser_run_code_unsafe` with `filename: "scripts/axe-audit.js"`; manual only, nothing in CI.
+  `.playwright-mcp/` is git- and lint-ignored.
 - Planned, not installed yet: Stripe (test mode only).
 
 ## Commands
