@@ -214,7 +214,7 @@ export function ConfirmDialog({
             <AlertDialogDescription>{description}</AlertDialogDescription>
           </AlertDialogHeader>
           {fields ? (
-            <div className="flex flex-col gap-4" onKeyDown={onFieldsKeyDown}>
+            <div role="presentation" className="flex flex-col gap-4" onKeyDown={onFieldsKeyDown}>
               {fields(formId)}
             </div>
           ) : null}
