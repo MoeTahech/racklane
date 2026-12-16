@@ -255,8 +255,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - `src/lib/memberships-ui/` (client-safe): `labels.ts` (incl. `FREEZE_CATEGORY_LABELS`); `display.ts`
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show
-  the next day, and a payment's covered days only through `paymentCoversText`, which starts an
-  extension on the day after the previous end; `periodProgress` (union `pass` | `period`: Day X of
+  the next day. One period-end format: `formatPeriodEnd` is `periodEndParts` on one line ("17 Mar
+  2027, until 23:00", "…, end of day"), and a card that shows the parts apart uses the same words.
+  Date ranges (`periodText`, `paymentCoversText`, `freezeDaysText`) all read "26 Nov to 26 Dec
+  2026". Show a payment's covered days only through `paymentCoversText`, which starts an
+  extension on the day after the previous end; `planPriceText` for prices in plan lists ("/month"
+  on monthly plans only, since longer plans name their period); `periodProgress` (union `pass` | `period`: Day X of
   Y in local days, days left, end parts via `periodEndParts`, the freeze note, the progress bar's
   value text), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
@@ -268,7 +272,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   forms with fields: dispatches the action itself so a failed submit keeps what was typed, resets
   only after success; `onStart`/`onSettled` options hand the pending text and outcome to an
   `ActionResultsProvider`'s `announce`/`report` when the form may unmount on success, as the member
-  freeze-request and invite forms do).
+  freeze-request and invite forms do; they pass `report(outcome, { focus: true })` on success so
+  focus moves to the results message instead of dropping to `<body>`).
 - `src/lib/money.ts`: `formatMoney`, `parseAmountToCents` (strict decimal, currency-aware),
   `centsToAmountInput`. Forms take currency units.
 - `getRequestIp()` (`src/lib/request-ip.ts`): raw client IP, only for `startTrialAction`'s
@@ -360,7 +365,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
-  nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState`, `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
+  nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState` (`headingLevel`
+  makes its title a heading when it stands in for a section, e.g. level 2 on the membership page),
+  `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
   gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
   submits an existing form via `form` (id); pass `finalFocus` when the action can remove its own
   trigger, and show row-action results above the list, not in the row. `fields(formId)` renders
@@ -378,7 +385,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
   it); `PageHeader` takes `eyebrow` (inside the h1) and `actionsOnPhone`; membership page
-  pieces `StatTile`/`StatValue`, `ProgressBar` (ARIA progressbar, text always shown beside it,
+  pieces `StatTile`/`StatValue` (`sub` takes an array for several lines, each its own paragraph so
+  they aren't read as one sentence), `ProgressBar` (ARIA progressbar, text always shown beside it,
   transparent borders for forced colours), `StatusPanel` (muted inset panel for an open freeze) and
   `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
   `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
@@ -417,6 +425,13 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Validate all external input with Zod. Client forms show Zod field errors with
   `showFieldErrors(form, errors, setErrors)` from `src/lib/forms/field-errors.ts` (flushes the
   errors, then focuses the first invalid field so its error is read out).
+- Focus after a result: when a result replaces the control the user acted on (a form that unmounts
+  on success, a form swapped for an error view), focus moves to the message, never to `<body>`.
+  Use `useFocusOnResult(ref, shown)` from `src/lib/forms/focus-on-result.ts`: call the returned
+  function once the outcome is known, and focus moves to `ref` (an always-mounted message wrapper
+  with `tabIndex={-1}`) after the first commit where `shown` is true. `ActionResultsProvider` uses
+  it for `report`'s `focus` option; the invalid `/reset-password` view uses it directly. A success
+  view with its own heading uses `CenteredCard`'s `focusTitle` instead.
 - With `cacheComponents`, a route the user leaves stays mounted in a hidden `<Activity>` (up to
   3 routes) and comes back with its React state and DOM input values. The auth forms (signed-out)
   and the invite accept forms (signed-in, matching email) are rendered inside `<ResetWhenHidden>`
