@@ -1,9 +1,10 @@
 import { Suspense } from "react";
+import { Main } from "@/components/main";
 import { LandingActions, LandingActionsFallback } from "./landing-actions";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-16 sm:py-24">
+    <Main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-16 sm:py-24">
       <h1 className="max-w-xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
         Your gym, without the front-desk queue.
       </h1>
@@ -13,6 +14,6 @@ export default function Home() {
       <Suspense fallback={<LandingActionsFallback />}>
         <LandingActions />
       </Suspense>
-    </main>
+    </Main>
   );
 }

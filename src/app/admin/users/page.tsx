@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
+import { Main } from "@/components/main";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { Button } from "@/components/ui/button";
@@ -87,11 +88,11 @@ async function UsersTable({ searchParams }: { searchParams: PageProps<"/admin/us
 
 export default function AdminUsersPage({ searchParams }: PageProps<"/admin/users">) {
   return (
-    <main>
+    <Main>
       <PageHeader title="Users" />
       <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
         <UsersTable searchParams={searchParams} />
       </Suspense>
-    </main>
+    </Main>
   );
 }
