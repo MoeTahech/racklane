@@ -1,6 +1,30 @@
+import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
-import { CheckboxField, TextareaField } from "./form-field";
+import { CheckboxField, InputField, SelectField, TextareaField } from "./form-field";
+
+const FOCUS_OUTLINE = [
+  "outline-none",
+  "focus-visible:outline-2",
+  "focus-visible:outline-solid",
+  "focus-visible:outline-offset-2",
+  "focus-visible:outline-ring",
+];
+
+describe("focus indicator", () => {
+  const controls: [string, ReactElement, string][] = [
+    ["input", <InputField key="input" id="f" label="Name" />, "input"],
+    ["select", <SelectField key="select" id="f" label="Plan" />, "select"],
+    ["textarea", <TextareaField key="textarea" id="f" label="Note" />, "textarea"],
+    ["checkbox", <CheckboxField key="checkbox" id="f" label="Ending soon" />, "input"],
+  ];
+
+  it.each(controls)("%s shows the buttons' offset outline, which forced colours keep, not a box-shadow ring", (_name, element, tag) => {
+    const classes = classesOf(find(renderMarkup(element), byTag(tag)));
+    expect(classes).toEqual(expect.arrayContaining(FOCUS_OUTLINE));
+    expect(classes.filter((name) => /^focus-visible:(ring|border-ring)/.test(name))).toEqual([]);
+  });
+});
 
 describe("CheckboxField", () => {
   it("renders a native checkbox labelled by its label element, submitting its value under its name", () => {
@@ -21,7 +45,7 @@ describe("CheckboxField", () => {
   it("starts unchecked by default and uses the brand token for its color", () => {
     const checkbox = find(renderMarkup(<CheckboxField id="expiring" name="expiring" label="Ending soon" />), byTag("input"));
     expect(checkbox?.attrs).not.toHaveProperty("checked");
-    expect(classesOf(checkbox)).toEqual(expect.arrayContaining(["accent-primary", "focus-visible:ring-ring"]));
+    expect(classesOf(checkbox)).toEqual(expect.arrayContaining(["accent-primary", ...FOCUS_OUTLINE]));
   });
 });
 
