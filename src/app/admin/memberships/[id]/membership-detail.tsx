@@ -322,7 +322,13 @@ export async function MembershipDetailView({ params }: { params: PageProps<"/adm
             </CardContent>
           </Card>
           {membership.extension ? (
-            <ExtendCard membershipId={membership.id} planName={membership.plan.name} extension={membership.extension} timeZone={timeZone} />
+            <ExtendCard
+              membershipId={membership.id}
+              planName={membership.plan.name}
+              extension={membership.extension}
+              timeZone={timeZone}
+              headingLevel={2}
+            />
           ) : null}
           <Seats detail={detail} />
           <Invites detail={detail} />

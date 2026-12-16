@@ -30,7 +30,7 @@ export async function PendingFreezes() {
               grow: true,
               stackedLabel: false,
               cell: (freeze) => (
-                <>
+                <div className="flex flex-col gap-1.5">
                   <p>
                     <TextLink href={`/admin/members/${freeze.owner.id}`}>{freeze.owner.name}</TextLink>
                   </p>
@@ -38,7 +38,7 @@ export async function PendingFreezes() {
                     <TextLink href={`/admin/memberships/${freeze.membershipId}`}>{freeze.planName}</TextLink>
                   </p>
                   <p className="text-muted-foreground">Requested {formatDay(freeze.requestedAt, timeZone)}</p>
-                </>
+                </div>
               ),
             },
             {

@@ -136,6 +136,17 @@ describe("admin member detail payments", () => {
   });
 });
 
+describe("admin record payment plan list", () => {
+  it("shows a monthly plan's price with /month and a longer plan's without", async () => {
+    session.user = sessionUser("ADMIN");
+    await createPlan({ name: "Quarterly Pass", intervalMonths: 3, priceCents: 8100, sortOrder: 99 });
+
+    const root = renderMarkup(await MemberDetailView({ params: Promise.resolve({ userId: target.memberId }) }));
+    const options = findAll(root, byTag("option")).map(textOf);
+    expect(options).toEqual(expect.arrayContaining([expect.stringMatching(/ · US\$\d+\.\d{2}\/month$/), "Quarterly Pass · US$81.00"]));
+  });
+});
+
 describe("admin freeze reasons", () => {
   async function freezeFor(overrides: Parameters<typeof createFreeze>[2]) {
     const membership = await db.membership.findUniqueOrThrow({ where: { id: target.membershipId } });
@@ -150,6 +161,21 @@ describe("admin freeze reasons", () => {
     const table = find(root, byAttr("aria-label", "Pending freeze requests"));
     expect(table).toBeDefined();
     expect(textOf(table!)).toContain("Reason: Travel");
+  });
+
+  it("spaces the member and plan links apart in the pending freeze queue (target size)", async () => {
+    session.user = sessionUser("ADMIN");
+    await freezeFor({ category: "TRAVEL" });
+
+    const root = renderMarkup(await PendingFreezes());
+    const table = find(root, byAttr("aria-label", "Pending freeze requests"));
+    const stack = find(table!, (element) => element.tag === "div" && classesOf(element).includes("gap-1.5"));
+    expect(stack).toBeDefined();
+    expect(classesOf(stack)).toEqual(expect.arrayContaining(["flex", "flex-col"]));
+    expect(findAll(stack!, byTag("a")).map((link) => link.attrs.href)).toEqual([
+      `/admin/members/${target.memberId}`,
+      `/admin/memberships/${target.membershipId}`,
+    ]);
   });
 
   it("shows the reason on each freeze of the membership page, apart from a rejection's text", async () => {
