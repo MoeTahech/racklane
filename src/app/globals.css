@@ -259,12 +259,33 @@
     @apply border-border outline-ring;
   }
 
+  /* Pages with and without a vertical scrollbar keep the same width, so the header doesn't shift. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   :focus-visible {
     @apply outline-2 outline-offset-2;
   }
 
   body {
     @apply bg-background font-sans text-foreground;
+  }
+}
+
+/*
+ * Reduced motion: enter/exit animations (tw-animate-css), `animate-pulse` and transitions finish
+ * at once. A near-zero duration instead of `none`, so `animationend`/`transitionend` still fire
+ * and Base UI's dialogs and Sheet still unmount after their exit animation.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
