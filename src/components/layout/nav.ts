@@ -97,6 +97,24 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
 
 export type NavLinkVariant = NonNullable<Parameters<typeof navLinkVariants>[0]>["variant"];
 
-/** The header capsule holding the initials avatar: the account link and the phone menu trigger. */
+/**
+ * The phone menu's "View account" text link. On `/account` it takes the current `sheet` link's
+ * filled pill and weight, so the current page shows without relying on `aria-current`; the
+ * negative margin keeps its text in line with the name above. On a coarse pointer it is 44 px
+ * tall like the other Sheet rows. `globals.css` gives the pill system
+ * colours in forced colours (`data-slot="sheet-account-link"`).
+ */
+export const sheetAccountLinkClass =
+  "-ml-2 inline-flex items-center rounded-full border border-transparent px-2 py-0.5 pointer-coarse:min-h-11 text-sm aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:no-underline aria-[current=page]:hover:bg-primary-hover aria-[current=page]:hover:text-primary-foreground";
+
+/**
+ * The phone menu trigger: the account pill's edge, height and hover as a circle around the menu
+ * icon. No initials: the visible text would not match its name "Open menu" (WCAG 2.5.3), and the
+ * Sheet's account row shows who is signed in.
+ */
+export const menuTriggerClass =
+  "flex size-10 pointer-coarse:size-11 items-center justify-center rounded-full border border-header-border text-header-foreground transition-colors hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10";
+
+/** The header capsule holding the initials avatar: the account link (from `md`). */
 export const accountPillClass =
   "flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-full border border-header-border py-1 pr-3 pl-1 text-sm font-medium text-header-foreground transition-colors hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10 aria-[current=page]:border-header-active aria-[current=page]:bg-header-foreground/10";

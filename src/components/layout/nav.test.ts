@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   accountNavItem,
   accountPillClass,
+  menuTriggerClass,
   ADMIN_NAV,
   isNavItemActive,
   MAIN_NAV,
@@ -127,6 +128,12 @@ describe("navLinkVariants", () => {
 
   it("the account pill is 44 px tall on a coarse pointer", () => {
     expect(accountPillClass.split(/\s+/)).toContain("pointer-coarse:h-11");
+  });
+
+  it("the menu trigger is a 40 px circle, 44 px on a coarse pointer, with the pill's edge", () => {
+    expect(menuTriggerClass.split(/\s+/)).toEqual(
+      expect.arrayContaining(["size-10", "pointer-coarse:size-11", "rounded-full", "border", "border-header-border"]),
+    );
   });
 
   it("the account pill has a visible edge and marks the current page", () => {

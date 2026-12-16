@@ -9,7 +9,15 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import type { AppRole } from "@/lib/auth/constants";
 import { shortName } from "@/lib/display-name";
 import { InitialsAvatar } from "./initials-avatar";
-import { ACCOUNT_HREF, accountNavItem, accountPillClass, ADMIN_NAV, isNavItemActive, sheetItemsFor } from "./nav";
+import {
+  ACCOUNT_HREF,
+  accountNavItem,
+  ADMIN_NAV,
+  isNavItemActive,
+  menuTriggerClass,
+  sheetAccountLinkClass,
+  sheetItemsFor,
+} from "./nav";
 import { NavLinks } from "./nav-links";
 import { NavLinksFallback } from "./nav-links-fallback";
 
@@ -32,7 +40,13 @@ function OnPathnameChange({ onChange }: { onChange: () => void }) {
 
 function ViewAccountLink({ current, onNavigate }: { current: boolean; onNavigate?: () => void }) {
   return (
-    <TextLink href={ACCOUNT_HREF} onNavigate={onNavigate} aria-current={current ? "page" : undefined} className="text-sm">
+    <TextLink
+      href={ACCOUNT_HREF}
+      onNavigate={onNavigate}
+      aria-current={current ? "page" : undefined}
+      data-slot="sheet-account-link"
+      className={sheetAccountLinkClass}
+    >
       View account
     </TextLink>
   );
@@ -96,8 +110,7 @@ export function MobileNav({ userName, role }: { userName: string; role: AppRole 
       <Suspense fallback={null}>
         <OnPathnameChange onChange={close} />
       </Suspense>
-      <SheetTrigger aria-label="Open menu" className={accountPillClass}>
-        <InitialsAvatar name={userName} />
+      <SheetTrigger aria-label="Open menu" className={menuTriggerClass}>
         <MenuIcon aria-hidden className="size-5" />
       </SheetTrigger>
       <SheetContent side="right" className="data-[side=right]:w-72">

@@ -296,7 +296,8 @@
  * would otherwise hide HighlightText; everything inside it is set to system colours here.
  */
 @media (forced-colors: active) {
-  [data-slot="nav-link"][aria-current="page"] {
+  [data-slot="nav-link"][aria-current="page"],
+  [data-slot="sheet-account-link"][aria-current="page"] {
     forced-color-adjust: none;
     background-color: Highlight;
     border-color: Highlight;
