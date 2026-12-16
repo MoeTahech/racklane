@@ -94,14 +94,14 @@ describe("PaymentsSection", () => {
     expect(summary).toContain("Partly refunded");
     expect(summary).toContain("Refunded US$12.50");
     expect(summary).toContain("Cash, 2 Nov 2026");
-    expect(summary).toContain("Covers 2 Nov 2026 – 2 Dec 2026");
+    expect(summary).toContain("Covers 2 Nov to 2 Dec 2026");
   });
 
   it("starts an extension's covered period on the day after the previous one ends", () => {
     const extension = payment({ id: "extension", periodStart: PERIOD_END, periodEnd: new Date("2027-01-02T08:00:00.000Z") });
     const rows = elements(find(render([extension, REFUNDED]), byTag("tbody"))!);
-    expect(textOf(elements(rows[0])[0])).toContain("Covers 3 Dec 2026 – 2 Jan 2027");
-    expect(textOf(elements(rows[1])[0])).toContain("Covers 2 Nov 2026 – 2 Dec 2026");
+    expect(textOf(elements(rows[0])[0])).toContain("Covers 3 Dec 2026 to 2 Jan 2027");
+    expect(textOf(elements(rows[1])[0])).toContain("Covers 2 Nov to 2 Dec 2026");
   });
 
   it("offers only the corrections a payment accepts", () => {

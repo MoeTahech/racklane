@@ -4,7 +4,7 @@ import { DetailList } from "@/components/detail-list";
 import { PageContainer } from "@/components/page-container";
 import { PageHeader } from "@/components/page-header";
 import { SignOutButton } from "@/components/sign-out-button";
-import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROLE_LABELS } from "@/lib/auth/constants";
 import { requirePageUser } from "@/lib/auth/session";
@@ -17,6 +17,11 @@ async function AccountDetails() {
   const user = await requirePageUser("/account");
   return (
     <Card>
+      <CardHeader>
+        <CardTitle role="heading" aria-level={2}>
+          Details
+        </CardTitle>
+      </CardHeader>
       <CardContent>
         <DetailList
           items={[

@@ -83,6 +83,23 @@ describe("MembershipContent header", () => {
   });
 });
 
+describe("MembershipContent without a membership", () => {
+  const BASIC: JoinablePlan = { ...PLAN, id: "basic", name: "Basic", intervalMonths: 1, priceCents: 3000, description: null };
+
+  it("heads the empty state at level 2, beside the page's other sections", () => {
+    const root = renderContent([]);
+    const title = find(root, byAttr("data-slot", "empty-title"));
+    expect(textOf(title!)).toBe("No membership yet");
+    expect(title?.attrs).toMatchObject({ role: "heading", "aria-level": "2" });
+  });
+
+  it("lists the front desk's monthly plans per month", () => {
+    const view: MyMembershipsView = { timeZone: TZ, current: [], past: [], payments: [] };
+    const root = renderMarkup(<MembershipContent view={view} trials={NO_TRIALS} plans={[BASIC]} now={NOW} />);
+    expect(findAll(root, byTag("li")).map(textOf)).toEqual(["BasicUS$30.00/month"]);
+  });
+});
+
 describe("MembershipContent primary action", () => {
   const filled = (root: ReturnType<typeof renderContent>) =>
     findAll(root, (el) => (el.tag === "button" || el.tag === "a") && classesOf(el).includes("bg-primary"));
@@ -157,10 +174,16 @@ describe("ChangePlanHint", () => {
     const items = findAll(root, byTag("li")).map(textOf);
     expect(items).toHaveLength(2);
     expect(items[0]).toContain("Premium");
-    expect(items[0]).toContain("$45.00");
+    expect(items[0]).toContain("$45.00/month");
     expect(items[1]).toContain("Couples Basic");
-    expect(items[1]).toContain("$60.00");
+    expect(items[1]).toContain("$60.00/month");
     expect(items[1]).toContain("Two people");
+  });
+
+  it("shows a longer plan's bare price, since its name carries the period", () => {
+    const items = findAll(renderMarkup(<ChangePlanHint plans={[plan({ name: "Premium 3 months", intervalMonths: 3, priceCents: 13500 })]} />), byTag("li"));
+    expect(textOf(items[0])).toContain("$135.00");
+    expect(textOf(items[0])).not.toContain("/month");
   });
 
   it("renders nothing when there are no plans to change to", () => {
