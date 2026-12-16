@@ -190,7 +190,15 @@ export function ConfirmDialog({
       ) : null}
       <AlertDialog open={open} onOpenChange={onOpenChange}>
         <AlertDialogTrigger
-          render={<Button variant={triggerVariant} size={triggerSize} disabled={pending} aria-busy={pending || undefined} />}
+          render={
+            <Button
+              variant={triggerVariant}
+              size={triggerSize}
+              disabled={pending}
+              focusableWhenDisabled
+              aria-busy={pending || undefined}
+            />
+          }
         >
           {pending && pendingLabel ? pendingLabel : triggerLabel}
         </AlertDialogTrigger>

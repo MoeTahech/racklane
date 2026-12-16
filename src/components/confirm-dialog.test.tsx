@@ -52,11 +52,13 @@ describe("ConfirmDialog", () => {
     expect(trigger?.attrs.type).toBe("button");
   });
 
-  it("disables the trigger and marks it busy while pending", () => {
+  it("keeps the trigger focusable while pending, so focus can return to it, and reports it disabled and busy", () => {
     const trigger = find(render({ pending: true }), byTag("button"));
     expect(trigger && textOf(trigger)).toBe("Revoking…");
-    expect(trigger?.attrs).toHaveProperty("disabled");
+    expect(trigger?.attrs).not.toHaveProperty("disabled");
+    expect(trigger?.attrs["aria-disabled"]).toBe("true");
     expect(trigger?.attrs["aria-busy"]).toBe("true");
+    expect(trigger?.attrs.tabindex ?? "0").toBe("0");
   });
 });
 
