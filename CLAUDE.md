@@ -375,7 +375,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `validate(form)` runs on confirm when `fields` is set (failure keeps the dialog open; call
   `showFieldErrors`), otherwise before opening. `submitValue` makes the confirm button the
   submitter, so only a confirmed submit carries that name/value (`confirmSwitch`);
-  `open`/`onOpenChange` control it from outside),
+  `open`/`onOpenChange` control it from outside; `triggerContext` adds sr-only text after the
+  visible label where a list repeats the button, e.g. `paymentButtonContext` on Void/Refund, so
+  the name still starts with the visible word),
   `ActionResultsProvider` + `ActionResults` + `useActionResults()` (row actions via `run({ key,
   pendingMessage, action, formData })`; render `<ActionResults />` once above the list and use its
   `resultsRef` as `finalFocus`, since rows and cards move or unmount after an action; forms with

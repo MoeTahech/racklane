@@ -530,6 +530,28 @@ Pages and states:
     title may not reach the tab; decision 10 in `docs/plans/memberships-ui.md` accepts the gap in
     the prerendered shell only).
 
+### Step 3.4b: admin side (done 2026-12-17)
+- "Withdraw" replaces "Revoke" in buttons, dialogs, results, pending labels and the invite badge
+  ("Withdrawn"), on the admin pages and the member invite row. Enums, audit actions and the
+  `revoke*` function names stay.
+- Void and Refund (payment amount and date), Cancel freeze (freeze dates) and Remove (partner
+  name) get sr-only context after the visible word through `ConfirmDialog`'s `triggerContext`.
+  Approve, Reject and Withdraw are not given context: the first two sit in rows that already name
+  the member and plan, and a membership has one pending invite at a time.
+- Pending freezes: the member and plan links sit in a `gap-1.5` stack. axe (wcag2a/aa, 21aa, 22aa,
+  best-practice) on `/admin/memberships` with a pending request: no violations.
+- `ExtendCard` takes `headingLevel`; membership detail passes 2. axe on eight memberships (Premium,
+  Couples, Class Pack, Day Pass, Class Trial, with freezes and invites): no violations, and the
+  headings run h1, then h2s.
+- The admin Record payment plan list uses `planPriceText` ("Basic · US$30.00/month").
+- Tab title for a signed-in non-admin on an admin URL: the body is the not-found UI (status 200),
+  but the tab keeps the page's static `metadata` title ("Memberships · RackLane", "Members",
+  "Membership", "Payments"), while an unknown URL gets "Page not found · RackLane" (404). It leaks
+  only that the route exists and its section name: the titles are fixed strings, the same for every
+  id, so no record, name or existence of an id is exposed. Accepted, under decision 10 of
+  `docs/plans/memberships-ui.md`. Removing the titles would give admins an untitled tab (2.4.2),
+  and a title set inside the gate needs the request-time data the shell avoids.
+
 ### Automated checks (step 3.5, Sonnet; A and B approved 2026-12-05)
 - Pin both as exact devDependencies: `axe-core` (the version already in the lockfile) and
   `eslint-plugin-jsx-a11y@6.10.2`.
