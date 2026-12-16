@@ -9,11 +9,11 @@ function stubForm() {
 function render(props: { pending?: boolean } = {}) {
   return renderMarkup(
     <ConfirmDialog
-      triggerLabel="Revoke"
-      pendingLabel="Revoking…"
-      title="Revoke this invite?"
+      triggerLabel="Withdraw"
+      pendingLabel="Withdrawing…"
+      title="Withdraw this invite?"
       description="The link will stop working."
-      confirmLabel="Revoke invite"
+      confirmLabel="Withdraw invite"
       action={() => {}}
       {...props}
     >
@@ -31,7 +31,7 @@ describe("ConfirmDialog", () => {
 
   it("renders an enabled trigger with its label", () => {
     const trigger = find(render(), byTag("button"));
-    expect(trigger && textOf(trigger)).toBe("Revoke");
+    expect(trigger && textOf(trigger)).toBe("Withdraw");
     expect(trigger?.attrs).not.toHaveProperty("disabled");
     expect(trigger?.attrs).not.toHaveProperty("aria-busy");
   });
@@ -54,7 +54,7 @@ describe("ConfirmDialog", () => {
 
   it("keeps the trigger focusable while pending, so focus can return to it, and reports it disabled and busy", () => {
     const trigger = find(render({ pending: true }), byTag("button"));
-    expect(trigger && textOf(trigger)).toBe("Revoking…");
+    expect(trigger && textOf(trigger)).toBe("Withdrawing…");
     expect(trigger?.attrs).not.toHaveProperty("disabled");
     expect(trigger?.attrs["aria-disabled"]).toBe("true");
     expect(trigger?.attrs["aria-busy"]).toBe("true");

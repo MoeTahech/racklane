@@ -329,14 +329,14 @@ export function RevokeInviteButton({ inviteId, email }: { inviteId: string; emai
   const key = `revoke:${inviteId}`;
   return (
     <ConfirmDialog
-      triggerLabel="Revoke"
-      pendingLabel="Revoking…"
+      triggerLabel="Withdraw"
+      pendingLabel="Withdrawing…"
       triggerSize="sm"
-      title="Revoke this invite?"
+      title="Withdraw this invite?"
       description={`The link sent to ${email} will stop working. The owner can send a new invite.`}
-      confirmLabel="Revoke invite"
+      confirmLabel="Withdraw invite"
       tone="destructive"
-      action={submitTo(run, key, "Revoking the invite…", adminRevokeInviteAction)}
+      action={submitTo(run, key, "Withdrawing the invite…", adminRevokeInviteAction)}
       pending={pendingKey === key}
       finalFocus={resultsRef}
     >

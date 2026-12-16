@@ -32,7 +32,7 @@ export function MembershipStatusBadge({ status }: { status: MembershipStatus }) 
 const INVITE_STATUS: Record<InviteStatus, StatusDisplay> = {
   PENDING: { tone: "pending", label: "Pending" },
   ACCEPTED: { tone: "active", label: "Accepted" },
-  REVOKED: { tone: "cancelled", label: "Revoked" },
+  REVOKED: { tone: "cancelled", label: "Withdrawn" },
   EXPIRED: { tone: "expired", label: "Expired" },
 };
 

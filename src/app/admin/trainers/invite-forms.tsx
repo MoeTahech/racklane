@@ -68,7 +68,7 @@ async function runInviteAction(_previous: InviteResult, target: InviteTarget): P
 
 /**
  * Owns the row actions' state above the table, so results and the focus target survive the
- * refresh that removes a row's actions (e.g. after revoking).
+ * refresh that removes a row's actions (e.g. after withdrawing).
  */
 export function InviteActionsProvider({ children }: { children: ReactNode }) {
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -85,7 +85,7 @@ export function InviteActionsProvider({ children }: { children: ReactNode }) {
   return <InviteActionsContext value={{ run, pending, result, resultsRef }}>{children}</InviteActionsContext>;
 }
 
-/** Result of the last invite row action; also the focus target after a confirmed revoke. */
+/** Result of the last invite row action; also the focus target after a confirmed withdrawal. */
 export function InviteResults() {
   const { pending, result, resultsRef } = useInviteActions();
   const message = describeInviteResult(result, pending);
@@ -121,12 +121,12 @@ export function InviteActions({
       ) : null}
       {canRevoke ? (
         <ConfirmDialog
-          triggerLabel="Revoke"
-          pendingLabel="Revoking…"
+          triggerLabel="Withdraw"
+          pendingLabel="Withdrawing…"
           triggerSize="sm"
-          title="Revoke this invite?"
+          title="Withdraw this invite?"
           description={`The link sent to ${email} will stop working. You can send a new invite later.`}
-          confirmLabel="Revoke invite"
+          confirmLabel="Withdraw invite"
           tone="destructive"
           action={() => run({ intent: "revoke", inviteId, email })}
           pending={revoking}

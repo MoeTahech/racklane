@@ -248,14 +248,14 @@ describe("MembershipCard as the owner", () => {
     expect(form?.attrs.noValidate).toBeDefined();
   });
 
-  it("shows the pending invite with Resend and Revoke instead of the invite form", () => {
+  it("shows the pending invite with Resend and Withdraw instead of the invite form", () => {
     const root = render({
       canInvite: true,
       pendingInvite: { id: "invite-1", email: "partner@example.test", createdAt: at(-HOUR), expiresAt: at(2 * DAY) },
     });
     expect(textOf(root)).toContain("partner@example.test");
     expect(find(root, byAttr("name", "email"))).toBeUndefined();
-    expect(buttonLabels(root)).toEqual(expect.arrayContaining(["Resend", "Revoke"]));
+    expect(buttonLabels(root)).toEqual(expect.arrayContaining(["Resend", "Withdraw"]));
   });
 
   it("lists each partner with a Remove button", () => {

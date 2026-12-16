@@ -12,7 +12,7 @@ import {
   type PendingAction,
 } from "./action-results";
 
-const PENDING: PendingAction = { key: "revoke:invite-1", message: "Revoking the invite…" };
+const PENDING: PendingAction = { key: "withdraw:invite-1", message: "Withdrawing the invite…" };
 
 describe("describeActionResult", () => {
   it("shows nothing before any action ran", () => {
@@ -20,18 +20,18 @@ describe("describeActionResult", () => {
   });
 
   it("shows the pending message while an action runs", () => {
-    expect(describeActionResult({ status: "idle" }, PENDING)).toEqual({ tone: "info", text: "Revoking the invite…" });
+    expect(describeActionResult({ status: "idle" }, PENDING)).toEqual({ tone: "info", text: "Withdrawing the invite…" });
   });
 
   it("prefers the running action over the previous result", () => {
     const previous: ActionOutcome = { status: "error", message: "This invite is no longer pending." };
-    expect(describeActionResult(previous, PENDING)).toEqual({ tone: "info", text: "Revoking the invite…" });
+    expect(describeActionResult(previous, PENDING)).toEqual({ tone: "info", text: "Withdrawing the invite…" });
   });
 
   it("shows the success message", () => {
-    expect(describeActionResult({ status: "success", message: "Invite revoked." }, null)).toEqual({
+    expect(describeActionResult({ status: "success", message: "Invite withdrawn." }, null)).toEqual({
       tone: "success",
-      text: "Invite revoked.",
+      text: "Invite withdrawn.",
     });
   });
 

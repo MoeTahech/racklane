@@ -160,7 +160,7 @@ export async function adminRevokeInviteAction(_previous: ActionResult, formData:
     refreshOnError: refreshAlways,
     perform: async ({ inviteId }, { user, ipHash }) => {
       await revokeMembershipInvite({ actorId: user.id, inviteId, ipHash });
-      return { status: "success", message: "Invite revoked. Its link no longer works." };
+      return { status: "success", message: "Invite withdrawn. Its link no longer works." };
     },
   });
 }

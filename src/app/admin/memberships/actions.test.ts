@@ -474,7 +474,7 @@ describe("adminRemovePartnerAction and adminRevokeInviteAction", () => {
 
     await expect(adminRevokeInviteAction(IDLE, form({ inviteId: invite.id }))).resolves.toEqual({
       status: "success",
-      message: expect.stringContaining("Invite revoked."),
+      message: expect.stringContaining("Invite withdrawn."),
     });
     expect(await db.membershipInvite.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({
       status: "REVOKED",

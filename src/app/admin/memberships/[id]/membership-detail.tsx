@@ -105,7 +105,7 @@ function inviteOutcome(invite: MembershipDetailInvite, timeZone: string): string
   if (invite.acceptedAt) return `Accepted${invite.acceptedByName ? ` by ${invite.acceptedByName}` : ""}, ${formatLocal(invite.acceptedAt, timeZone)}`;
   if (invite.revokedAt) {
     const by = invite.revokedBySystem ? "the system when the membership ended" : (invite.revokedByName ?? "staff");
-    return `Revoked by ${by}, ${formatLocal(invite.revokedAt, timeZone)}`;
+    return `Withdrawn by ${by}, ${formatLocal(invite.revokedAt, timeZone)}`;
   }
   return `Link works until ${formatLocal(invite.expiresAt, timeZone)}`;
 }

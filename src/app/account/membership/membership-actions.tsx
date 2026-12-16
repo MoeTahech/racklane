@@ -147,8 +147,8 @@ export function InviteRowActions({ inviteId, email }: { inviteId: string; email:
         </SubmitButton>
       </form>
       <ConfirmDialog
-        triggerLabel="Revoke"
-        pendingLabel="Revoking…"
+        triggerLabel="Withdraw"
+        pendingLabel="Withdrawing…"
         triggerSize="sm"
         title="Withdraw this invite?"
         description={`The link sent to ${email} will stop working. You can send a new invite later.`}
