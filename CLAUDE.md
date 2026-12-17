@@ -417,7 +417,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`data-slot="mobile-nav-scroll"`, `py-1 scroll-py-1`) with the main `<nav>` and, for admins, the
   admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
   stay pinned (decision 16). `AdminNav` (sidebar from `md`, rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
-  admin pages render their own `<main>`). `NavLinks` reads `usePathname`, which suspends under
+  admin pages render their own `Main`). `NavLinks` reads `usePathname`, which suspends under
   dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`.
 
 ## Conventions
@@ -439,6 +439,22 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   with `tabIndex={-1}`) after the first commit where `shown` is true. `ActionResultsProvider` uses
   it for `report`'s `focus` option; the invalid `/reset-password` view uses it directly. A success
   view with its own heading uses `CenteredCard`'s `focusTitle` instead.
+- Accessibility target is WCAG 2.2 AA (plan: `docs/plans/responsive-a11y.md`).
+  - Skip link and `<main>`: `SkipLink` is the first element in `<body>` (`layout.tsx`) and jumps to
+    `Main` (`src/components/main.tsx`), which owns `id="main-content"` and `tabIndex={-1}`. Every
+    page (and `not-found.tsx`) renders `<Main>`, never a raw `<main>`, so there is exactly one.
+  - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
+    animations and transitions; new motion needs no per-component handling.
+  - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons
+    `size-11`/`size-10`) and nav links are `h-11`; a new interactive style adds its
+    `pointer-coarse:` size (44 px aim, 24 px minimum).
+  - Pending buttons stay focusable: `SubmitButton` and the `ConfirmDialog` trigger use
+    `focusableWhenDisabled` plus `aria-busy` while pending, so focus doesn't drop to `<body>` when a
+    submit starts. A new button that shows a pending state does the same, never plain `disabled`.
+  - Dev only: in `next dev`, an email typed just as an auth page loads can be cleared, because React
+    Strict Mode remounts `ResetWhenHidden`'s children once. Production keeps the value; no fix.
+  - Stale `.next`: after token or class changes `next dev` can keep serving old CSS. Stop the dev
+    server, delete `.next` (`Remove-Item -Recurse -Force .next`), and start it again.
 - With `cacheComponents`, a route the user leaves stays mounted in a hidden `<Activity>` (up to
   3 routes) and comes back with its React state and DOM input values. The auth forms (signed-out)
   and the invite accept forms (signed-in, matching email) are rendered inside `<ResetWhenHidden>`

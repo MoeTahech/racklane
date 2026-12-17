@@ -514,6 +514,8 @@ indexes live as raw SQL in the migrations.
   Limited requests get 429 with `Retry-After`. Rate-limit keys hold only
   HMAC-hashed identifiers.
 - Responsive UI (members use phones; check-in screen used on a tablet).
+- Accessible UI: WCAG 2.2 AA (keyboard, screen readers, reflow at 320 px, forced colours,
+  reduced motion, 44 px touch targets).
 
 ## Milestones
 The order below goes live before online payments: payments are recorded at the desk

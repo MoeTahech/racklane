@@ -435,6 +435,17 @@ submit, so the page still has one filled button (step 2.3 review).
 
 ## PR 3: `fix/responsive-a11y`
 
+### Status of PR 3 (updated 2026-12-17)
+| Step | State | Commits |
+|---|---|---|
+| 3.1 Audit | Done | `c7a18d8` (3.1a), `67d06ac` (3.1b), `4e846ca` (decisions) |
+| 3.2 Known fixes | Done | `c7d403a` skip link, `c3aec71` reduced motion, `e0ece69` control focus outline, `76dce54` SubmitButton and 44 px targets, `948b575` dialogs and forced-colours edges, `484c5fa` tests, `76ead70` notes |
+| 3.3 Carried items | Done | `f5b03ea` password hint |
+| 3.4 Per-page fixes | Done | 3.4a: `f59174e`, `9c3cb48`, `2bd4987`, `08d0972`, `729ebf7`, `233d42c`; 3.4b: `449987c`, `c212406`, `a4c8222`, `c953baf`, `b8b2e06` |
+| 3.5 Automated checks | Done | `7875f50`, `910bd84`, `19cde4f`, `7b55293`, `f08c9dc` |
+| 3.6 Manual checks | **Moved after merge**: run on staging (real phones, NVDA, TalkBack/VoiceOver, High Contrast, invite flow); fixes come back as follow-ups | n/a |
+| 3.7 Docs | Done in `docs: record the accessibility pass`; Going live step 6 stays open until 3.6 passes | n/a |
+
 ### Audit method (step 3.1, Opus)
 - `docker compose up -d`, `npm run dev`. The Playwright MCP (`.mcp.json`) drives the installed
   Chrome.
@@ -573,7 +584,7 @@ The options as compared when choosing:
 
 Chosen: A and B now; C comes with the first E2E work.
 
-### Your manual checks (step 3.6, you)
+### Your manual checks (step 3.6, you; moved to after the merge, on staging)
 - **NVDA + Chrome on Windows:**
   - sign-up and sign-in errors;
   - the membership page (progressbar value text, status panels, disclosure);
@@ -597,11 +608,12 @@ Chosen: A and B now; C comes with the first E2E work.
   - On Android, check the dialog height with the on-screen keyboard open: the dialog must stay
     within the visible viewport and its buttons reachable.
 
-### Step 3.7 (Sonnet): docs
-- `CLAUDE.md`: skip link and `Main`, reduced motion, target sizes, a11y tooling (if added),
-  `.playwright-mcp/` ignored.
-- `docs/spec.md`: Non-functional requirements gain "WCAG 2.2 AA"; Going live step 6 marked done once
-  your real-phone checks pass.
+### Step 3.7 (Sonnet): docs (done)
+- `CLAUDE.md`: skip link and `Main`, reduced motion, target sizes, the pending-button pattern, the
+  dev-only early-typed email note and the stale `.next` note (the a11y tooling and the
+  `.playwright-mcp/` ignore were added in 3.5).
+- `docs/spec.md`: Non-functional requirements gain "WCAG 2.2 AA". Going live step 6 is marked done
+  only after the manual checks (3.6) pass on staging, after the merge.
 
 ## Docs to update (summary)
 - `CLAUDE.md` UI section: steps 1.6, 2.4, 3.7 (including the forced-colours rule: state shown by a
