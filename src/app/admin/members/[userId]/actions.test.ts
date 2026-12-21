@@ -15,6 +15,7 @@ import {
   createSeat,
   createUser,
 } from "../../../../../tests/support/factories";
+import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../../tests/support/mailpit";
 import { recordPaymentAction } from "./actions";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -32,6 +33,19 @@ vi.mock("@/lib/request-ip", () => ({
   getRequestIp: async () => request.ip,
   getRequestIpHash: async () => (request.ip ? `hash:${request.ip}` : null),
 }));
+
+const transport = vi.hoisted(() => ({ failure: undefined as (() => Promise<void>) | undefined }));
+
+vi.mock("@/lib/email/transports", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email/transports")>();
+  return {
+    ...actual,
+    smtpTransport: (options: Parameters<typeof actual.smtpTransport>[0]) => {
+      const real = actual.smtpTransport(options);
+      return { send: (email: Parameters<typeof real.send>[0]) => (transport.failure ? transport.failure() : real.send(email)) };
+    },
+  };
+});
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -55,7 +69,9 @@ beforeEach(async () => {
 
 afterEach(() => {
   session.user = null;
+  transport.failure = undefined;
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -81,6 +97,16 @@ async function memberWithBasic() {
   const basic = await createPlan({ name: "Basic", priceCents: 3000 });
   const membership = await createOwnedMembership(member, basic, { startsAt: at(-5 * DAY), currentPeriodEnd: at(25 * DAY) });
   return { member, basic, membership };
+}
+
+/** A member owning a running Couples membership with a partner seat; the partner has a fresh Mailpit address. */
+async function memberWithCouplesPartner() {
+  const member = await createUser({ name: "Sam Member" });
+  const couples = await createCouplesPlan({ name: "Couples Basic" });
+  const membership = await createOwnedMembership(member, couples, { startsAt: at(-5 * DAY), currentPeriodEnd: at(25 * DAY) });
+  const partner = await createUser({ name: "Alex Partner", email: `partner-${randomUUID()}@example.test` });
+  const seat = await createSeat(membership.id, partner.id, { role: "PARTNER", joinedAt: at(-DAY) });
+  return { member, membership, partner, seat };
 }
 
 describe("recordPaymentAction", () => {
@@ -190,6 +216,68 @@ describe("recordPaymentAction", () => {
     expect(await db.payment.findFirstOrThrow({ where: { membershipId: next.id } })).toMatchObject({ amountCents: 5000 });
   });
 
+  it("emails the partner whose seat a confirmed switch ended", async () => {
+    await signedInAdmin();
+    const { member, partner, seat } = await memberWithCouplesPartner();
+    const premium = await createPlan({ name: "Premium" });
+
+    await expect(
+      recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH", confirmSwitch: "true" })),
+    ).resolves.toEqual({
+      status: "success",
+      message: "Payment recorded. The membership has started, and their previous membership has ended.",
+    });
+
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: NOW });
+    vi.useRealTimers();
+    const messages = await waitForMessages(partner.email);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].Subject).toBe("Your shared membership has ended");
+    const text = await readMessageText(messages[0].ID);
+    expect(text).toContain("Hi Alex Partner,");
+    expect(text).toContain("Sam Member's membership was changed to another plan at the front desk, so your partner seat ended today.");
+    await deleteMessages(partner.email);
+  });
+
+  it("stays a success when the partner's email fails, says so, and logs one line without the address", async () => {
+    await signedInAdmin();
+    const { member, membership, partner } = await memberWithCouplesPartner();
+    const premium = await createPlan({ name: "Premium" });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${partner.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
+
+    await expect(
+      recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH", confirmSwitch: "true" })),
+    ).resolves.toEqual({
+      status: "success",
+      message:
+        "Payment recorded. The membership has started, and their previous membership has ended. The email to the partner could not be sent.",
+    });
+
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ status: "CANCELLED" });
+    expect(await db.membership.findFirstOrThrow({ where: { ownerId: member.id, planId: premium.id } })).toMatchObject({ status: "ACTIVE" });
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toEqual([
+      "[email] delivery failed",
+      expect.objectContaining({ kind: "partner_seat_ended", responseCode: 550 }),
+    ]);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(partner.email);
+    expect(await findMessages(partner.email)).toHaveLength(0);
+  });
+
+  it("sends no email for an unconfirmed switch, which changes nothing", async () => {
+    await signedInAdmin();
+    const { member, partner, seat } = await memberWithCouplesPartner();
+    const premium = await createPlan({ name: "Premium" });
+
+    const result = await recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH" }));
+
+    expect(result.status).toBe("error");
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: null });
+    expect(await findMessages(partner.email)).toHaveLength(0);
+  });
+
   it("treats any other confirmSwitch value as a stale page", async () => {
     await signedInAdmin();
     const { member } = await memberWithBasic();
@@ -269,6 +357,22 @@ describe("recordPaymentAction", () => {
     expect(await db.membership.count()).toBe(0);
     expect(await db.payment.count()).toBe(0);
     expect(cache.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refuses a member or trainer a confirmed switch; the partner keeps the seat and gets no email", async () => {
+    const { member, membership, partner, seat } = await memberWithCouplesPartner();
+    const premium = await createPlan({ name: "Premium" });
+
+    for (const role of ["MEMBER", "TRAINER"] as const) {
+      signInAs(await createUser({ role }));
+      await expect(
+        recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH", confirmSwitch: "true" })),
+      ).resolves.toEqual({ status: "error", message: AUTH_ERROR_MESSAGES.FORBIDDEN });
+    }
+
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ status: "ACTIVE" });
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: null });
+    expect(await findMessages(partner.email)).toHaveLength(0);
   });
 
   it("refuses a signed-out visitor", async () => {

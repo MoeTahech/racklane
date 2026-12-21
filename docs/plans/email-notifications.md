@@ -153,7 +153,11 @@ Commit: `feat: email partners when their seat ends and owners when a partner lea
   without a lock), with `newPartnerFrom` or null.
 - `internal.ts` `resolveOpenBase`: on a switch with an open partner seat, it reads the partner
   user without a lock (after the membership lock, before `endMembership`) and returns the
-  recipient (decision 14). `manual.ts` `createManualMembership` adds the `plan_changed` notice.
+  recipient (decision 14). The `switched` result carries `partner: NotificationRecipient | null`
+  and `fromPlanName` (the email names the old plan). `RECIPIENT_SELECT` is the user select for
+  these unlocked reads (here and the owner in `leaveMembership`). `manual.ts`
+  `createManualMembership` returns `notices` and adds the `plan_changed` notice, with the owner's
+  name from the member's locked row.
 - Actions: member `removePartnerAction` and `leaveMembershipAction` deliver and keep their copy.
   `adminRemovePartnerAction` adds the sentence on failure. `recordPaymentAction` delivers the
   partner notice and builds its sentence from the failed kinds (step 2 helper).

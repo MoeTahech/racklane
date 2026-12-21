@@ -74,6 +74,9 @@ export function authorizeOwnerOrAdmin(rows: readonly LockedUser[], ownerId: stri
 /** The user fields `notificationRecipient` needs: a locked row, or one read without a lock. */
 export type RecipientRow = Pick<LockedUser, "name" | "email" | "emailVerified" | "anonymizedAt">;
 
+/** The `RecipientRow` fields, for a plain read where the lock order allows no `lockUsers` (decision 14). */
+export const RECIPIENT_SELECT = { name: true, email: true, emailVerified: true, anonymizedAt: true } as const satisfies Prisma.UserSelect;
+
 /**
  * Where a notification about this user goes, or null for no notice: an anonymized user has no
  * usable address, and an unverified one never signed in, so the address may be someone else's.
@@ -306,7 +309,15 @@ export type ResolveOpenBaseInput = {
 
 export type OpenBaseResolution =
   | { action: "none" }
-  | { action: "superseded" | "switched"; membershipId: string };
+  | { action: "superseded"; membershipId: string }
+  | {
+      action: "switched";
+      membershipId: string;
+      /** The switched-from membership's plan, for the partner's email. */
+      fromPlanName: string;
+      /** Where to tell the partner whose seat the switch ended; null without a partner or for one who gets no notices. */
+      partner: NotificationRecipient | null;
+    };
 
 function openBaseConflict(details: OpenBaseConflictDetails): MembershipError {
   return new MembershipError("HAS_ACTIVE_BASE", details);
@@ -330,7 +341,9 @@ async function switchConflict(tx: Tx, membership: LockedMembership, now: Date, t
  * - a manual recurring membership the member owns is switched (ended now) to another recurring
  *   plan with `confirmSwitch`; on the same plan `SAME_PLAN`;
  * - otherwise `HAS_ACTIVE_BASE`, with an `OpenBaseConflictDetails` reason.
- * The caller holds the member's user lock and has run overdue cleanup for the member.
+ * The caller holds the member's user lock and has run overdue cleanup for the member. A switch
+ * reports the partner whose seat it ends; that user is read without a lock, since locking a user
+ * after a membership would break the lock order (decision 14).
  */
 export async function resolveOpenBase(tx: Tx, input: ResolveOpenBaseInput): Promise<OpenBaseResolution> {
   const { memberId, plan, confirmSwitch, now, timeZone, actorId, ipHash } = input;
@@ -360,8 +373,12 @@ export async function resolveOpenBase(tx: Tx, input: ResolveOpenBaseInput): Prom
     case "supersede":
       await endMembership(tx, open, { status: "CANCELLED", endedAt: now, now, via: "superseded", actorId, ipHash });
       return { action: "superseded", membershipId: open.id };
-    case "switch":
+    case "switch": {
       if (!confirmSwitch) throw openBaseConflict(await switchConflict(tx, open, now, timeZone));
+      const partnerSeat = await tx.membershipMember.findFirst({
+        where: { membershipId: open.id, role: "PARTNER", endedAt: null },
+        select: { user: { select: RECIPIENT_SELECT } },
+      });
       await endMembership(tx, open, {
         status: "CANCELLED",
         endedAt: now,
@@ -371,6 +388,12 @@ export async function resolveOpenBase(tx: Tx, input: ResolveOpenBaseInput): Prom
         ipHash,
         details: { fromPlanId: open.planId, toPlanId: plan.id },
       });
-      return { action: "switched", membershipId: open.id };
+      return {
+        action: "switched",
+        membershipId: open.id,
+        fromPlanName: open.plan.name,
+        partner: partnerSeat ? notificationRecipient(partnerSeat.user) : null,
+      };
+    }
   }
 }

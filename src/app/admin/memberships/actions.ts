@@ -145,8 +145,8 @@ export async function adminRemovePartnerAction(_previous: ActionResult, formData
     visibleFields: [],
     refreshOnError: refreshAlways,
     perform: async ({ seatId }, { user, ipHash }) => {
-      await removePartner({ actorId: user.id, seatId, ipHash });
-      return { status: "success", message: "Partner removed. The owner can invite someone else." };
+      const { notices } = await removePartner({ actorId: user.id, seatId, ipHash });
+      return successWithNotices("Partner removed. The owner can invite someone else.", notices);
     },
   });
 }

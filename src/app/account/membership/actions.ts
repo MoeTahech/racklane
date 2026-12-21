@@ -1,7 +1,7 @@
 "use server";
 
 import type { z } from "zod";
-import { runMembershipAction, type ActionContext } from "@/lib/membership-actions";
+import { deliverNotices, runMembershipAction, type ActionContext } from "@/lib/membership-actions";
 import {
   freezeIdFormSchema,
   freezeRequestFormSchema,
@@ -94,14 +94,16 @@ export async function revokeInviteAction(_previous: ActionResult, formData: Form
 
 export async function removePartnerAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   return runMemberAction(formData, seatIdFormSchema, [], async ({ seatId }, { user, ipHash }) => {
-    await removePartner({ actorId: user.id, seatId, ipHash });
+    const { notices } = await removePartner({ actorId: user.id, seatId, ipHash });
+    await deliverNotices(notices);
     return { status: "success", message: "Partner removed." };
   });
 }
 
 export async function leaveMembershipAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   return runMemberAction(formData, membershipIdFormSchema, [], async ({ membershipId }, { user, ipHash }) => {
-    await leaveMembership({ userId: user.id, membershipId, ipHash });
+    const { notices } = await leaveMembership({ userId: user.id, membershipId, ipHash });
+    await deliverNotices(notices);
     return { status: "success", message: "You've left the membership." };
   });
 }

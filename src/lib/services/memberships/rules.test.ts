@@ -7,6 +7,7 @@ import {
   canBookAt,
   closingTimeOn,
   computePeriod,
+  cooldownOutlastsPeriod,
   effectiveStatus,
   extendPeriod,
   freezeCapWindowStart,
@@ -778,5 +779,21 @@ describe("partnerAvailableFrom", () => {
   it("counts local days across the autumn change", () => {
     // 20 October 2027 (UTC+3) to 00:00 on 4 November 2027 (UTC+2).
     expect(partnerAvailableFrom(new Date("2027-10-20T12:00:00.000Z"), BEIRUT)).toEqual(new Date("2027-11-03T22:00:00.000Z"));
+  });
+});
+
+describe("cooldownOutlastsPeriod", () => {
+  const availableFrom = new Date("2026-12-16T22:00:00.000Z");
+
+  it("is false when a new partner can join before the period ends", () => {
+    expect(cooldownOutlastsPeriod(availableFrom, new Date(availableFrom.getTime() + 1))).toBe(false);
+  });
+
+  it("is true when the cooldown ends exactly when the period does", () => {
+    expect(cooldownOutlastsPeriod(availableFrom, new Date(availableFrom.getTime()))).toBe(true);
+  });
+
+  it("is true when the cooldown ends after the period", () => {
+    expect(cooldownOutlastsPeriod(availableFrom, new Date(availableFrom.getTime() - 1))).toBe(true);
   });
 });

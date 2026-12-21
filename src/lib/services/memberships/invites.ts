@@ -6,6 +6,7 @@ import { generateToken, sha256 } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { membershipInviteEmail, sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import type { NotificationEvent, NotificationRecipient } from "@/lib/notifications";
 import { audit } from "@/lib/services/audit";
 import { isoDate, localDateOf } from "@/lib/time";
 import {
@@ -25,13 +26,15 @@ import {
   getGymClock,
   lockMembership,
   lockUsers,
+  notificationRecipient,
   openBaseSeat,
+  RECIPIENT_SELECT,
   requireActiveUser,
   type LockedMembership,
   type LockedUser,
   type Tx,
 } from "./internal";
-import { isEnded, isOverdue, isUsableAt, partnerAvailableFrom } from "./rules";
+import { cooldownOutlastsPeriod, isEnded, isOverdue, isUsableAt, partnerAvailableFrom } from "./rules";
 import { ipHashSchema, userIdSchema } from "./schemas";
 
 export { PARTNER_CHANGE_COOLDOWN_DAYS } from "./rules";
@@ -74,7 +77,8 @@ export type IssuedMembershipInvite = {
 
 export type AcceptMembershipInviteResult = { membershipId: string; inviteId: string; seatId: string };
 
-export type SeatChangeResult = { membershipId: string; seatId: string };
+/** A partner seat that ended, plus the email to the other person: send each notice after this returns. */
+export type SeatChangeResult = { membershipId: string; seatId: string; notices: NotificationEvent[] };
 
 /** Locks the owner, then the membership. Only the owner may call (`NOT_OWNER`). */
 async function lockOwnedMembership(
@@ -103,10 +107,17 @@ function openSeatCount(tx: Tx, membershipId: string): Promise<number> {
   return tx.membershipMember.count({ where: { membershipId, endedAt: null } });
 }
 
-/** Ends a seat now (never before it began). */
-async function endSeat(tx: Tx, seat: Pick<MembershipMember, "id" | "joinedAt">, now: Date): Promise<void> {
+/** A user among the locked rows, as a notification recipient. */
+function lockedRecipient(users: readonly LockedUser[], id: string): NotificationRecipient | null {
+  const user = users.find((row) => row.id === id);
+  return user ? notificationRecipient(user) : null;
+}
+
+/** Ends a seat now (never before it began), and returns when it ended. */
+async function endSeat(tx: Tx, seat: Pick<MembershipMember, "id" | "joinedAt">, now: Date): Promise<Date> {
   const endedAt = new Date(Math.max(seat.joinedAt.getTime(), now.getTime()));
   await tx.membershipMember.update({ where: { id: seat.id }, data: { endedAt } });
+  return endedAt;
 }
 
 /**
@@ -385,7 +396,10 @@ export async function acceptMembershipInvite(input: AcceptMembershipInviteInput)
   return outcome.result;
 }
 
-/** The owner or an admin ends the partner's seat on a running membership, freeing it for a new invite. */
+/**
+ * The owner or an admin ends the partner's seat on a running membership, freeing it for a new
+ * invite. The partner is told who removed them (`removed_by_owner` or `removed_by_gym`).
+ */
 export async function removePartner(input: RemovePartnerInput): Promise<SeatChangeResult> {
   const { actorId, seatId, ipHash } = removeInput.parse(input);
   const now = new Date();
@@ -398,7 +412,8 @@ export async function removePartner(input: RemovePartnerInput): Promise<SeatChan
     if (!target || target.role !== "PARTNER") throw new MembershipError("PARTNER_NOT_FOUND");
     const { id: membershipId, ownerId } = target.membership;
 
-    const via = authorizeOwnerOrAdmin(await lockUsers(tx, [actorId, ownerId, target.userId]), ownerId, actorId);
+    const users = await lockUsers(tx, [actorId, ownerId, target.userId]);
+    const via = authorizeOwnerOrAdmin(users, ownerId, actorId);
     const membership = await lockMembership(tx, membershipId);
     const seat = await tx.membershipMember.findUniqueOrThrow({ where: { id: seatId } });
     if (seat.endedAt !== null) throw new MembershipError("PARTNER_NOT_FOUND");
@@ -414,17 +429,36 @@ export async function removePartner(input: RemovePartnerInput): Promise<SeatChan
       ipHash,
       createdAt: now,
     });
-    return { membershipId, seatId };
+
+    const partner = lockedRecipient(users, target.userId);
+    const owner = users.find((row) => row.id === ownerId);
+    const notices: NotificationEvent[] =
+      partner && owner
+        ? [
+            {
+              kind: "partner_seat_ended",
+              recipient: partner,
+              timeZone: (await getGymClock(tx)).timeZone,
+              reason: via === "owner" ? "removed_by_owner" : "removed_by_gym",
+              ownerName: owner.name,
+              planName: membership.plan.name,
+            },
+          ]
+        : [];
+    return { membershipId, seatId, notices };
   });
 }
 
-/** The partner leaves a running membership, ending their seat. */
+/**
+ * The partner leaves a running membership, ending their seat. The owner is told, with the day
+ * they can invite a new partner, unless the cooldown outlasts the period (as on their page).
+ */
 export async function leaveMembership(input: LeaveMembershipInput): Promise<SeatChangeResult> {
   const { userId, membershipId, ipHash } = leaveInput.parse(input);
   const now = new Date();
 
   return db.$transaction(async (tx) => {
-    requireActiveUser(await lockUsers(tx, [userId]), userId);
+    const partner = requireActiveUser(await lockUsers(tx, [userId]), userId);
     const membership = await lockMembership(tx, membershipId);
     const seat = await tx.membershipMember.findFirst({
       where: { membershipId, userId, role: "PARTNER", endedAt: null },
@@ -432,7 +466,7 @@ export async function leaveMembership(input: LeaveMembershipInput): Promise<Seat
     if (!seat) throw new MembershipError("PARTNER_NOT_FOUND");
     if (isEnded(membership) || isOverdue(membership, now)) throw new MembershipError("MEMBERSHIP_ENDED");
 
-    await endSeat(tx, seat, now);
+    const endedAt = await endSeat(tx, seat, now);
     await audit(tx, {
       actorId: userId,
       action: "membership.partner_left",
@@ -442,7 +476,25 @@ export async function leaveMembership(input: LeaveMembershipInput): Promise<Seat
       ipHash,
       createdAt: now,
     });
-    return { membershipId, seatId: seat.id };
+
+    // Read without a lock: locking another user after the membership would break the lock order.
+    const owner = notificationRecipient(
+      await tx.user.findUniqueOrThrow({ where: { id: membership.ownerId }, select: RECIPIENT_SELECT }),
+    );
+    const notices: NotificationEvent[] = [];
+    if (owner) {
+      const { timeZone } = await getGymClock(tx);
+      const availableFrom = partnerAvailableFrom(endedAt, timeZone);
+      notices.push({
+        kind: "partner_left",
+        recipient: owner,
+        timeZone,
+        partnerName: partner.name,
+        planName: membership.plan.name,
+        newPartnerFrom: cooldownOutlastsPeriod(availableFrom, membership.currentPeriodEnd) ? null : availableFrom,
+      });
+    }
+    return { membershipId, seatId: seat.id, notices };
   });
 }
 

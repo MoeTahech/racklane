@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { Plan } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import type { NotificationEvent } from "@/lib/notifications";
 import { audit } from "@/lib/services/audit";
 import { MembershipError, toMembershipError } from "./errors";
 import {
@@ -54,6 +55,8 @@ export type ManualMembershipResult = {
   periodStart: Date;
   periodEnd: Date;
   replaced: OpenBaseResolution;
+  /** Emails to send after this returns. */
+  notices: NotificationEvent[];
 };
 
 export type ManualExtensionResult = {
@@ -126,7 +129,8 @@ async function recordPayment(tx: Tx, input: RecordPaymentInput): Promise<string>
  * Records a manual payment for an active, non-trial plan and creates the membership it pays for
  * (MANUAL, ACTIVE, period from now), with the member's OWNER seat and, for credit plans, the
  * credit grant. An open base seat is superseded, switched (`confirmSwitch`), or rejected as in
- * `resolveOpenBase`. The amount always comes from the plan.
+ * `resolveOpenBase`. The amount always comes from the plan. A switch that ends a partner seat
+ * returns the partner's `plan_changed` notice.
  */
 export async function createManualMembership(input: CreateManualMembershipInput): Promise<ManualMembershipResult> {
   const { actorId, userId, planId, confirmSwitch, ipHash, ...fields } = createInput.parse(input);
@@ -136,7 +140,7 @@ export async function createManualMembership(input: CreateManualMembershipInput)
     return await db.$transaction(async (tx) => {
       const users = await lockUsers(tx, [actorId, userId]);
       requireActiveAdmin(users, actorId);
-      requireActiveUser(users, userId);
+      const member = requireActiveUser(users, userId);
 
       const plan = await tx.plan.findUnique({ where: { id: planId } });
       if (!plan || !plan.active || plan.trialKind !== null) throw new MembershipError("PLAN_UNAVAILABLE");
@@ -205,7 +209,21 @@ export async function createManualMembership(input: CreateManualMembershipInput)
         now,
       });
 
-      return { membershipId: membership.id, paymentId, periodStart: period.start, periodEnd: period.end, replaced };
+      const notices: NotificationEvent[] =
+        replaced.action === "switched" && replaced.partner
+          ? [
+              {
+                kind: "partner_seat_ended",
+                recipient: replaced.partner,
+                timeZone: clock.timeZone,
+                reason: "plan_changed",
+                ownerName: member.name,
+                planName: replaced.fromPlanName,
+              },
+            ]
+          : [];
+
+      return { membershipId: membership.id, paymentId, periodStart: period.start, periodEnd: period.end, replaced, notices };
     });
   } catch (error) {
     throw toMembershipError(error);

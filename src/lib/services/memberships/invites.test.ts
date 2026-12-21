@@ -491,7 +491,7 @@ describe("removePartner and leaveMembership", () => {
     const { seatId } = await accept(partner, issued.token);
     vi.setSystemTime(at(DAY));
 
-    expect(await removePartner({ actorId: owner.id, seatId, ipHash: "ip-hash" })).toEqual({ membershipId: membership.id, seatId });
+    expect(await removePartner({ actorId: owner.id, seatId, ipHash: "ip-hash" })).toMatchObject({ membershipId: membership.id, seatId });
 
     expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seatId } })).toMatchObject({ endedAt: at(DAY) });
     expect(await db.auditLog.findFirst({ where: { action: "membership.partner_removed" } })).toMatchObject({
@@ -537,7 +537,7 @@ describe("removePartner and leaveMembership", () => {
     const { seatId } = await accept(partner, issued.token);
 
     await expectMembershipError(leaveMembership({ userId: owner.id, membershipId: membership.id, ipHash: null }), "PARTNER_NOT_FOUND");
-    expect(await leaveMembership({ userId: partner.id, membershipId: membership.id, ipHash: "ip-hash" })).toEqual({
+    expect(await leaveMembership({ userId: partner.id, membershipId: membership.id, ipHash: "ip-hash" })).toMatchObject({
       membershipId: membership.id,
       seatId,
     });
@@ -559,6 +559,85 @@ describe("removePartner and leaveMembership", () => {
 
     await expectMembershipError(leaveMembership({ userId: partner.id, membershipId: membership.id, ipHash: null }), "MEMBERSHIP_ENDED");
     await expectMembershipError(removePartner({ actorId: membership.ownerId, seatId, ipHash: null }), "MEMBERSHIP_ENDED");
+  });
+});
+
+describe("seat change notices", () => {
+  /** A couples membership with its partner seated. */
+  async function seated(overrides: Parameters<typeof createOwnedMembership>[2] = {}) {
+    const setup = await couples(overrides);
+    const email = partnerEmail();
+    const issued = await invite(setup.owner, setup.membership, email);
+    const partner = await createUser({ email, name: "Alex Partner" });
+    const { seatId } = await accept(partner, issued.token);
+    return { ...setup, partner, seatId };
+  }
+
+  it.each([
+    ["owner", "removed_by_owner"],
+    ["admin", "removed_by_gym"],
+  ] as const)("a removal by the %s tells the partner with the %s reason", async (actor, reason) => {
+    const { owner, partner, seatId } = await seated();
+    const actorId = actor === "owner" ? owner.id : (await createUser({ role: "ADMIN", name: "Desk Admin" })).id;
+
+    const { notices } = await removePartner({ actorId, seatId, ipHash: null });
+
+    expect(notices).toEqual([
+      {
+        kind: "partner_seat_ended",
+        recipient: { email: partner.email, name: "Alex Partner" },
+        timeZone: "Asia/Beirut",
+        reason,
+        ownerName: "Sam Owner",
+        planName: "Couples Premium",
+      },
+    ]);
+  });
+
+  it("a partner leaving tells the owner the day a new partner can join", async () => {
+    const { owner, membership, partner } = await seated();
+
+    const { notices } = await leaveMembership({ userId: partner.id, membershipId: membership.id, ipHash: null });
+
+    // Left on 2 December: a new partner can join from 00:00 on 17 December, before the period ends on 27 December.
+    expect(notices).toEqual([
+      {
+        kind: "partner_left",
+        recipient: { email: owner.email, name: "Sam Owner" },
+        timeZone: "Asia/Beirut",
+        partnerName: "Alex Partner",
+        planName: "Couples Premium",
+        newPartnerFrom: DEC_17,
+      },
+    ]);
+  });
+
+  it("leaves the new-partner day out when the cooldown runs until the period ends or later", async () => {
+    for (const currentPeriodEnd of [DEC_17, at(10 * DAY)]) {
+      const { membership, partner } = await seated({ currentPeriodEnd });
+
+      const { notices } = await leaveMembership({ userId: partner.id, membershipId: membership.id, ipHash: null });
+
+      expect(notices).toEqual([expect.objectContaining({ kind: "partner_left", newPartnerFrom: null })]);
+    }
+  });
+
+  it.each([
+    ["unverified", { emailVerified: false }],
+    ["anonymized", { anonymizedAt: NOW }],
+  ])("returns no notice for an %s recipient, and the seat still ends", async (_label, change) => {
+    const removed = await seated();
+    await db.user.update({ where: { id: removed.partner.id }, data: change });
+    const admin = await createUser({ role: "ADMIN" });
+    await expect(removePartner({ actorId: admin.id, seatId: removed.seatId, ipHash: null })).resolves.toMatchObject({ notices: [] });
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: removed.seatId } })).toMatchObject({ endedAt: NOW });
+
+    const left = await seated();
+    await db.user.update({ where: { id: left.owner.id }, data: change });
+    await expect(
+      leaveMembership({ userId: left.partner.id, membershipId: left.membership.id, ipHash: null }),
+    ).resolves.toMatchObject({ notices: [] });
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: left.seatId } })).toMatchObject({ endedAt: NOW });
   });
 });
 

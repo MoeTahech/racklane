@@ -92,6 +92,7 @@ describe("createManualMembership", () => {
       periodStart: NOW,
       periodEnd: ONE_MONTH_LATER,
       replaced: { action: "none" },
+      notices: [],
     });
     expect(await getMembership(result.membershipId)).toMatchObject({
       ownerId: member.id,
@@ -344,14 +345,14 @@ describe("createManualMembership replacing an open base", () => {
 
   it("switches with confirmation: the old membership ends now and keeps its payments", async () => {
     const { admin, member } = await people();
-    const basic = await createPlan();
+    const basic = await createPlan({ name: "Basic" });
     const premium = await createPlan({ classAccess: "UNLIMITED", priceCents: 5000 });
     const open = await createOwnedMembership(member, basic, { startsAt: at(-10 * DAY) });
     const payment = await createManualPayment(open, admin.id);
 
     const result = await record(admin, member, premium, { confirmSwitch: true });
 
-    expect(result.replaced).toEqual({ action: "switched", membershipId: open.id });
+    expect(result.replaced).toEqual({ action: "switched", membershipId: open.id, fromPlanName: "Basic", partner: null });
     expect(await getMembership(open.id)).toMatchObject({ status: "CANCELLED", endedAt: NOW });
     expect(await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).toEqual(payment);
     expect(await getMembership(result.membershipId)).toMatchObject({ planId: premium.id, currentPeriodEnd: ONE_MONTH_LATER });
@@ -386,6 +387,45 @@ describe("createManualMembership replacing an open base", () => {
       revokedAt: NOW,
       revokedById: null,
     });
+  });
+
+  it("returns the partner's plan_changed notice for a Couples switch", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const member = await createUser({ name: "Sam Owner" });
+    const partner = await createUser({ name: "Alex Partner" });
+    const open = await createOwnedMembership(member, await createCouplesPlan({ name: "Couples Basic" }), { startsAt: at(-DAY) });
+    await createSeat(open.id, partner.id, { role: "PARTNER", joinedAt: open.startsAt });
+
+    const result = await record(admin, member, await createPlan(), { confirmSwitch: true });
+
+    expect(result.notices).toEqual([
+      {
+        kind: "partner_seat_ended",
+        recipient: { email: partner.email, name: "Alex Partner" },
+        timeZone: "Asia/Beirut",
+        reason: "plan_changed",
+        ownerName: "Sam Owner",
+        planName: "Couples Basic",
+      },
+    ]);
+  });
+
+  it("returns no notice for a switch without a partner, one to an unverified partner, or a supersede", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const basic = await createPlan();
+
+    const single = await createUser();
+    await createOwnedMembership(single, await createPlan({ classAccess: "UNLIMITED" }), { startsAt: at(-DAY) });
+    expect((await record(admin, single, basic, { confirmSwitch: true })).notices).toEqual([]);
+
+    const couplesOwner = await createUser();
+    const shared = await createOwnedMembership(couplesOwner, await createCouplesPlan(), { startsAt: at(-DAY) });
+    await createSeat(shared.id, (await createUser({ emailVerified: false })).id, { role: "PARTNER", joinedAt: shared.startsAt });
+    expect((await record(admin, couplesOwner, basic, { confirmSwitch: true })).notices).toEqual([]);
+
+    const trialHolder = await createUser();
+    await createOwnedMembership(trialHolder, await createGymTrialPlan(), { source: "TRIAL", currentPeriodEnd: CLOSING_TODAY });
+    expect((await record(admin, trialHolder, basic)).notices).toEqual([]);
   });
 
   it("excludes the days of an approved future freeze and cancels it, and cancels a requested freeze", async () => {
