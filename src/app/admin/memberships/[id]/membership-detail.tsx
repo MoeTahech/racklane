@@ -202,9 +202,10 @@ function Freezes({ detail, now }: { detail: MembershipDetail; now: Date }) {
               if (running && freeze.status === "REQUESTED") {
                 return (
                   <div className="flex flex-wrap gap-2">
-                    <ApproveFreezeButton freezeId={freeze.id} />
+                    <ApproveFreezeButton freezeId={freeze.id} context={` freeze, ${freezeDaysText(freeze, timeZone)}`} />
                     <RejectFreezeButton
                       freezeId={freeze.id}
+                      context={` freeze, ${freezeDaysText(freeze, timeZone)}`}
                       description={`${freezeDaysText(freeze, timeZone)}. Rejecting leaves the membership as it is.`}
                     />
                   </div>

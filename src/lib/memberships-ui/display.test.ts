@@ -27,6 +27,7 @@ import {
   periodEndParts,
   periodProgress,
   periodText,
+  freezeButtonContext,
   paymentButtonContext,
   paymentHistoryLines,
   planPriceText,
@@ -551,6 +552,13 @@ describe("planPriceText", () => {
   it("shows the bare price for longer plans and one-time plans, whose names carry the period", () => {
     expect(planPriceText({ ...plan, intervalMonths: 3 })).toBe("US$30.00");
     expect(planPriceText({ ...plan, billing: "ONE_TIME", intervalMonths: null })).toBe("US$30.00");
+  });
+});
+
+describe("freezeButtonContext", () => {
+  it("names the member and the freeze days, after the visible button word", () => {
+    const f = { ...freeze({ year: 2026, month: 12, day: 4 }, { year: 2026, month: 12, day: 10 }), owner: { name: "Sam Lee" } };
+    expect(freezeButtonContext(f, TZ)).toBe(" freeze for Sam Lee, 4 to 10 Dec 2026 (7 days)");
   });
 });
 

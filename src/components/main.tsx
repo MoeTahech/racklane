@@ -1,7 +1,10 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-/** The skip link's target. Only `Main` renders it, so every page has exactly one. */
+/**
+ * The skip link's target. Only `Main` renders it, so every page renders exactly one; routes kept in
+ * hidden `<Activity>` boundaries keep theirs, and the skip link focuses the visible one.
+ */
 export const MAIN_CONTENT_ID = "main-content";
 
 /**

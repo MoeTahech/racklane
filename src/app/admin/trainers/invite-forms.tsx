@@ -110,11 +110,12 @@ export function InviteActions({
   const { run, pending, resultsRef } = useInviteActions();
   const resending = pending?.inviteId === inviteId && pending.intent === "resend";
   const revoking = pending?.inviteId === inviteId && pending.intent === "revoke";
+  const context = ` invite for ${email}`;
   return (
     <div className="flex gap-2">
       {canResend ? (
         <form action={() => run({ intent: "resend", inviteId, email })}>
-          <SubmitButton pending={resending} variant="outline" size="sm">
+          <SubmitButton pending={resending} variant="outline" size="sm" context={context}>
             {resending ? "Sending…" : "Resend"}
           </SubmitButton>
         </form>
@@ -122,6 +123,7 @@ export function InviteActions({
       {canRevoke ? (
         <ConfirmDialog
           triggerLabel="Withdraw"
+          triggerContext={context}
           pendingLabel="Withdrawing…"
           triggerSize="sm"
           title="Withdraw this invite?"

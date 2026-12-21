@@ -444,7 +444,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Accessibility target is WCAG 2.2 AA (plan: `docs/plans/responsive-a11y.md`).
   - Skip link and `<main>`: `SkipLink` is the first element in `<body>` (`layout.tsx`) and jumps to
     `Main` (`src/components/main.tsx`), which owns `id="main-content"` and `tabIndex={-1}`. Every
-    page (and `not-found.tsx`) renders `<Main>`, never a raw `<main>`, so there is exactly one.
+    page (and `not-found.tsx`) renders `<Main>`, never a raw `<main>`, so each page renders one.
+    Routes kept in hidden `<Activity>` boundaries keep their `<main>` (up to 3 more with the same
+    id), so on click `SkipLink` focuses the first visible one (`firstVisible`: `checkVisibility`,
+    else `offsetParent`); without script its `href="#main-content"` still works.
   - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
     animations and transitions; new motion needs no per-component handling.
   - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons

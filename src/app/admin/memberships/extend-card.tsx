@@ -1,10 +1,10 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatPeriodEnd } from "@/lib/memberships-ui/display";
+import { periodEndParts } from "@/lib/memberships-ui/display";
 import { formatMoney } from "@/lib/money";
 import type { ExtensionPreview } from "@/lib/services/memberships/queries";
 import { ExtendForm } from "./extend-form";
 
-/** "Extend to {new end} for {price}", with the payment form. */
+/** "Extend to {new end day} ({until time}) for {price}.", with the payment form. */
 export function ExtendCard({
   membershipId,
   planName,
@@ -19,7 +19,7 @@ export function ExtendCard({
   /** The title's heading level: 2 where the card follows the page title, 3 under an "Extend" section heading. */
   headingLevel?: 2 | 3;
 }) {
-  const newEnd = formatPeriodEnd(extension.newEnd, timeZone);
+  const newEnd = periodEndParts(extension.newEnd, timeZone);
   return (
     <Card>
       <CardHeader>
@@ -27,7 +27,7 @@ export function ExtendCard({
           Extend {planName}
         </CardTitle>
         <CardDescription>
-          Extend to {newEnd} for {formatMoney(extension.priceCents, extension.currency)}.
+          Extend to {newEnd.day} ({newEnd.time}) for {formatMoney(extension.priceCents, extension.currency)}.
         </CardDescription>
       </CardHeader>
       <CardContent>

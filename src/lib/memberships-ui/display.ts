@@ -348,6 +348,11 @@ export function refundEffectText(
   return "A partial refund changes only the amounts; the membership stays as it is.";
 }
 
+/** The visually hidden text after Approve or Reject in the pending freeze queue: " freeze for Sam Lee, 10 to 17 Jan 2027 (8 days)". */
+export function freezeButtonContext(freeze: FreezeDates & { owner: { name: string } }, timeZone: string): string {
+  return ` freeze for ${freeze.owner.name}, ${freezeDaysText(freeze, timeZone)}`;
+}
+
 /**
  * The visually hidden text after a payment row's "Void" or "Refund": " payment, US$135.00, 12 Dec
  * 2026". The date is left out when the payment has none.

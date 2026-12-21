@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { byTag, classesOf, find, renderMarkup } from "../../tests/support/markup";
+import { byTag, classesOf, find, renderMarkup, textOf } from "../../tests/support/markup";
 import { SubmitButton } from "./submit-button";
 
 function button(element: ReactElement) {
@@ -33,5 +33,21 @@ describe("SubmitButton", () => {
     );
     expect(disabled.attrs).toHaveProperty("disabled");
     expect(disabled.attrs["aria-disabled"]).not.toBe("true");
+  });
+
+  it("puts hidden context text after the visible label, so the name still starts with it", () => {
+    const withContext = button(
+      <SubmitButton pending={false} context=" invite for sam@example.com">
+        Resend
+      </SubmitButton>,
+    );
+    expect(textOf(withContext)).toBe("Resend invite for sam@example.com");
+    const hidden = find(withContext, byTag("span"));
+    expect(hidden && classesOf(hidden)).toEqual(["sr-only"]);
+    expect(hidden && textOf(hidden)).toBe(" invite for sam@example.com");
+  });
+
+  it("adds no hidden text without a context", () => {
+    expect(find(button(<SubmitButton pending={false}>Save</SubmitButton>), byTag("span"))).toBeUndefined();
   });
 });

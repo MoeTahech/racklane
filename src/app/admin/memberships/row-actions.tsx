@@ -224,8 +224,11 @@ export function RefundPaymentButton({ target, context }: { target: RefundTarget;
 
 // ─── Freezes ─────────────────────────────────────────────────────────────────
 
-/** Approving removes the request from the list, so focus moves to the results region first. */
-export function ApproveFreezeButton({ freezeId }: { freezeId: string }) {
+/**
+ * Approving removes the request from the list, so focus moves to the results region first.
+ * `context` tells repeated buttons apart: `freezeButtonContext` in the queue, the dates on a membership.
+ */
+export function ApproveFreezeButton({ freezeId, context }: { freezeId: string; context: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const key = `approve:${freezeId}`;
   const pending = pendingKey === key;
@@ -238,7 +241,7 @@ export function ApproveFreezeButton({ freezeId }: { freezeId: string }) {
       }}
     >
       <input type="hidden" name="freezeId" value={freezeId} />
-      <SubmitButton pending={pending} size="sm">
+      <SubmitButton pending={pending} size="sm" context={context}>
         {pending ? "Approving…" : "Approve"}
       </SubmitButton>
     </form>
@@ -257,13 +260,14 @@ function RejectFields({ formId, register }: { formId: string; register: (validat
   );
 }
 
-export function RejectFreezeButton({ freezeId, description }: { freezeId: string; description: string }) {
+export function RejectFreezeButton({ freezeId, description, context }: { freezeId: string; description: string; context: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const { register, validate } = useDialogValidation();
   const key = `reject:${freezeId}`;
   return (
     <ConfirmDialog
       triggerLabel="Reject"
+      triggerContext={context}
       pendingLabel="Rejecting…"
       triggerSize="sm"
       title="Reject this freeze request?"
