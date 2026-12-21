@@ -2,7 +2,7 @@
 
 import { useEffect, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
-import { useActionResults, type RowAction } from "@/components/action-results";
+import { focusesResults, useActionResults, type RowAction } from "@/components/action-results";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Disclosure } from "@/components/disclosure";
 import { InputField, SelectField } from "@/components/form-field";
@@ -33,14 +33,15 @@ function submitTo(run: Run, key: string, pendingMessage: string, action: RowActi
 /**
  * A member form with fields: its own values, errors, pending state and focus
  * (`useMembershipForm`), and its message in the page's results region, which survives the refresh
- * that removes the form (a sent invite replaces the invite form). After a success focus moves to
- * that message, since the form and its focused submit button may be gone.
+ * that removes the form (a sent invite replaces the invite form). Unless the outcome has field
+ * errors, focus moves to that message (`focusesResults`), since the refresh may have removed the form
+ * and its focused submit button, also after an error such as an invite created but not emailed.
  */
 function useMemberForm<S extends z.ZodType>(action: RowAction, schema: S, key: string, pendingMessage: string) {
   const { announce, report } = useActionResults();
   const form = useMembershipForm(action, schema, {
     onStart: () => announce({ key, message: pendingMessage }),
-    onSettled: (outcome) => report(outcome, { focus: outcome.status === "success" }),
+    onSettled: (outcome) => report(outcome, { focus: focusesResults(outcome) }),
   });
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {

@@ -5,6 +5,7 @@ import {
   ActionResults,
   ActionResultsProvider,
   describeActionResult,
+  focusesResults,
   regionOutcome,
   settleAction,
   useActionResults,
@@ -99,6 +100,36 @@ describe("regionOutcome", () => {
 
   it("keeps a generic error without a message", () => {
     expect(regionOutcome({ status: "error" })).toEqual({ status: "error" });
+  });
+});
+
+describe("focusesResults", () => {
+  it("focuses the region after a success, which resets or removes the form", () => {
+    expect(focusesResults({ status: "success", message: "Invite sent." })).toBe(true);
+    expect(focusesResults({ status: "success" })).toBe(true);
+  });
+
+  it("focuses the region when an invite was created but its email failed, since the refresh removes the form", () => {
+    const outcome: ActionOutcome = {
+      status: "error",
+      message: "The invite was created, but the email could not be sent. Use Resend to try again.",
+    };
+    expect(focusesResults(outcome)).toBe(true);
+  });
+
+  it("focuses the region for an error with only a message or the generic retry", () => {
+    expect(focusesResults({ status: "error", message: "Too many attempts." })).toBe(true);
+    expect(focusesResults({ status: "error" })).toBe(true);
+    expect(focusesResults({ status: "error", fieldErrors: {} })).toBe(true);
+  });
+
+  it("leaves focus on the form for field errors, which focus the first invalid field", () => {
+    expect(focusesResults({ status: "error", fieldErrors: { email: "Enter an email." } })).toBe(false);
+    expect(focusesResults({ status: "error", message: "Check the dates.", fieldErrors: { firstDay: "Start later." } })).toBe(false);
+  });
+
+  it("does nothing before an outcome", () => {
+    expect(focusesResults({ status: "idle" })).toBe(false);
   });
 });
 

@@ -277,8 +277,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   forms with fields: dispatches the action itself so a failed submit keeps what was typed, resets
   only after success; `onStart`/`onSettled` options hand the pending text and outcome to an
   `ActionResultsProvider`'s `announce`/`report` when the form may unmount on success, as the member
-  freeze-request and invite forms do; they pass `report(outcome, { focus: true })` on success so
-  focus moves to the results message instead of dropping to `<body>`).
+  freeze-request and invite forms do; they pass `report(outcome, { focus: focusesResults(outcome) })`,
+  true for any outcome without field errors (a success, or an error after which the refresh may
+  have removed the form, e.g. an invite created but not emailed), so focus moves to the results
+  message instead of dropping to `<body>`).
 - `src/lib/money.ts`: `formatMoney`, `parseAmountToCents` (strict decimal, currency-aware),
   `centsToAmountInput`. Forms take currency units.
 - `getRequestIp()` (`src/lib/request-ip.ts`): raw client IP, only for `startTrialAction`'s

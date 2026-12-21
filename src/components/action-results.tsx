@@ -46,6 +46,16 @@ export function regionOutcome({ status, message, fieldErrors }: ActionOutcome): 
   return { status };
 }
 
+/**
+ * Whether a form's outcome moves focus to the results region. Only field errors keep the form on
+ * screen for sure: a success resets or removes it, and an error with a message may have refreshed
+ * the page (an invite created but not emailed swaps the form for the pending invite).
+ */
+export function focusesResults({ status, fieldErrors }: ActionOutcome): boolean {
+  if (status === "idle") return false;
+  return !fieldErrors || Object.keys(fieldErrors).length === 0;
+}
+
 type RunRequest = { action: RowAction; formData: FormData };
 type RunOptions = RunRequest & { key: string; pendingMessage: string };
 type ReportRequest = { outcome: ActionOutcome };
