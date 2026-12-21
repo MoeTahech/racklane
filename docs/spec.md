@@ -562,7 +562,8 @@ In this order:
    Vercel production build after `next build`; security headers and a CSP; staging behind
    Vercel Authentication and `noindex`. Code done; provisioning and the smoke test follow.
 6. **Responsive and accessibility pass**, tested on real phones against staging. Moved up
-   from the old milestone 6.
+   from the old milestone 6. Done (plan in `docs/plans/responsive-a11y.md`); the staging checks
+   passed on 2026-12-21 and the rest moved to step 9.
 7. **Notifications (email v1):** freeze approved or rejected; partner removed or left (tell
    the removed partner, and tell the owner when a partner leaves); membership ends in 3
    days; payment recorded (receipt). Reminders run as a scheduled job (Vercel Cron);
@@ -571,7 +572,10 @@ In this order:
 8. **Security before production** (baseline in `docs/plans/security-baseline.md`, gaps in
    `docs/security.md`): admin two-factor authentication (own PR), a manual IDOR pass over
    the actions and read models, and a `/security-review` of the branch.
-9. **Logo and landing page**, then the **production deployment** on the real domain.
+9. **Logo and landing page**, then the **production deployment** on the real domain. Before
+   the launch, run the accessibility checks deferred from step 6: NVDA and TalkBack runs,
+   Windows High Contrast by hand, invite accept with JavaScript off, submitting an invalid
+   reset link, and the Android keyboard and dialog height.
 
 ### Remaining milestones
 In this order:
