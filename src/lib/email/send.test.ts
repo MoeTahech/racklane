@@ -45,6 +45,40 @@ describe("createEmailSender", () => {
     expect(output).not.toContain(message.to);
     expect(output).not.toContain("secret-token");
   });
+
+  it("adds the kind to its one failure line, and never passes it to the transport", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const send = vi
+      .fn<EmailTransport["send"]>()
+      .mockRejectedValueOnce(Object.assign(new Error(`Rejected ${message.to}`), { code: "EENVELOPE", responseCode: 550 }))
+      .mockResolvedValueOnce();
+    const sender = createEmailSender({ send }, { name: "Example Gym", address: "no-reply@example.test" });
+
+    await expect(sender(message, { kind: "freeze_approved" })).rejects.toBeInstanceOf(EmailDeliveryError);
+
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith("[email] delivery failed", {
+      kind: "freeze_approved",
+      name: "Error",
+      code: "EENVELOPE",
+      responseCode: 550,
+      command: undefined,
+    });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(message.to);
+
+    await sender(message, { kind: "freeze_approved" });
+    expect(send).toHaveBeenLastCalledWith(expect.not.objectContaining({ kind: expect.anything() }));
+  });
+
+  it("logs no kind field when the caller gives none", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const sender = createEmailSender(
+      { send: () => Promise.reject(Object.assign(new Error("x"), { code: "ETIMEDOUT" })) },
+      { name: "Example Gym", address: "no-reply@example.test" },
+    );
+    await expect(sender(message)).rejects.toBeInstanceOf(EmailDeliveryError);
+    expect(logged.mock.calls[0][1]).not.toHaveProperty("kind");
+  });
 });
 
 describe("smtpTransport", () => {

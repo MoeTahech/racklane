@@ -31,18 +31,26 @@ function describeFailure(error: unknown): Record<string, unknown> {
   return { name, code, responseCode, command };
 }
 
+export type SendOptions = {
+  /** Which email this is (for example `freeze_approved`), added to the failure log line. Never an address or a name. */
+  kind?: string;
+};
+
 export function createEmailSender(transport: EmailTransport, from: EmailSender) {
-  return async function send(message: EmailMessage): Promise<void> {
+  return async function send(message: EmailMessage, options: SendOptions = {}): Promise<void> {
     try {
       await transport.send({ ...message, from });
     } catch (error) {
-      console.error("[email] delivery failed", describeFailure(error));
+      console.error("[email] delivery failed", {
+        ...(options.kind === undefined ? {} : { kind: options.kind }),
+        ...describeFailure(error),
+      });
       throw new EmailDeliveryError();
     }
   };
 }
 
-let defaultSender: ((message: EmailMessage) => Promise<void>) | undefined;
+let defaultSender: ReturnType<typeof createEmailSender> | undefined;
 
 function getDefaultSender() {
   if (!defaultSender) {
@@ -62,6 +70,6 @@ function getDefaultSender() {
   return defaultSender;
 }
 
-export function sendEmail(message: EmailMessage): Promise<void> {
-  return getDefaultSender()(message);
+export function sendEmail(message: EmailMessage, options?: SendOptions): Promise<void> {
+  return getDefaultSender()(message, options);
 }

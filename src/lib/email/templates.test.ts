@@ -4,6 +4,7 @@ import {
   alreadyRegisteredEmail,
   membershipInviteEmail,
   passwordResetEmail,
+  render,
   trainerInviteEmail,
   verificationEmail,
 } from "./templates";
@@ -51,5 +52,34 @@ describe("email templates", () => {
     expect(email.text).toContain(url);
     expect(email.html).not.toContain("<b>Sam</b>");
     expect(email.html).toContain("&lt;b&gt;Sam&lt;/b&gt; invited you");
+  });
+});
+
+describe("render details block", () => {
+  const layout = {
+    subject: "Subject",
+    paragraphs: ["Intro."],
+    action: { label: "Open", url: "https://fitgate.app/account" },
+    footer: "Footer.",
+  };
+
+  it("renders label and value lines in text and a two-column table in HTML, escaped", () => {
+    const email = render({ ...layout, details: [["Plan", "<b>Gold</b>"], ["Amount", "US$10.00"]] });
+    expect(email.text).toBe(
+      ["Hi,", "", "Intro.", "", "Plan: <b>Gold</b>", "Amount: US$10.00", "", "Open: https://fitgate.app/account", "", "Footer.", "", `— ${APP_NAME}`].join("\n"),
+    );
+    expect(email.html).toContain("<table");
+    expect(email.html).toContain(">Plan</th>");
+    expect(email.html).toContain(">&lt;b&gt;Gold&lt;/b&gt;</td>");
+    expect(email.html).not.toContain("<b>Gold</b>");
+  });
+
+  it("changes nothing without details", () => {
+    const withoutDetails = render(layout);
+    expect(withoutDetails).toEqual(render({ ...layout, details: [] }));
+    expect(withoutDetails.html).not.toContain("<table");
+    expect(withoutDetails.text).toBe(
+      ["Hi,", "", "Intro.", "", "Open: https://fitgate.app/account", "", "Footer.", "", `— ${APP_NAME}`].join("\n"),
+    );
   });
 });

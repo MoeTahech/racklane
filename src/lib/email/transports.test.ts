@@ -41,6 +41,16 @@ describe("smtpTransport options", () => {
     }
   });
 
+  it("bounds connect, greeting and socket waits", () => {
+    for (const options of [
+      optionsFor({ host: "smtp.example.test", port: 465 }),
+      optionsFor({ host: "smtp.example.test", port: 587 }),
+      optionsFor({ host: "localhost", port: 1025 }),
+    ]) {
+      expect(options).toMatchObject({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
+    }
+  });
+
   it("passes auth only when it is set", () => {
     const auth = { user: "resend", pass: "re_test_key" };
     expect(optionsFor({ host: "smtp.example.test", port: 465, auth })).toMatchObject({ auth });
