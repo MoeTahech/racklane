@@ -2,6 +2,7 @@ import "server-only";
 import { refresh } from "next/cache";
 import type { z } from "zod";
 import { isAuthError, requireRole, requireUser, type SessionUser } from "@/lib/auth/session";
+import { notify, type NotificationEvent, type NotificationKind } from "@/lib/notifications";
 import { getRequestIpHash } from "@/lib/request-ip";
 import { MembershipError, toMembershipError } from "@/lib/services/memberships/errors";
 import { parseForm, type ActionResult } from "@/lib/memberships-ui/forms";
@@ -13,6 +14,33 @@ import {
 } from "@/lib/memberships-ui/messages";
 
 export type ActionContext = { user: SessionUser; ipHash: string | null };
+
+/**
+ * Sends a committed change's notices, all at once so slow sends don't add up. Never throws:
+ * returns the kinds whose email was not sent, in notice order (empty when all were sent or there
+ * were none).
+ */
+export async function deliverNotices(notices: readonly NotificationEvent[]): Promise<NotificationKind[]> {
+  const sent = await Promise.all(notices.map((notice) => notify(notice)));
+  return notices.filter((_, index) => !sent[index]).map((notice) => notice.kind);
+}
+
+/** The sentence an admin result adds when emails were not sent, so the admin can tell the member at the desk; null when none failed. */
+export function notDeliveredSentence(failedKinds: readonly NotificationKind[]): string | null {
+  if (failedKinds.length === 0) return null;
+  const receipt = failedKinds.includes("payment_receipt");
+  const partner = failedKinds.includes("partner_seat_ended");
+  if (receipt && partner) return "The emails to the member and the partner could not be sent.";
+  if (receipt) return "The receipt email to the member could not be sent.";
+  if (partner) return "The email to the partner could not be sent.";
+  return "The email to the member could not be sent.";
+}
+
+/** An admin action's success: sends the change's notices, and adds the not-sent sentence to `message` when any failed. */
+export async function successWithNotices(message: string, notices: readonly NotificationEvent[]): Promise<ActionResult> {
+  const notSent = notDeliveredSentence(await deliverNotices(notices));
+  return { status: "success", message: notSent ? `${message} ${notSent}` : message };
+}
 
 /**
  * An invalid hidden field (an id) means the page is stale: its error becomes the message. Errors

@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import type { Membership, MembershipMember, MembershipStatus, PaymentStatus, Plan } from "@/generated/prisma/client";
 import type { AppRole } from "@/lib/auth/constants";
+import type { NotificationRecipient } from "@/lib/notifications";
 import { rateLimit, type RateLimitPolicy } from "@/lib/rate-limit";
 import { audit } from "@/lib/services/audit";
 import { MembershipError, type OpenBaseConflictDetails } from "./errors";
@@ -19,6 +20,7 @@ export const VALID_PAYMENT_STATUSES: readonly PaymentStatus[] = ["SUCCEEDED", "P
 export type LockedUser = {
   id: string;
   role: AppRole;
+  name: string;
   email: string;
   emailVerified: boolean;
   anonymizedAt: Date | null;
@@ -29,7 +31,7 @@ export async function lockUsers(tx: Tx, ids: readonly string[]): Promise<LockedU
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
   return tx.$queryRaw<LockedUser[]>`
-    SELECT id, role::text AS role, email, email_verified AS "emailVerified", anonymized_at AS "anonymizedAt"
+    SELECT id, role::text AS role, name, email, email_verified AS "emailVerified", anonymized_at AS "anonymizedAt"
     FROM users
     WHERE id IN (${Prisma.join(unique)})
     ORDER BY id
@@ -65,6 +67,20 @@ export function authorizeOwnerOrAdmin(rows: readonly LockedUser[], ownerId: stri
   if (actor?.role !== "ADMIN") throw new MembershipError("NOT_OWNER");
   requireActiveAdmin(rows, actorId);
   return "admin";
+}
+
+// ─── Notifications ───────────────────────────────────────────────────────────
+
+/** The user fields `notificationRecipient` needs: a locked row, or one read without a lock. */
+export type RecipientRow = Pick<LockedUser, "name" | "email" | "emailVerified" | "anonymizedAt">;
+
+/**
+ * Where a notification about this user goes, or null for no notice: an anonymized user has no
+ * usable address, and an unverified one never signed in, so the address may be someone else's.
+ */
+export function notificationRecipient(user: RecipientRow): NotificationRecipient | null {
+  if (user.anonymizedAt !== null || !user.emailVerified) return null;
+  return { email: user.email, name: user.name };
 }
 
 // ─── Rate limits ─────────────────────────────────────────────────────────────

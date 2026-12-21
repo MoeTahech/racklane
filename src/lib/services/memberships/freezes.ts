@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FreezeStatus, MembershipFreeze } from "@/generated/prisma/client";
 import { FreezeCategory } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
+import type { NotificationEvent, NotificationRecipient } from "@/lib/notifications";
 import { audit } from "@/lib/services/audit";
 import { addDaysToDate, addDaysZoned, localDaysBetween, startOfZonedDay, zonedParts, type LocalDate } from "@/lib/time";
 import { MembershipError, toMembershipError, type FreezeDatesDetails, type FreezeLimitDetails } from "./errors";
@@ -12,6 +13,7 @@ import {
   getGymClock,
   lockMembership,
   lockUsers,
+  notificationRecipient,
   requireActiveAdmin,
   requireActiveUser,
   VALID_PAYMENT_STATUSES,
@@ -59,6 +61,9 @@ export type FreezeResult = {
   /** How approval or the cancellation of an approved freeze moved the period end. */
   periodShift: PeriodShift | null;
 };
+
+/** An admin's decision, plus the email to the owner: send each notice after this returns. */
+export type FreezeDecisionResult = FreezeResult & { notices: NotificationEvent[] };
 
 function invalidDates(reason: FreezeDatesDetails["reason"]): MembershipError {
   return new MembershipError("INVALID_FREEZE_DATES", { reason });
@@ -220,6 +225,12 @@ function freezeResult(freeze: MembershipFreeze, status: FreezeStatus, periodShif
   };
 }
 
+/** The owner among the locked rows, as a notification recipient (the owner is the one who requested the freeze). */
+function ownerRecipient(users: readonly LockedUser[], ownerId: string): NotificationRecipient | null {
+  const owner = users.find((row) => row.id === ownerId);
+  return owner ? notificationRecipient(owner) : null;
+}
+
 function shiftDetails(periodShift: PeriodShift | null) {
   return periodShift
     ? { previousEnd: periodShift.previousEnd.toISOString(), newEnd: periodShift.newEnd.toISOString() }
@@ -285,7 +296,7 @@ export async function requestFreeze(input: RequestFreezeInput): Promise<FreezeRe
  * move later by the freeze's days, to the end of the shifted last day, and the membership is not
  * usable inside the window.
  */
-export async function approveFreeze(input: ApproveFreezeInput): Promise<FreezeResult> {
+export async function approveFreeze(input: ApproveFreezeInput): Promise<FreezeDecisionResult> {
   const { actorId, freezeId, ipHash } = decisionInput.parse(input);
   const now = new Date();
 
@@ -313,12 +324,26 @@ export async function approveFreeze(input: ApproveFreezeInput): Promise<FreezeRe
       ipHash,
       createdAt: now,
     });
-    return freezeResult(freeze, "APPROVED", periodShift);
+
+    const recipient = ownerRecipient(users, membership.ownerId);
+    const notices: NotificationEvent[] = recipient
+      ? [
+          {
+            kind: "freeze_approved",
+            recipient,
+            timeZone: clock.timeZone,
+            planName: membership.plan.name,
+            freeze: { startsAt: freeze.startsAt, endsAt: freeze.endsAt },
+            newEnd: periodShift.newEnd,
+          },
+        ]
+      : [];
+    return { ...freezeResult(freeze, "APPROVED", periodShift), notices };
   });
 }
 
 /** An admin rejects a requested freeze before it starts, with an optional reason (not audited). */
-export async function rejectFreeze(input: RejectFreezeInput): Promise<FreezeResult> {
+export async function rejectFreeze(input: RejectFreezeInput): Promise<FreezeDecisionResult> {
   const { actorId, freezeId, reason, ipHash } = rejectInput.parse(input);
   const now = new Date();
 
@@ -340,7 +365,21 @@ export async function rejectFreeze(input: RejectFreezeInput): Promise<FreezeResu
       ipHash,
       createdAt: now,
     });
-    return freezeResult(freeze, "REJECTED", null);
+
+    const recipient = ownerRecipient(users, membership.ownerId);
+    const notices: NotificationEvent[] = recipient
+      ? [
+          {
+            kind: "freeze_rejected",
+            recipient,
+            timeZone: (await getGymClock(tx)).timeZone,
+            freeze: { startsAt: freeze.startsAt, endsAt: freeze.endsAt },
+            reason,
+            currentEnd: membership.currentPeriodEnd,
+          },
+        ]
+      : [];
+    return { ...freezeResult(freeze, "REJECTED", null), notices };
   });
 }
 

@@ -23,6 +23,7 @@ import {
   getGymClock,
   lockMembership,
   lockUsers,
+  notificationRecipient,
   openBaseSeat,
   paidAccessHistory,
   requireActiveAdmin,
@@ -55,6 +56,12 @@ describe("lockUsers and actor checks", () => {
     expect(rows[0]).toMatchObject({ role: "MEMBER", emailVerified: true, anonymizedAt: null });
   });
 
+  it("returns each user's name, for notification recipients", async () => {
+    const user = await createUser({ name: "Sam Rivera" });
+    const [row] = await inTx((tx) => lockUsers(tx, [user.id]));
+    expect(row).toMatchObject({ name: "Sam Rivera", email: user.email });
+  });
+
   it("accepts only an active admin as actor", async () => {
     const admin = await createUser({ role: "ADMIN" });
     const trainer = await createUser({ role: "TRAINER" });
@@ -75,6 +82,19 @@ describe("lockUsers and actor checks", () => {
     expect(requireActiveUser(rows, user.id).id).toBe(user.id);
     expect(() => requireActiveUser(rows, gone.id)).toThrow(expect.objectContaining({ code: "USER_ANONYMIZED" }));
     expect(() => requireActiveUser(rows, "missing")).toThrow(expect.objectContaining({ code: "USER_NOT_FOUND" }));
+  });
+});
+
+describe("notificationRecipient", () => {
+  const row = { name: "Sam Rivera", email: "sam@example.test", emailVerified: true, anonymizedAt: null };
+
+  it("is the name and address of a verified, active user", () => {
+    expect(notificationRecipient(row)).toEqual({ email: "sam@example.test", name: "Sam Rivera" });
+  });
+
+  it("is null for an unverified or anonymized user", () => {
+    expect(notificationRecipient({ ...row, emailVerified: false })).toBeNull();
+    expect(notificationRecipient({ ...row, anonymizedAt: new Date() })).toBeNull();
   });
 });
 

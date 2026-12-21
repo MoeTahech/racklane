@@ -532,6 +532,76 @@ describe("rejectFreeze", () => {
   });
 });
 
+describe("freeze decision notices", () => {
+  it("approval returns the email to the owner with the plan, the freeze dates and the new end", async () => {
+    const { admin, member, membershipId } = await manualMembership();
+    const { freezeId } = await request(member, membershipId, "2026-12-10", "2026-12-16");
+    const { plan } = await getMembership(membershipId);
+
+    const { notices } = await approve(admin, freezeId);
+
+    expect(notices).toEqual([
+      {
+        kind: "freeze_approved",
+        recipient: { email: member.email, name: member.name },
+        timeZone: TZ,
+        planName: plan.name,
+        freeze: { startsAt: DEC_10, endsAt: DEC_17 },
+        newEnd: THREE_MONTHS_LATER_PLUS_7,
+      },
+    ]);
+  });
+
+  it("rejection returns the email to the owner with the freeze dates, the unchanged end and the reason if given", async () => {
+    const { admin, member, membershipId } = await manualMembership();
+    const first = await request(member, membershipId, "2026-12-10", "2026-12-16");
+
+    const withReason = await rejectFreeze({ actorId: admin.id, freezeId: first.freezeId, reason: "  Peak season  ", ipHash: "ip" });
+
+    expect(withReason.notices).toEqual([
+      {
+        kind: "freeze_rejected",
+        recipient: { email: member.email, name: member.name },
+        timeZone: TZ,
+        freeze: { startsAt: DEC_10, endsAt: DEC_17 },
+        reason: "Peak season",
+        currentEnd: THREE_MONTHS_LATER,
+      },
+    ]);
+
+    const second = await request(member, membershipId, "2026-12-20", "2026-12-21");
+    const withoutReason = await rejectFreeze({ actorId: admin.id, freezeId: second.freezeId, reason: "  ", ipHash: "ip" });
+    expect(withoutReason.notices).toEqual([expect.objectContaining({ kind: "freeze_rejected", reason: null })]);
+  });
+
+  it.each([
+    ["unverified", { emailVerified: false }],
+    ["anonymized", { anonymizedAt: NOW }],
+  ])("returns no notice for an %s owner, and the decision still applies", async (_label, change) => {
+    const approved = await manualMembership();
+    const rejected = await manualMembership();
+    const toApprove = await request(approved.member, approved.membershipId, "2026-12-10", "2026-12-16");
+    const toReject = await request(rejected.member, rejected.membershipId, "2026-12-10", "2026-12-16");
+    await db.user.updateMany({ where: { id: { in: [approved.member.id, rejected.member.id] } }, data: change });
+
+    await expect(approve(approved.admin, toApprove.freezeId)).resolves.toMatchObject({ status: "APPROVED", notices: [] });
+    expect((await getMembership(approved.membershipId)).currentPeriodEnd).toEqual(THREE_MONTHS_LATER_PLUS_7);
+    await expect(
+      rejectFreeze({ actorId: rejected.admin.id, freezeId: toReject.freezeId, reason: "No", ipHash: "ip" }),
+    ).resolves.toMatchObject({ status: "REJECTED", notices: [] });
+    expect((await getFreeze(toReject.freezeId)).status).toBe("REJECTED");
+  });
+
+  it("request and cancel return no notices", async () => {
+    const { member, membershipId } = await manualMembership();
+    const requested = await request(member, membershipId, "2026-12-10", "2026-12-16");
+    const cancelled = await cancelFreeze({ actorId: member.id, freezeId: requested.freezeId, ipHash: "ip" });
+
+    expect(requested).not.toHaveProperty("notices");
+    expect(cancelled).not.toHaveProperty("notices");
+  });
+});
+
 describe("cancelFreeze", () => {
   it("lets the owner cancel a requested freeze", async () => {
     const { member, membershipId } = await manualMembership();
