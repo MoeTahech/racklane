@@ -10,12 +10,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { TextLink } from "@/components/text-link";
 import { buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
-import {
-  BREACHED_PASSWORD_MESSAGE,
-  describeAuthError,
-  isBreachedPasswordError,
-  isRateLimited,
-} from "@/lib/auth/client-errors";
+import { BREACHED_PASSWORD_MESSAGE, resetPasswordFailure } from "@/lib/auth/client-errors";
 import { fieldErrors, newPasswordSchema, PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 import { useFocusOnResult } from "@/lib/forms/focus-on-result";
@@ -49,13 +44,14 @@ export function ResetPasswordForm() {
     const { error } = await authClient.resetPassword({ newPassword: parsed.data.password, token });
     setPending(false);
     if (error) {
-      if (isBreachedPasswordError(error)) {
+      const failure = resetPasswordFailure(error);
+      if (failure.kind === "breached") {
         showFieldErrors(form, { password: BREACHED_PASSWORD_MESSAGE }, setErrors);
-      } else if (isRateLimited(error)) {
-        setFormError(describeAuthError(error));
-      } else {
+      } else if (failure.kind === "link-invalid") {
         focusMessage();
         setLinkInvalid(true);
+      } else {
+        setFormError(failure.message);
       }
       return;
     }

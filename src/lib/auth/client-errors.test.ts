@@ -4,8 +4,10 @@ import {
   describeAuthError,
   GENERIC_ERROR_MESSAGE,
   isBreachedPasswordError,
+  isInvalidTokenError,
   isRateLimited,
   RATE_LIMITED_MESSAGE,
+  resetPasswordFailure,
 } from "./client-errors";
 
 describe("isBreachedPasswordError", () => {
@@ -36,5 +38,30 @@ describe("describeAuthError", () => {
   it("uses the fallback for any other error", () => {
     expect(describeAuthError({ status: 400 }, "custom")).toBe("custom");
     expect(describeAuthError({ status: 400 })).toBe(GENERIC_ERROR_MESSAGE);
+  });
+});
+
+describe("resetPasswordFailure", () => {
+  it("ends the form with the expired-link view only for Better Auth's INVALID_TOKEN", () => {
+    expect(isInvalidTokenError({ status: 400, code: "INVALID_TOKEN" })).toBe(true);
+    expect(resetPasswordFailure({ status: 400, code: "INVALID_TOKEN" })).toEqual({ kind: "link-invalid" });
+  });
+
+  it("puts a breached password on the password field", () => {
+    expect(resetPasswordFailure({ status: 400, code: "PASSWORD_COMPROMISED" })).toEqual({ kind: "breached" });
+  });
+
+  it("keeps the form with the rate-limit message", () => {
+    expect(resetPasswordFailure({ status: 429 })).toEqual({ kind: "form", message: RATE_LIMITED_MESSAGE });
+  });
+
+  it.each([
+    ["a server error", { status: 500 }],
+    ["a network failure without a status", {}],
+    ["a password rule refused on the server", { status: 400, code: "PASSWORD_TOO_SHORT" }],
+    ["a user deleted since the link was sent", { status: 400, code: "USER_NOT_FOUND" }],
+  ])("keeps the form with the retry message for %s", (_name, error) => {
+    expect(isInvalidTokenError(error)).toBe(false);
+    expect(resetPasswordFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });
   });
 });
