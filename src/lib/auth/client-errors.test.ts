@@ -47,6 +47,10 @@ describe("resetPasswordFailure", () => {
     expect(resetPasswordFailure({ status: 400, code: "INVALID_TOKEN" })).toEqual({ kind: "link-invalid" });
   });
 
+  it("shows the expired-link view for a link whose account was deleted, since retrying can't work", () => {
+    expect(resetPasswordFailure({ status: 400, code: "USER_NOT_FOUND" })).toEqual({ kind: "link-invalid" });
+  });
+
   it("puts a breached password on the password field", () => {
     expect(resetPasswordFailure({ status: 400, code: "PASSWORD_COMPROMISED" })).toEqual({ kind: "breached" });
   });
@@ -59,7 +63,6 @@ describe("resetPasswordFailure", () => {
     ["a server error", { status: 500 }],
     ["a network failure without a status", {}],
     ["a password rule refused on the server", { status: 400, code: "PASSWORD_TOO_SHORT" }],
-    ["a user deleted since the link was sent", { status: 400, code: "USER_NOT_FOUND" }],
   ])("keeps the form with the retry message for %s", (_name, error) => {
     expect(isInvalidTokenError(error)).toBe(false);
     expect(resetPasswordFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });

@@ -30,11 +30,12 @@ export type ResetPasswordFailure =
   | { kind: "form"; message: string };
 
 /**
- * Where a failed password reset shows: only an invalid token ends the form; any other failure
- * (rate limit, network, server error) keeps it so the still-valid link can be retried.
+ * Where a failed password reset shows: only a link that can never work ends the form (an invalid
+ * token, or a token whose account was deleted since: `USER_NOT_FOUND`); any other failure (rate
+ * limit, network, server error) keeps it so the still-valid link can be retried.
  */
 export function resetPasswordFailure(error: ClientError): ResetPasswordFailure {
   if (isBreachedPasswordError(error)) return { kind: "breached" };
-  if (isInvalidTokenError(error)) return { kind: "link-invalid" };
+  if (isInvalidTokenError(error) || error?.code === "USER_NOT_FOUND") return { kind: "link-invalid" };
   return { kind: "form", message: describeAuthError(error) };
 }
