@@ -3,7 +3,7 @@ import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { TextLink } from "@/components/text-link";
 import { requirePageUser } from "@/lib/auth/session";
-import { formatDay, formatPeriodEndDay, freezeDaysText } from "@/lib/memberships-ui/display";
+import { formatDay, formatPeriodEndDay, freezeButtonContext, freezeDaysText } from "@/lib/memberships-ui/display";
 import { FREEZE_CATEGORY_LABELS } from "@/lib/memberships-ui/labels";
 import { listPendingFreezes } from "@/lib/services/memberships/queries";
 import { ApproveFreezeButton, RejectFreezeButton } from "./row-actions";
@@ -30,7 +30,7 @@ export async function PendingFreezes() {
               grow: true,
               stackedLabel: false,
               cell: (freeze) => (
-                <>
+                <div className="flex flex-col gap-1.5">
                   <p>
                     <TextLink href={`/admin/members/${freeze.owner.id}`}>{freeze.owner.name}</TextLink>
                   </p>
@@ -38,7 +38,7 @@ export async function PendingFreezes() {
                     <TextLink href={`/admin/memberships/${freeze.membershipId}`}>{freeze.planName}</TextLink>
                   </p>
                   <p className="text-muted-foreground">Requested {formatDay(freeze.requestedAt, timeZone)}</p>
-                </>
+                </div>
               ),
             },
             {
@@ -59,9 +59,10 @@ export async function PendingFreezes() {
               align: "end",
               cell: (freeze) => (
                 <div className="flex flex-wrap gap-2">
-                  <ApproveFreezeButton freezeId={freeze.id} />
+                  <ApproveFreezeButton freezeId={freeze.id} context={freezeButtonContext(freeze, timeZone)} />
                   <RejectFreezeButton
                     freezeId={freeze.id}
+                    context={freezeButtonContext(freeze, timeZone)}
                     description={`${freeze.owner.name} asked to freeze ${freeze.planName}: ${freezeDaysText(freeze, timeZone)}. Reason: ${FREEZE_CATEGORY_LABELS[freeze.category]}. Rejecting leaves the membership as it is.`}
                   />
                 </div>

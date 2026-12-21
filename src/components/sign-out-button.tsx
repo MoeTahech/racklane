@@ -38,6 +38,7 @@ export function SignOutButton({
         size={size}
         onClick={signOut}
         disabled={pending}
+        focusableWhenDisabled
         aria-busy={pending || undefined}
         className={fullWidth ? "w-full" : undefined}
       >

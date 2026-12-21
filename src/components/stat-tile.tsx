@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { isEmptyNode } from "./live-regions";
+
+function isLineList(sub: StatTileProps["sub"]): sub is readonly ReactNode[] {
+  return Array.isArray(sub);
+}
 
 type StatValueProps = {
   children: ReactNode;
@@ -31,14 +36,18 @@ type StatTileProps = {
   value: ReactNode;
   /** Smaller, muted text after the value, e.g. "of 30". */
   unit?: ReactNode;
-  /** A line under the value, e.g. "Cash, 5 Nov 2026". */
-  sub?: ReactNode;
+  /**
+   * Text under the value, e.g. "Cash, 5 Nov 2026". Several lines go in an array: each is its own
+   * paragraph, so screen readers don't run them together. Empty lines are left out.
+   */
+  sub?: ReactNode | readonly ReactNode[];
   /** A decorative icon before the label; shown from `sm` up. */
   icon?: ReactNode;
 };
 
 /** A labelled figure in a card. Reads in order: label, value, unit, sub. */
 export function StatTile({ label, value, unit, sub, icon }: StatTileProps) {
+  const subLines = (isLineList(sub) ? sub : [sub]).filter((line) => !isEmptyNode(line));
   return (
     <Card>
       <CardContent className="flex flex-col gap-1.5">
@@ -59,7 +68,11 @@ export function StatTile({ label, value, unit, sub, icon }: StatTileProps) {
             </>
           ) : null}
         </p>
-        {sub ? <p className="text-sm text-muted-foreground wrap-anywhere">{sub}</p> : null}
+        {subLines.map((line, index) => (
+          <p key={index} className="text-sm text-muted-foreground wrap-anywhere">
+            {line}
+          </p>
+        ))}
       </CardContent>
     </Card>
   );

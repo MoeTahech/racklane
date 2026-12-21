@@ -79,7 +79,7 @@ export async function revokeInviteAction(_previous: InviteFormState, formData: F
     return failure(error);
   }
   refresh();
-  return { status: "success", message: "Invite revoked." };
+  return { status: "success", message: "Invite withdrawn." };
 }
 
 export async function resendInviteAction(_previous: InviteFormState, formData: FormData): Promise<InviteFormState> {

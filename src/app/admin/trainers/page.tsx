@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
+import { Main } from "@/components/main";
 import { PageHeader, SectionHeader } from "@/components/page-header";
 import { InviteStatusBadge } from "@/components/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -92,11 +93,11 @@ async function TrainerInvites() {
 
 export default function AdminTrainersPage() {
   return (
-    <main>
+    <Main>
       <PageHeader title="Trainers" />
       <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
         <TrainerInvites />
       </Suspense>
-    </main>
+    </Main>
   );
 }

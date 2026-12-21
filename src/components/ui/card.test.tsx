@@ -4,6 +4,13 @@ import { Card, CardTitle } from "./card";
 
 const SM = "group-data-[size=sm]/card:";
 
+describe("Card", () => {
+  it("keeps a transparent border beside its ring, so forced colours still draw its edge", () => {
+    const card = find(renderMarkup(<Card>Body</Card>), byAttr("data-slot", "card"));
+    expect(classesOf(card)).toEqual(expect.arrayContaining(["border", "border-transparent", "ring-1", "ring-border"]));
+  });
+});
+
 describe("CardTitle", () => {
   it("uses the display style", () => {
     const title = find(renderMarkup(<CardTitle>Plan</CardTitle>), byAttr("data-slot", "card-title"));

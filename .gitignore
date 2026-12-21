@@ -46,3 +46,6 @@ next-env.d.ts
 
 # local throwaway scripts (never committed)
 /.local/
+
+# Playwright MCP screenshots and snapshots
+/.playwright-mcp/

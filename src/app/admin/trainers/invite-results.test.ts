@@ -10,7 +10,7 @@ describe("describeInviteResult", () => {
   });
 
   it.each([
-    ["revoke", "Revoking the invite to coach@example.com…"],
+    ["revoke", "Withdrawing the invite to coach@example.com…"],
     ["resend", "Sending the invite to coach@example.com again…"],
   ] as const)("describes a pending %s", (intent, text) => {
     expect(describeInviteResult({ status: "idle" }, target(intent))).toEqual({ tone: "info", text });
@@ -22,7 +22,7 @@ describe("describeInviteResult", () => {
   });
 
   it.each([
-    ["revoke", "Invite to coach@example.com revoked."],
+    ["revoke", "Invite to coach@example.com withdrawn."],
     ["resend", "Invite to coach@example.com sent again."],
   ] as const)("describes a successful %s", (intent, text) => {
     expect(describeInviteResult({ status: "success", message: "Invite sent.", intent, email: EMAIL }, null)).toEqual({
@@ -32,20 +32,20 @@ describe("describeInviteResult", () => {
   });
 
   it.each([
-    ["revoke", "Revoke failed for coach@example.com: This invite is no longer pending."],
+    ["revoke", "Withdraw failed for coach@example.com: This invite is no longer pending."],
     ["resend", "Resend failed for coach@example.com: This invite is no longer pending."],
   ] as const)("names the failed %s and keeps the server message", (intent, text) => {
     const result: InviteResult = { status: "error", message: "This invite is no longer pending.", intent, email: EMAIL };
     expect(describeInviteResult(result, null)).toEqual({ tone: "error", text });
   });
 
-  it("shows a revoke error that follows a successful resend", () => {
+  it("shows a withdraw error that follows a successful resend", () => {
     const afterResend: InviteResult = { status: "success", message: "Invite sent.", intent: "resend", email: EMAIL };
     const afterRevoke: InviteResult = { status: "error", message: "This invite no longer exists.", intent: "revoke", email: EMAIL };
     expect(describeInviteResult(afterResend, null)?.tone).toBe("success");
     expect(describeInviteResult(afterRevoke, null)).toEqual({
       tone: "error",
-      text: "Revoke failed for coach@example.com: This invite no longer exists.",
+      text: "Withdraw failed for coach@example.com: This invite no longer exists.",
     });
   });
 });

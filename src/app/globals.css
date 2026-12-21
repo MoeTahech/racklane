@@ -259,6 +259,11 @@
     @apply border-border outline-ring;
   }
 
+  /* Pages with and without a vertical scrollbar keep the same width, so the header doesn't shift. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   :focus-visible {
     @apply outline-2 outline-offset-2;
   }
@@ -269,13 +274,30 @@
 }
 
 /*
+ * Reduced motion: enter/exit animations (tw-animate-css), `animate-pulse` and transitions finish
+ * at once. A near-zero duration instead of `none`, so `animationend`/`transitionend` still fire
+ * and Base UI's dialogs and Sheet still unmount after their exit animation.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
  * Forced colours (Windows High Contrast) drop author backgrounds, so a current page shown only
  * by its fill would vanish. System colours are kept there; they live only in this block.
  * `forced-color-adjust: none` on the current link, because the browser's Canvas text backplate
  * would otherwise hide HighlightText; everything inside it is set to system colours here.
  */
 @media (forced-colors: active) {
-  [data-slot="nav-link"][aria-current="page"] {
+  [data-slot="nav-link"][aria-current="page"],
+  [data-slot="sheet-account-link"][aria-current="page"] {
     forced-color-adjust: none;
     background-color: Highlight;
     border-color: Highlight;

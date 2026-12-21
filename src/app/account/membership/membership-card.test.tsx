@@ -119,7 +119,7 @@ describe("MembershipCard period", () => {
     expect(text).toContain("25 days left");
     expect(text).toContain("Day 6 of 31");
     expect(text).toContain("Started27 Nov 2026");
-    expect(text).toContain("Ends27 Dec 2026 until 10:00");
+    expect(text).toContain("Ends27 Dec 2026, until 10:00");
   });
 
   it("draws the progress bar with its range and value text", () => {
@@ -170,8 +170,10 @@ describe("MembershipCard stat tiles", () => {
     expect(classesOf(grid)).not.toContain("grid-cols-2");
     const text = textOf(grid!);
     expect(text).toContain("Freeze days left23 of 30");
-    expect(text).toContain("per 12 months7 days waiting for approval");
     expect(text).toContain("Last paymentUS$85.00Cash, 27 Nov 2026");
+    const lines = findAll(grid!, byTag("p")).map(textOf);
+    expect(lines).toContain("per 12 months");
+    expect(lines).toContain("7 days waiting for approval");
   });
 
   it("lets a lone tile take the whole row", () => {
@@ -183,7 +185,8 @@ describe("MembershipCard stat tiles", () => {
 
   it("shows a partly refunded payment with its refund", () => {
     const payment: MyPayment = { ...PAYMENT, status: "PARTIALLY_REFUNDED", amountRefundedCents: 2000 };
-    expect(textOf(tiles(render({}, { payments: [payment] }))!)).toContain("Refunded US$20.00");
+    const lines = findAll(tiles(render({}, { payments: [payment] }))!, byTag("p")).map(textOf);
+    expect(lines).toEqual(expect.arrayContaining(["Cash, 27 Nov 2026", "Refunded US$20.00"]));
   });
 
   it("hides both tiles for a partner, whose payments are never on the owner's membership", () => {
@@ -245,14 +248,14 @@ describe("MembershipCard as the owner", () => {
     expect(form?.attrs.noValidate).toBeDefined();
   });
 
-  it("shows the pending invite with Resend and Revoke instead of the invite form", () => {
+  it("shows the pending invite with Resend and Withdraw instead of the invite form", () => {
     const root = render({
       canInvite: true,
       pendingInvite: { id: "invite-1", email: "partner@example.test", createdAt: at(-HOUR), expiresAt: at(2 * DAY) },
     });
     expect(textOf(root)).toContain("partner@example.test");
     expect(find(root, byAttr("name", "email"))).toBeUndefined();
-    expect(buttonLabels(root)).toEqual(expect.arrayContaining(["Resend", "Revoke"]));
+    expect(buttonLabels(root)).toEqual(expect.arrayContaining(["Resend", "Withdraw"]));
   });
 
   it("lists each partner with a Remove button", () => {
@@ -483,25 +486,41 @@ describe("MembershipCard partner cooldown", () => {
 });
 
 describe("AddonPeriodCard", () => {
-  it("shows a Class Trial's days, bar and credits left", () => {
-    const root = renderMarkup(
+  const ADDON = { ...PLAN, type: "ADDON", billing: "ONE_TIME", classAccess: "CREDITS", durationMode: "ROLLING", durationDays: 7, intervalMonths: null, maxMembers: 1 } as const;
+
+  function addon(plan: PlanSummary, creditBalance: number) {
+    return renderMarkup(
       <AddonPeriodCard
         membership={membership({
-          plan: { ...PLAN, name: "Class Trial", type: "ADDON", billing: "ONE_TIME", classAccess: "CREDITS", credits: 1, durationMode: "ROLLING", durationDays: 7, intervalMonths: null, maxMembers: 1, trialKind: "CLASS" },
+          plan,
           currentPeriodStart: new Date("2026-11-30T19:15:00.000Z"),
           currentPeriodEnd: new Date("2026-12-07T19:15:00.000Z"),
-          creditBalance: 1,
+          creditBalance,
         })}
         timeZone={TZ}
         now={NOW}
       />,
     );
+  }
+
+  it("shows a Class Trial's last valid day instead of a day count, with its credits and end", () => {
+    const root = addon({ ...ADDON, name: "Class Trial", credits: 1, trialKind: "CLASS" }, 1);
     expect(heading(root, "Class Trial")?.attrs["aria-level"]).toBe("3");
-    expect(progressBar(root)?.attrs).toMatchObject({ "aria-label": "Class Trial period", "aria-valuenow": "3", "aria-valuemax": "8" });
+    expect(progressBar(root)).toBeUndefined();
+    const text = textOf(root);
+    expect(text).toContain("Valid until 7 Dec 2026");
+    expect(text).not.toContain("days left");
+    expect(text).not.toContain("Day 3 of 8");
+    expect(text).toContain("Credits left1");
+    expect(text).toContain("Ends7 Dec 2026, until 21:15");
+  });
+
+  it("shows another add-on's days and bar", () => {
+    const root = addon({ ...ADDON, name: "Class Pack", credits: 10 }, 9);
+    expect(progressBar(root)?.attrs).toMatchObject({ "aria-label": "Class Pack period", "aria-valuenow": "3", "aria-valuemax": "8" });
     const text = textOf(root);
     expect(text).toContain("5 days left");
     expect(text).toContain("Day 3 of 8");
-    expect(text).toContain("Credits left1");
-    expect(text).toContain("Ends7 Dec 2026, 21:15");
+    expect(text).toContain("Credits left9");
   });
 });

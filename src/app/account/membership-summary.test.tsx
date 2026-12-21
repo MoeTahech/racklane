@@ -93,6 +93,6 @@ describe("MembershipSummaryCard", () => {
 
   it("shows a plan's end with its time", () => {
     const root = render([membership("m2", { plan: PACK_PLAN, currentPeriodEnd: new Date("2026-12-03T19:15:00.000Z") })]);
-    expect(textOf(root)).toContain("26 Nov 2026 – 3 Dec 2026, 21:15");
+    expect(textOf(root)).toContain("26 Nov to 3 Dec 2026, until 21:15");
   });
 });

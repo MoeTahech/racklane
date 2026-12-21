@@ -62,3 +62,14 @@ describe("buttonVariants", () => {
     expect(classes).not.toContain("h-10");
   });
 });
+
+describe("touch target size", () => {
+  it.each([
+    ["default", "pointer-coarse:h-11"],
+    ["sm", "pointer-coarse:h-10"],
+    ["icon", "pointer-coarse:size-11"],
+    ["icon-sm", "pointer-coarse:size-10"],
+  ] as const)("%s grows on a coarse pointer", (size, coarse) => {
+    expect(buttonVariants({ size }).split(/\s+/)).toContain(coarse);
+  });
+});

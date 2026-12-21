@@ -8,16 +8,16 @@ export type InviteResult = InviteFormState & { intent?: InviteIntent; email?: st
 export type InviteResultMessage = { tone: "info" | "success" | "error"; text: string };
 
 const PENDING: Record<InviteIntent, (email: string) => string> = {
-  revoke: (email) => `Revoking the invite to ${email}…`,
+  revoke: (email) => `Withdrawing the invite to ${email}…`,
   resend: (email) => `Sending the invite to ${email} again…`,
 };
 
 const SUCCESS: Record<InviteIntent, (email: string) => string> = {
-  revoke: (email) => `Invite to ${email} revoked.`,
+  revoke: (email) => `Invite to ${email} withdrawn.`,
   resend: (email) => `Invite to ${email} sent again.`,
 };
 
-const FAILED: Record<InviteIntent, string> = { revoke: "Revoke", resend: "Resend" };
+const FAILED: Record<InviteIntent, string> = { revoke: "Withdraw", resend: "Resend" };
 
 export function describeInviteResult(result: InviteResult, pending: InviteTarget | null): InviteResultMessage | null {
   if (pending) return { tone: "info", text: PENDING[pending.intent](pending.email) };

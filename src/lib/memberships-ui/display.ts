@@ -60,10 +60,10 @@ export function periodEndParts(end: Date, timeZone: string): PeriodEndParts {
   return { day, time: closing === null ? "end of day" : `until ${closing}` };
 }
 
-/** A period end as "26 Dec 2026, 23:00", or "26 Dec 2026, end of day" for a midnight end. */
+/** A period end on one line, in the words of `periodEndParts`: "26 Dec 2026, until 23:00", or "26 Dec 2026, end of day". */
 export function formatPeriodEnd(end: Date, timeZone: string): string {
-  const { day, closing } = periodEndPieces(end, timeZone);
-  return `${day}, ${closing ?? "end of day"}`;
+  const { day, time } = periodEndParts(end, timeZone);
+  return `${day}, ${time}`;
 }
 
 export function pluralDays(days: number): string {
@@ -79,7 +79,7 @@ function isEndedStatus(status: MembershipStatus): boolean {
 type PeriodView = { currentPeriodStart: Date; currentPeriodEnd: Date; endsAtClosing: boolean };
 
 /**
- * The period with its end ("26 Nov 2026 – 26 Dec 2026, 23:00"): memberships end at closing time
+ * The period in the freezes' range format, with its end ("26 Nov to 26 Dec 2026, until 23:00"): memberships end at closing time
  * on their last day, or "end of day" when that end falls at midnight. A pass that ends at closing
  * time (Day Pass, Gym Trial) shows "Valid today until closing (21:00)" on its day, else its date
  * with the closing time.
@@ -94,7 +94,8 @@ export function periodText(m: PeriodView, timeZone: string, now: Date): string {
     }
     return `${formatPeriodEndDay(m.currentPeriodEnd, timeZone)}, until ${until}`;
   }
-  return `${formatDay(m.currentPeriodStart, timeZone)} – ${formatPeriodEnd(m.currentPeriodEnd, timeZone)}`;
+  const range = localDateRangeText(localDateOf(m.currentPeriodStart, timeZone), periodLastDay(m.currentPeriodEnd, timeZone));
+  return `${range}, ${periodEndParts(m.currentPeriodEnd, timeZone).time}`;
 }
 
 type FreezeDates = Pick<FreezeWindow, "startsAt" | "endsAt">;
@@ -283,9 +284,10 @@ export function pastEntry(m: { status: MembershipStatus; endedAt: Date | null; s
 // ─── Payment periods ─────────────────────────────────────────────────────────
 
 /**
- * The local days a payment covers, as "27 Dec 2026 – 26 Jan 2027". An extension (its period
- * starts after the membership's current period start) starts at the previous end, so it covers
- * from the day after that end's last day; the first payment covers from its start's day.
+ * The local days a payment covers, in the freezes' range format: "27 Dec 2026 to 26 Jan 2027".
+ * An extension (its period starts after the membership's current period start) starts at the
+ * previous end, so it covers from the day after that end's last day; the first payment covers
+ * from its start's day.
  */
 export function paymentCoversText(
   payment: { periodStart: Date; periodEnd: Date },
@@ -294,7 +296,18 @@ export function paymentCoversText(
 ): string {
   const isExtension = membershipPeriodStart !== null && payment.periodStart.getTime() > membershipPeriodStart.getTime();
   const firstDay = isExtension ? addDaysToDate(periodLastDay(payment.periodStart, timeZone), 1) : localDateOf(payment.periodStart, timeZone);
-  return `${formatLocalDate(firstDay)} – ${formatPeriodEndDay(payment.periodEnd, timeZone)}`;
+  return localDateRangeText(firstDay, periodLastDay(payment.periodEnd, timeZone));
+}
+
+// ─── Plan prices ─────────────────────────────────────────────────────────────
+
+/**
+ * A plan's price in a plan list: "US$30.00/month" for a monthly plan. Other plans show the bare
+ * price, since their names carry the period ("Basic 3 months", "Day Pass").
+ */
+export function planPriceText(plan: Pick<JoinablePlan, "priceCents" | "currency" | "billing" | "intervalMonths">): string {
+  const price = formatMoney(plan.priceCents, plan.currency);
+  return plan.billing === "RECURRING" && plan.intervalMonths === 1 ? `${price}/month` : price;
 }
 
 // ─── Payment corrections ─────────────────────────────────────────────────────
@@ -333,6 +346,20 @@ export function refundEffectText(
     return `Refunding the full amount withdraws the paid period. ${correctionEffect(payment, membership, timeZone, now)}`;
   }
   return "A partial refund changes only the amounts; the membership stays as it is.";
+}
+
+/** The visually hidden text after Approve or Reject in the pending freeze queue: " freeze for Sam Lee, 10 to 17 Jan 2027 (8 days)". */
+export function freezeButtonContext(freeze: FreezeDates & { owner: { name: string } }, timeZone: string): string {
+  return ` freeze for ${freeze.owner.name}, ${freezeDaysText(freeze, timeZone)}`;
+}
+
+/**
+ * The visually hidden text after a payment row's "Void" or "Refund": " payment, US$135.00, 12 Dec
+ * 2026". The date is left out when the payment has none.
+ */
+export function paymentButtonContext(payment: { amountCents: number; currency: string; paidAt: Date | null }, timeZone: string): string {
+  const amount = formatMoney(payment.amountCents, payment.currency);
+  return payment.paidAt ? ` payment, ${amount}, ${formatDay(payment.paidAt, timeZone)}` : ` payment, ${amount}`;
 }
 
 // ─── Payment history (admin only) ────────────────────────────────────────────

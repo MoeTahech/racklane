@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_HINT = `At least ${PASSWORD_MIN_LENGTH} characters. Don't reuse a password from another site.`;
 export const NAME_MAX_LENGTH = 100;
 export const EMAIL_MAX_LENGTH = 254;
 

@@ -96,13 +96,14 @@ function VoidFields({ formId, register }: { formId: string; register: (validator
   return <ReasonField formId={formId} error={errors.reason} label="Reason" hint="Required, for staff. No personal data: no email addresses or links." />;
 }
 
-export function VoidPaymentButton({ paymentId, description }: { paymentId: string; description: string }) {
+export function VoidPaymentButton({ paymentId, description, context }: { paymentId: string; description: string; context: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const { register, validate } = useDialogValidation();
   const key = `void:${paymentId}`;
   return (
     <ConfirmDialog
       triggerLabel="Void"
+      triggerContext={context}
       pendingLabel="Voiding…"
       triggerSize="sm"
       title="Void this payment?"
@@ -179,7 +180,7 @@ function RefundFields({
  * Records a manual refund. The amount starts at the full amount when a full refund is allowed, and
  * the description follows it: a full refund withdraws the paid period like a void.
  */
-export function RefundPaymentButton({ target }: { target: RefundTarget }) {
+export function RefundPaymentButton({ target, context }: { target: RefundTarget; context: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const { register, validate } = useDialogValidation();
   const defaultAmount = target.canRefundFull ? centsToAmountInput(target.amountCents, target.currency) : "";
@@ -198,6 +199,7 @@ export function RefundPaymentButton({ target }: { target: RefundTarget }) {
   return (
     <ConfirmDialog
       triggerLabel="Refund"
+      triggerContext={context}
       pendingLabel="Refunding…"
       triggerSize="sm"
       title="Record a refund?"
@@ -222,8 +224,11 @@ export function RefundPaymentButton({ target }: { target: RefundTarget }) {
 
 // ─── Freezes ─────────────────────────────────────────────────────────────────
 
-/** Approving removes the request from the list, so focus moves to the results region first. */
-export function ApproveFreezeButton({ freezeId }: { freezeId: string }) {
+/**
+ * Approving removes the request from the list, so focus moves to the results region first.
+ * `context` tells repeated buttons apart: `freezeButtonContext` in the queue, the dates on a membership.
+ */
+export function ApproveFreezeButton({ freezeId, context }: { freezeId: string; context: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const key = `approve:${freezeId}`;
   const pending = pendingKey === key;
@@ -236,7 +241,7 @@ export function ApproveFreezeButton({ freezeId }: { freezeId: string }) {
       }}
     >
       <input type="hidden" name="freezeId" value={freezeId} />
-      <SubmitButton pending={pending} size="sm">
+      <SubmitButton pending={pending} size="sm" context={context}>
         {pending ? "Approving…" : "Approve"}
       </SubmitButton>
     </form>
@@ -255,13 +260,14 @@ function RejectFields({ formId, register }: { formId: string; register: (validat
   );
 }
 
-export function RejectFreezeButton({ freezeId, description }: { freezeId: string; description: string }) {
+export function RejectFreezeButton({ freezeId, description, context }: { freezeId: string; description: string; context: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const { register, validate } = useDialogValidation();
   const key = `reject:${freezeId}`;
   return (
     <ConfirmDialog
       triggerLabel="Reject"
+      triggerContext={context}
       pendingLabel="Rejecting…"
       triggerSize="sm"
       title="Reject this freeze request?"
@@ -279,12 +285,13 @@ export function RejectFreezeButton({ freezeId, description }: { freezeId: string
   );
 }
 
-export function CancelFreezeButton({ freezeId, daysText }: { freezeId: string; daysText: string }) {
+export function CancelFreezeButton({ freezeId, daysText, rangeText }: { freezeId: string; daysText: string; rangeText: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const key = `cancel-freeze:${freezeId}`;
   return (
     <ConfirmDialog
       triggerLabel="Cancel freeze"
+      triggerContext={`, ${rangeText}`}
       pendingLabel="Cancelling…"
       triggerSize="sm"
       title="Cancel this approved freeze?"
@@ -309,6 +316,7 @@ export function RemovePartnerButton({ seatId, name }: { seatId: string; name: st
   return (
     <ConfirmDialog
       triggerLabel="Remove"
+      triggerContext={` partner ${name}`}
       pendingLabel="Removing…"
       triggerSize="sm"
       title={`Remove ${name}?`}
@@ -329,14 +337,14 @@ export function RevokeInviteButton({ inviteId, email }: { inviteId: string; emai
   const key = `revoke:${inviteId}`;
   return (
     <ConfirmDialog
-      triggerLabel="Revoke"
-      pendingLabel="Revoking…"
+      triggerLabel="Withdraw"
+      pendingLabel="Withdrawing…"
       triggerSize="sm"
-      title="Revoke this invite?"
+      title="Withdraw this invite?"
       description={`The link sent to ${email} will stop working. The owner can send a new invite.`}
-      confirmLabel="Revoke invite"
+      confirmLabel="Withdraw invite"
       tone="destructive"
-      action={submitTo(run, key, "Revoking the invite…", adminRevokeInviteAction)}
+      action={submitTo(run, key, "Withdrawing the invite…", adminRevokeInviteAction)}
       pending={pendingKey === key}
       finalFocus={resultsRef}
     >

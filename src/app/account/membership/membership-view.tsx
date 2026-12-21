@@ -9,11 +9,11 @@ import {
   changePlanOptions,
   closingText,
   formatPeriodEndDay,
+  planPriceText,
   primaryMemberAction,
   type PrimaryMemberAction,
 } from "@/lib/memberships-ui/display";
 import { TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
-import { formatMoney } from "@/lib/money";
 import {
   getMyMemberships,
   getMyTrialEligibility,
@@ -108,7 +108,7 @@ function PlanList({ plans }: { plans: readonly JoinablePlan[] }) {
             <li key={plan.id} className="flex flex-col gap-1">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <span className="font-medium wrap-anywhere">{plan.name}</span>
-                <span className="text-muted-foreground">{formatMoney(plan.priceCents, plan.currency)}</span>
+                <span className="text-muted-foreground">{planPriceText(plan)}</span>
               </div>
               {plan.description ? <p className="text-sm text-muted-foreground wrap-anywhere">{plan.description}</p> : null}
             </li>
@@ -195,6 +195,7 @@ export function MembershipContent({ view: { timeZone, current, past, payments },
           <MembershipCard membership={base} payments={payments} timeZone={timeZone} now={now} primary={primary} />
         ) : addOns.length === 0 ? (
           <EmptyState
+            headingLevel={2}
             title={past.length > 0 ? "No current membership" : "No membership yet"}
             description={offers.length > 0 ? "Start a free trial below, or visit the front desk to join." : "Visit the front desk to join."}
           />

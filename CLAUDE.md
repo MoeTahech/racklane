@@ -55,6 +55,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `npx -y @playwright/mcp@<exact version>` (not an npm dependency; bump the pin by hand).
   A new or changed project MCP server needs a one-time approval in `/mcp` after a window
   reload before its tools connect. It uses the installed Chrome. No Playwright Test, no E2E yet.
+- Accessibility tooling: `eslint-plugin-jsx-a11y` recommended rules run in `npm run lint`
+  (`eslint.config.mjs` adds only the rules; `eslint-config-next` registers the plugin), and
+  `axe-core` (both pinned devDependencies) is injected by `scripts/axe-audit.js` through
+  `browser_run_code_unsafe` with `filename: "scripts/axe-audit.js"`; manual only, nothing in CI.
+  `.playwright-mcp/` is git- and lint-ignored.
 - Planned, not installed yet: Stripe (test mode only).
 
 ## Commands
@@ -255,8 +260,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - `src/lib/memberships-ui/` (client-safe): `labels.ts` (incl. `FREEZE_CATEGORY_LABELS`); `display.ts`
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show
-  the next day, and a payment's covered days only through `paymentCoversText`, which starts an
-  extension on the day after the previous end; `periodProgress` (union `pass` | `period`: Day X of
+  the next day. One period-end format: `formatPeriodEnd` is `periodEndParts` on one line ("17 Mar
+  2027, until 23:00", "…, end of day"), and a card that shows the parts apart uses the same words.
+  Date ranges (`periodText`, `paymentCoversText`, `freezeDaysText`) all read "26 Nov to 26 Dec
+  2026". Show a payment's covered days only through `paymentCoversText`, which starts an
+  extension on the day after the previous end; `planPriceText` for prices in plan lists ("/month"
+  on monthly plans only, since longer plans name their period); `periodProgress` (union `pass` | `period`: Day X of
   Y in local days, days left, end parts via `periodEndParts`, the freeze note, the progress bar's
   value text), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
@@ -268,7 +277,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   forms with fields: dispatches the action itself so a failed submit keeps what was typed, resets
   only after success; `onStart`/`onSettled` options hand the pending text and outcome to an
   `ActionResultsProvider`'s `announce`/`report` when the form may unmount on success, as the member
-  freeze-request and invite forms do).
+  freeze-request and invite forms do; they pass `report(outcome, { focus: focusesResults(outcome) })`,
+  true for any outcome without field errors (a success, or an error after which the refresh may
+  have removed the form, e.g. an invite created but not emailed), so focus moves to the results
+  message instead of dropping to `<body>`).
 - `src/lib/money.ts`: `formatMoney`, `parseAmountToCents` (strict decimal, currency-aware),
   `centsToAmountInput`. Forms take currency units.
 - `getRequestIp()` (`src/lib/request-ip.ts`): raw client IP, only for `startTrialAction`'s
@@ -360,7 +372,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
-  nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState`, `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
+  nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState` (`headingLevel`
+  makes its title a heading when it stands in for a section, e.g. level 2 on the membership page),
+  `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
   gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
   submits an existing form via `form` (id); pass `finalFocus` when the action can remove its own
   trigger, and show row-action results above the list, not in the row. `fields(formId)` renders
@@ -368,7 +382,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `validate(form)` runs on confirm when `fields` is set (failure keeps the dialog open; call
   `showFieldErrors`), otherwise before opening. `submitValue` makes the confirm button the
   submitter, so only a confirmed submit carries that name/value (`confirmSwitch`);
-  `open`/`onOpenChange` control it from outside),
+  `open`/`onOpenChange` control it from outside; `triggerContext` adds sr-only text after the
+  visible label where a list repeats the button, e.g. `paymentButtonContext` on Void/Refund, so
+  the name still starts with the visible word),
   `ActionResultsProvider` + `ActionResults` + `useActionResults()` (row actions via `run({ key,
   pendingMessage, action, formData })`; render `<ActionResults />` once above the list and use its
   `resultsRef` as `finalFocus`, since rows and cards move or unmount after an action; forms with
@@ -378,7 +394,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
   it); `PageHeader` takes `eyebrow` (inside the h1) and `actionsOnPhone`; membership page
-  pieces `StatTile`/`StatValue`, `ProgressBar` (ARIA progressbar, text always shown beside it,
+  pieces `StatTile`/`StatValue` (`sub` takes an array for several lines, each its own paragraph so
+  they aren't read as one sentence), `ProgressBar` (ARIA progressbar, text always shown beside it,
   transparent borders for forced colours), `StatusPanel` (muted inset panel for an open freeze) and
   `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
   `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
@@ -402,7 +419,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`data-slot="mobile-nav-scroll"`, `py-1 scroll-py-1`) with the main `<nav>` and, for admins, the
   admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
   stay pinned (decision 16). `AdminNav` (sidebar from `md`, rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
-  admin pages render their own `<main>`). `NavLinks` reads `usePathname`, which suspends under
+  admin pages render their own `Main`). `NavLinks` reads `usePathname`, which suspends under
   dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`.
 
 ## Conventions
@@ -417,6 +434,32 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Validate all external input with Zod. Client forms show Zod field errors with
   `showFieldErrors(form, errors, setErrors)` from `src/lib/forms/field-errors.ts` (flushes the
   errors, then focuses the first invalid field so its error is read out).
+- Focus after a result: when a result replaces the control the user acted on (a form that unmounts
+  on success, a form swapped for an error view), focus moves to the message, never to `<body>`.
+  Use `useFocusOnResult(ref, shown)` from `src/lib/forms/focus-on-result.ts`: call the returned
+  function once the outcome is known, and focus moves to `ref` (an always-mounted message wrapper
+  with `tabIndex={-1}`) after the first commit where `shown` is true. `ActionResultsProvider` uses
+  it for `report`'s `focus` option; the invalid `/reset-password` view uses it directly. A success
+  view with its own heading uses `CenteredCard`'s `focusTitle` instead.
+- Accessibility target is WCAG 2.2 AA (plan: `docs/plans/responsive-a11y.md`).
+  - Skip link and `<main>`: `SkipLink` is the first element in `<body>` (`layout.tsx`) and jumps to
+    `Main` (`src/components/main.tsx`), which owns `id="main-content"` and `tabIndex={-1}`. Every
+    page (and `not-found.tsx`) renders `<Main>`, never a raw `<main>`, so each page renders one.
+    Routes kept in hidden `<Activity>` boundaries keep their `<main>` (up to 3 more with the same
+    id), so on click `SkipLink` focuses the first visible one (`firstVisible`: `checkVisibility`,
+    else `offsetParent`); without script its `href="#main-content"` still works.
+  - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
+    animations and transitions; new motion needs no per-component handling.
+  - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons
+    `size-11`/`size-10`) and nav links are `h-11`; a new interactive style adds its
+    `pointer-coarse:` size (44 px aim, 24 px minimum).
+  - Pending buttons stay focusable: `SubmitButton` and the `ConfirmDialog` trigger use
+    `focusableWhenDisabled` plus `aria-busy` while pending, so focus doesn't drop to `<body>` when a
+    submit starts. A new button that shows a pending state does the same, never plain `disabled`.
+  - Dev only: in `next dev`, an email typed just as an auth page loads can be cleared, because React
+    Strict Mode remounts `ResetWhenHidden`'s children once. Production keeps the value; no fix.
+  - Stale `.next`: after token or class changes `next dev` can keep serving old CSS. Stop the dev
+    server, delete `.next` (`Remove-Item -Recurse -Force .next`), and start it again.
 - With `cacheComponents`, a route the user leaves stays mounted in a hidden `<Activity>` (up to
   3 routes) and comes back with its React state and DOM input values. The auth forms (signed-out)
   and the invite accept forms (signed-in, matching email) are rendered inside `<ResetWhenHidden>`

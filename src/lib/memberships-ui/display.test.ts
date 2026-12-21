@@ -27,7 +27,10 @@ import {
   periodEndParts,
   periodProgress,
   periodText,
+  freezeButtonContext,
+  paymentButtonContext,
   paymentHistoryLines,
+  planPriceText,
   primaryMemberAction,
   recordPaymentNotice,
   refundEffectText,
@@ -49,9 +52,9 @@ function freeze(first: LocalDate, last: LocalDate) {
 }
 
 describe("periodText", () => {
-  it("shows the period as local dates, with the time it ends", () => {
+  it("shows the period as local dates joined by \"to\", with the time it ends", () => {
     const text = periodText({ currentPeriodStart: NOW, currentPeriodEnd: new Date("2027-01-02T08:00:00.000Z"), endsAtClosing: false }, TZ, NOW);
-    expect(text).toBe("2 Dec 2026 – 2 Jan 2027, 10:00");
+    expect(text).toBe("2 Dec 2026 to 2 Jan 2027, until 10:00");
   });
 
   it("uses the local date and time, not the UTC ones", () => {
@@ -60,7 +63,7 @@ describe("periodText", () => {
       TZ,
       NOW,
     );
-    expect(text).toBe("2 Dec 2026 – 2 Jan 2027, 00:30");
+    expect(text).toBe("2 Dec 2026 to 2 Jan 2027, until 00:30");
   });
 
   it("shows a pass that ends at closing as valid today on its day", () => {
@@ -83,7 +86,7 @@ describe("periodText", () => {
       TZ,
       NOW,
     );
-    expect(text).toBe("26 Nov 2026 – 26 Dec 2026, end of day");
+    expect(text).toBe("26 Nov to 26 Dec 2026, end of day");
   });
 
   it("shows a DST-gap midnight end as the end of the day before the gap", () => {
@@ -92,7 +95,7 @@ describe("periodText", () => {
       TZ,
       NOW,
     );
-    expect(text).toBe("27 Feb 2027 – 27 Mar 2027, end of day");
+    expect(text).toBe("27 Feb to 27 Mar 2027, end of day");
   });
 
   it("shows a closing-time pass with a midnight end on its last day", () => {
@@ -111,7 +114,7 @@ describe("periodText", () => {
       TZ,
       NOW,
     );
-    expect(text).toBe("26 Nov 2026 – 3 Dec 2026, 21:15");
+    expect(text).toBe("26 Nov to 3 Dec 2026, until 21:15");
   });
 
   it("shows a monthly plan's end with its time", () => {
@@ -120,7 +123,16 @@ describe("periodText", () => {
       TZ,
       NOW,
     );
-    expect(text).toBe("26 Nov 2026 – 26 Dec 2026, 14:37");
+    expect(text).toBe("26 Nov to 26 Dec 2026, until 14:37");
+  });
+
+  it("names a period that starts and ends in different years in full", () => {
+    const text = periodText(
+      { currentPeriodStart: new Date("2026-12-26T12:37:00.000Z"), currentPeriodEnd: new Date("2027-01-26T19:00:00.000Z"), endsAtClosing: false },
+      TZ,
+      NOW,
+    );
+    expect(text).toBe("26 Dec 2026 to 26 Jan 2027, until 21:00");
   });
 });
 
@@ -139,9 +151,11 @@ describe("closingText", () => {
 });
 
 describe("formatPeriodEnd and formatPeriodEndDay", () => {
-  it("shows a closing-time end with its time on its own day", () => {
+  it("shows a closing-time end with its time on its own day, in the words of periodEndParts", () => {
     const end = new Date("2026-12-26T21:00:00.000Z");
-    expect(formatPeriodEnd(end, TZ)).toBe("26 Dec 2026, 23:00");
+    expect(formatPeriodEnd(end, TZ)).toBe("26 Dec 2026, until 23:00");
+    const { day, time } = periodEndParts(end, TZ);
+    expect(formatPeriodEnd(end, TZ)).toBe(`${day}, ${time}`);
     expect(formatPeriodEndDay(end, TZ)).toBe("26 Dec 2026");
   });
 
@@ -153,7 +167,7 @@ describe("formatPeriodEnd and formatPeriodEndDay", () => {
 
   it("shows an end at 23:59 as a time, not the end of day", () => {
     const end = new Date("2026-12-26T21:59:00.000Z");
-    expect(formatPeriodEnd(end, TZ)).toBe("26 Dec 2026, 23:59");
+    expect(formatPeriodEnd(end, TZ)).toBe("26 Dec 2026, until 23:59");
   });
 
   it("shows a DST-gap midnight end (01:00 on 28 Mar 2027) as the end of 27 Mar", () => {
@@ -505,21 +519,57 @@ describe("paymentCoversText", () => {
   const firstEnd = new Date("2026-12-26T19:00:00.000Z");
   const extensionEnd = new Date("2027-01-26T19:00:00.000Z");
 
-  it("starts the first payment on the membership's start day", () => {
-    expect(paymentCoversText({ periodStart: membershipStart, periodEnd: firstEnd }, membershipStart, TZ)).toBe("26 Nov 2026 – 26 Dec 2026");
+  it("starts the first payment on the membership's start day, in the freezes' range format", () => {
+    expect(paymentCoversText({ periodStart: membershipStart, periodEnd: firstEnd }, membershipStart, TZ)).toBe("26 Nov to 26 Dec 2026");
   });
 
   it("starts an extension on the day after the previous period's last day, so no day shows twice", () => {
-    expect(paymentCoversText({ periodStart: firstEnd, periodEnd: extensionEnd }, membershipStart, TZ)).toBe("27 Dec 2026 – 26 Jan 2027");
+    expect(paymentCoversText({ periodStart: firstEnd, periodEnd: extensionEnd }, membershipStart, TZ)).toBe("27 Dec 2026 to 26 Jan 2027");
   });
 
   it("starts an extension after a midnight end on that end's day", () => {
     const midnightEnd = startOfZonedDay({ year: 2026, month: 12, day: 27 }, TZ);
-    expect(paymentCoversText({ periodStart: midnightEnd, periodEnd: extensionEnd }, membershipStart, TZ)).toBe("27 Dec 2026 – 26 Jan 2027");
+    expect(paymentCoversText({ periodStart: midnightEnd, periodEnd: extensionEnd }, membershipStart, TZ)).toBe("27 Dec 2026 to 26 Jan 2027");
+  });
+
+  it("ends a payment on the day before a midnight end", () => {
+    const midnightEnd = startOfZonedDay({ year: 2026, month: 12, day: 27 }, TZ);
+    expect(paymentCoversText({ periodStart: membershipStart, periodEnd: midnightEnd }, membershipStart, TZ)).toBe("26 Nov to 26 Dec 2026");
   });
 
   it("uses the start's day without a membership", () => {
-    expect(paymentCoversText({ periodStart: firstEnd, periodEnd: extensionEnd }, null, TZ)).toBe("26 Dec 2026 – 26 Jan 2027");
+    expect(paymentCoversText({ periodStart: firstEnd, periodEnd: extensionEnd }, null, TZ)).toBe("26 Dec 2026 to 26 Jan 2027");
+  });
+});
+
+describe("planPriceText", () => {
+  const plan = { priceCents: 3000, currency: "USD", billing: "RECURRING", intervalMonths: 1 } as const;
+
+  it("adds the period to a monthly plan's price", () => {
+    expect(planPriceText(plan)).toBe("US$30.00/month");
+  });
+
+  it("shows the bare price for longer plans and one-time plans, whose names carry the period", () => {
+    expect(planPriceText({ ...plan, intervalMonths: 3 })).toBe("US$30.00");
+    expect(planPriceText({ ...plan, billing: "ONE_TIME", intervalMonths: null })).toBe("US$30.00");
+  });
+});
+
+describe("freezeButtonContext", () => {
+  it("names the member and the freeze days, after the visible button word", () => {
+    const f = { ...freeze({ year: 2026, month: 12, day: 4 }, { year: 2026, month: 12, day: 10 }), owner: { name: "Sam Lee" } };
+    expect(freezeButtonContext(f, TZ)).toBe(" freeze for Sam Lee, 4 to 10 Dec 2026 (7 days)");
+  });
+});
+
+describe("paymentButtonContext", () => {
+  it("names the payment by amount and local day, after the visible button word", () => {
+    const payment = { amountCents: 13_500, currency: "USD", paidAt: new Date("2026-12-12T22:30:00.000Z") };
+    expect(paymentButtonContext(payment, TZ)).toBe(" payment, US$135.00, 13 Dec 2026");
+  });
+
+  it("leaves the date out of a payment that has none", () => {
+    expect(paymentButtonContext({ amountCents: 13_500, currency: "USD", paidAt: null }, TZ)).toBe(" payment, US$135.00");
   });
 });
 

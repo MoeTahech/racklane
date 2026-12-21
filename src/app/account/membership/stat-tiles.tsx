@@ -14,12 +14,7 @@ function FreezeDaysTile({ freezeDays }: { freezeDays: FreezeDays }) {
       label="Freeze days left"
       value={freezeDays.left}
       unit={`of ${freezeDays.cap}`}
-      sub={
-        <>
-          per 12 months
-          {freezeDays.pendingDays > 0 ? <span className="block">{pluralDays(freezeDays.pendingDays)} waiting for approval</span> : null}
-        </>
-      }
+      sub={["per 12 months", freezeDays.pendingDays > 0 ? `${pluralDays(freezeDays.pendingDays)} waiting for approval` : null]}
     />
   );
 }
@@ -31,14 +26,7 @@ function LastPaymentTile({ payment, timeZone }: { payment: MyPayment; timeZone: 
       icon={<CreditCard />}
       label="Last payment"
       value={formatMoney(payment.amountCents, payment.currency)}
-      sub={
-        <>
-          {paid}
-          {payment.amountRefundedCents > 0 ? (
-            <span className="block">Refunded {formatMoney(payment.amountRefundedCents, payment.currency)}</span>
-          ) : null}
-        </>
-      }
+      sub={[paid, payment.amountRefundedCents > 0 ? `Refunded ${formatMoney(payment.amountRefundedCents, payment.currency)}` : null]}
     />
   );
 }

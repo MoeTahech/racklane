@@ -68,7 +68,7 @@ async function runInviteAction(_previous: InviteResult, target: InviteTarget): P
 
 /**
  * Owns the row actions' state above the table, so results and the focus target survive the
- * refresh that removes a row's actions (e.g. after revoking).
+ * refresh that removes a row's actions (e.g. after withdrawing).
  */
 export function InviteActionsProvider({ children }: { children: ReactNode }) {
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -85,7 +85,7 @@ export function InviteActionsProvider({ children }: { children: ReactNode }) {
   return <InviteActionsContext value={{ run, pending, result, resultsRef }}>{children}</InviteActionsContext>;
 }
 
-/** Result of the last invite row action; also the focus target after a confirmed revoke. */
+/** Result of the last invite row action; also the focus target after a confirmed withdrawal. */
 export function InviteResults() {
   const { pending, result, resultsRef } = useInviteActions();
   const message = describeInviteResult(result, pending);
@@ -110,23 +110,25 @@ export function InviteActions({
   const { run, pending, resultsRef } = useInviteActions();
   const resending = pending?.inviteId === inviteId && pending.intent === "resend";
   const revoking = pending?.inviteId === inviteId && pending.intent === "revoke";
+  const context = ` invite for ${email}`;
   return (
     <div className="flex gap-2">
       {canResend ? (
         <form action={() => run({ intent: "resend", inviteId, email })}>
-          <SubmitButton pending={resending} variant="outline" size="sm">
+          <SubmitButton pending={resending} variant="outline" size="sm" context={context}>
             {resending ? "Sending…" : "Resend"}
           </SubmitButton>
         </form>
       ) : null}
       {canRevoke ? (
         <ConfirmDialog
-          triggerLabel="Revoke"
-          pendingLabel="Revoking…"
+          triggerLabel="Withdraw"
+          triggerContext={context}
+          pendingLabel="Withdrawing…"
           triggerSize="sm"
-          title="Revoke this invite?"
+          title="Withdraw this invite?"
           description={`The link sent to ${email} will stop working. You can send a new invite later.`}
-          confirmLabel="Revoke invite"
+          confirmLabel="Withdraw invite"
           tone="destructive"
           action={() => run({ intent: "revoke", inviteId, email })}
           pending={revoking}

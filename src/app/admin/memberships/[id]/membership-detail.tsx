@@ -105,7 +105,7 @@ function inviteOutcome(invite: MembershipDetailInvite, timeZone: string): string
   if (invite.acceptedAt) return `Accepted${invite.acceptedByName ? ` by ${invite.acceptedByName}` : ""}, ${formatLocal(invite.acceptedAt, timeZone)}`;
   if (invite.revokedAt) {
     const by = invite.revokedBySystem ? "the system when the membership ended" : (invite.revokedByName ?? "staff");
-    return `Revoked by ${by}, ${formatLocal(invite.revokedAt, timeZone)}`;
+    return `Withdrawn by ${by}, ${formatLocal(invite.revokedAt, timeZone)}`;
   }
   return `Link works until ${formatLocal(invite.expiresAt, timeZone)}`;
 }
@@ -202,16 +202,23 @@ function Freezes({ detail, now }: { detail: MembershipDetail; now: Date }) {
               if (running && freeze.status === "REQUESTED") {
                 return (
                   <div className="flex flex-wrap gap-2">
-                    <ApproveFreezeButton freezeId={freeze.id} />
+                    <ApproveFreezeButton freezeId={freeze.id} context={` freeze, ${freezeDaysText(freeze, timeZone)}`} />
                     <RejectFreezeButton
                       freezeId={freeze.id}
+                      context={` freeze, ${freezeDaysText(freeze, timeZone)}`}
                       description={`${freezeDaysText(freeze, timeZone)}. Rejecting leaves the membership as it is.`}
                     />
                   </div>
                 );
               }
               if (running && freeze.status === "APPROVED" && canCancelFreeze(freeze, now)) {
-                return <CancelFreezeButton freezeId={freeze.id} daysText={pluralDays(freezeDayCount(freeze, timeZone))} />;
+                return (
+                  <CancelFreezeButton
+                    freezeId={freeze.id}
+                    daysText={pluralDays(freezeDayCount(freeze, timeZone))}
+                    rangeText={freezeDaysText(freeze, timeZone)}
+                  />
+                );
               }
               return null;
             },
@@ -316,7 +323,13 @@ export async function MembershipDetailView({ params }: { params: PageProps<"/adm
             </CardContent>
           </Card>
           {membership.extension ? (
-            <ExtendCard membershipId={membership.id} planName={membership.plan.name} extension={membership.extension} timeZone={timeZone} />
+            <ExtendCard
+              membershipId={membership.id}
+              planName={membership.plan.name}
+              extension={membership.extension}
+              timeZone={timeZone}
+              headingLevel={2}
+            />
           ) : null}
           <Seats detail={detail} />
           <Invites detail={detail} />

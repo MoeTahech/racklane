@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { CardTitleHeading } from "./card-title-heading";
+import { Main } from "./main";
 
 /** Page body that centers a single card (auth and invite pages). */
 export function CenteredPage({ children }: { children: ReactNode }) {
-  return <main className="flex flex-1 items-start justify-center px-4 py-12 sm:items-center">{children}</main>;
+  return <Main className="flex flex-1 items-start justify-center px-4 py-12 sm:items-center">{children}</Main>;
 }
 
 /**

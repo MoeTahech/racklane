@@ -120,13 +120,34 @@ describe("MobileNavAccount", () => {
   it("marks the account link current on /account only", () => {
     expect(account("/account").link?.attrs["aria-current"]).toBe("page");
   });
+
+  it("shows the current account page as the filled sheet pill, with a forced-colours hook", () => {
+    const { link } = account("/account");
+    expect(link?.attrs["data-slot"]).toBe("sheet-account-link");
+    expect(classesOf(link)).toEqual(
+      expect.arrayContaining([
+        "border-transparent",
+        "aria-[current=page]:bg-primary",
+        "aria-[current=page]:text-primary-foreground",
+        "aria-[current=page]:font-semibold",
+        "aria-[current=page]:no-underline",
+      ]),
+    );
+  });
+
+  it("makes the account link 44 px tall on a coarse pointer, like the other Sheet rows", () => {
+    expect(classesOf(account("/").link)).toEqual(expect.arrayContaining(["inline-flex", "items-center", "pointer-coarse:min-h-11"]));
+  });
 });
 
 describe("MobileNav", () => {
-  it("renders the trigger as the avatar and menu icon, named Open menu", () => {
+  it("renders the trigger as the menu icon alone, named Open menu, with no visible text to contradict the name", () => {
     const trigger = find(renderMarkup(<MobileNav userName="Sami Khan" role="MEMBER" />), byAttr("aria-label", "Open menu"));
     expect(trigger?.tag).toBe("button");
-    expect(textOf(trigger!)).toBe("SK");
-    expect(find(trigger!, byTag("svg"))?.attrs["aria-hidden"]).toBe("true");
+    const children = elements(trigger!);
+    expect(children.map((child) => child.tag)).toEqual(["svg"]);
+    expect(children[0].attrs["aria-hidden"]).toBe("true");
+    expect(textOf(trigger!)).toBe("");
+    expect(find(trigger!, byAttr("data-slot", "initials-avatar"))).toBeUndefined();
   });
 });

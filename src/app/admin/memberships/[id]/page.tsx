@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Main } from "@/components/main";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MembershipDetailView } from "./membership-detail";
 
@@ -17,10 +18,10 @@ function MembershipDetailSkeleton() {
 
 export default function AdminMembershipPage({ params }: PageProps<"/admin/memberships/[id]">) {
   return (
-    <main>
+    <Main>
       <Suspense fallback={<MembershipDetailSkeleton />}>
         <MembershipDetailView params={params} />
       </Suspense>
-    </main>
+    </Main>
   );
 }

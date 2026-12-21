@@ -8,7 +8,7 @@ import { TextLink } from "@/components/text-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABELS } from "@/lib/auth/constants";
 import { requirePageUser } from "@/lib/auth/session";
-import { formatDay, periodText, pluralDays, recordPaymentNotice } from "@/lib/memberships-ui/display";
+import { formatDay, periodText, planPriceText, pluralDays, recordPaymentNotice } from "@/lib/memberships-ui/display";
 import { MEMBER_ROLE_LABELS, PAYMENT_METHOD_LABELS, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import {
@@ -46,7 +46,7 @@ function RecordPaymentCard({ detail }: { detail: MemberDetail }) {
   const { openBase, plans } = detail.recordPayment;
   const options: RecordPaymentPlanOption[] = plans.map((plan) => ({
     id: plan.id,
-    label: `${plan.name} · ${formatMoney(plan.priceCents, plan.currency)}`,
+    label: `${plan.name} · ${planPriceText(plan)}`,
     notice: recordPaymentNotice(plan, openBase),
   }));
   return (

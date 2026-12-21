@@ -3,7 +3,7 @@ import { ProgressBar } from "@/components/progress-bar";
 import { StatValue } from "@/components/stat-tile";
 import { MembershipStatusBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatPeriodEnd, periodProgress, pluralDays, type PeriodProgress } from "@/lib/memberships-ui/display";
+import { formatPeriodEnd, formatPeriodEndDay, periodProgress, pluralDays, type PeriodProgress } from "@/lib/memberships-ui/display";
 import type { MyMembership } from "@/lib/services/memberships/queries";
 
 type PeriodCardProps = { membership: MyMembership; timeZone: string; now: Date };
@@ -54,7 +54,10 @@ function RunningPeriodBody({ progress }: { progress: RunningPeriod }) {
         <div className="flex flex-col gap-1 text-right">
           <dt className={DATE_TERM}>Ends</dt>
           <dd>
-            <span className="text-lg font-semibold">{progress.end.day}</span>{" "}
+            <span className="text-lg font-semibold">
+              {progress.end.day}
+              <span className="hidden sm:inline">,</span>
+            </span>{" "}
             <span className="block text-sm text-muted-foreground sm:inline">{progress.end.time}</span>
           </dd>
         </div>
@@ -93,12 +96,17 @@ export function PeriodCard({ membership, timeZone, now }: PeriodCardProps) {
   );
 }
 
-/** An add-on (Class Pack, Class Trial): a compact period card with its credits left. */
+/**
+ * An add-on (Class Pack, Class Trial): a compact period card with its credits left. A trial shows
+ * the day it is valid until instead of a day count and bar: its 7 days start today, so "Day 1 of
+ * 8" would contradict the offer's "valid 7 days".
+ */
 export function AddonPeriodCard({ membership, timeZone, now }: PeriodCardProps) {
   const progress = periodProgress(membership, timeZone, now);
   const details: DetailItem[] = [];
   if (membership.creditBalance !== null) details.push({ term: "Credits left", value: membership.creditBalance });
   details.push({ term: "Ends", value: formatPeriodEnd(membership.currentPeriodEnd, timeZone) });
+  const isTrial = membership.plan.trialKind !== null;
 
   return (
     <Card>
@@ -115,6 +123,8 @@ export function AddonPeriodCard({ membership, timeZone, now }: PeriodCardProps) 
           <p className="font-semibold">
             {passHeadline(progress)}, valid until {progress.until}
           </p>
+        ) : isTrial ? (
+          <p className="font-semibold">Valid until {formatPeriodEndDay(membership.currentPeriodEnd, timeZone)}</p>
         ) : (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">

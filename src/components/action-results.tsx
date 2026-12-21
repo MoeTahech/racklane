@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, startTransition, use, useActionState, useOptimistic, useRef, type ReactNode, type RefObject } from "react";
+import { useFocusOnResult } from "@/lib/forms/focus-on-result";
 import { cn } from "@/lib/utils";
 import { FormAlert } from "./form-alert";
 
@@ -45,6 +46,16 @@ export function regionOutcome({ status, message, fieldErrors }: ActionOutcome): 
   return { status };
 }
 
+/**
+ * Whether a form's outcome moves focus to the results region. Only field errors keep the form on
+ * screen for sure: a success resets or removes it, and an error with a message may have refreshed
+ * the page (an invite created but not emailed swaps the form for the pending invite).
+ */
+export function focusesResults({ status, fieldErrors }: ActionOutcome): boolean {
+  if (status === "idle") return false;
+  return !fieldErrors || Object.keys(fieldErrors).length === 0;
+}
+
 type RunRequest = { action: RowAction; formData: FormData };
 type RunOptions = RunRequest & { key: string; pendingMessage: string };
 type ReportRequest = { outcome: ActionOutcome };
@@ -76,8 +87,11 @@ type ActionResultsValue = {
    * call inside the transition that dispatches the form's action, to show `message` meanwhile.
    */
   announce: (pending: PendingAction) => void;
-  /** Shows a form's outcome in the results region, without its field errors (`regionOutcome`). */
-  report: (outcome: ActionOutcome) => void;
+  /**
+   * Shows a form's outcome in the results region, without its field errors (`regionOutcome`).
+   * `focus` moves focus to the region once the outcome shows: for a form that unmounts on success.
+   */
+  report: (outcome: ActionOutcome, options?: { focus?: boolean }) => void;
   /** Key of the action that is running, so its trigger can show a pending state. */
   pendingKey: string | null;
   /** The results region: `finalFocus` for a confirmed action that may remove its own trigger. */
@@ -103,6 +117,7 @@ export function ActionResultsProvider({ children }: { children: ReactNode }) {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [result, dispatch] = useActionState(runRowAction, IDLE);
   const [pending, setPending] = useOptimistic<PendingAction | null>(null);
+  const focusResults = useFocusOnResult(resultsRef, pending === null && describeActionResult(result, null) !== null);
 
   function run({ key, pendingMessage, action, formData }: RunOptions) {
     startTransition(() => {
@@ -111,7 +126,8 @@ export function ActionResultsProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  function report(outcome: ActionOutcome) {
+  function report(outcome: ActionOutcome, { focus = false }: { focus?: boolean } = {}) {
+    if (focus) focusResults();
     startTransition(() => dispatch({ outcome: regionOutcome(outcome) }));
   }
 

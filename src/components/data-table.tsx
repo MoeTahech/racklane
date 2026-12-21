@@ -1,3 +1,6 @@
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role --
+   the explicit table roles are deliberate: card mode changes `display`, which drops native table
+   semantics in some browsers. */
 import type { Key, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
