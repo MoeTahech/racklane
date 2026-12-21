@@ -443,8 +443,8 @@ submit, so the page still has one filled button (step 2.3 review).
 | 3.3 Carried items | Done | `f5b03ea` password hint |
 | 3.4 Per-page fixes | Done | 3.4a: `f59174e`, `9c3cb48`, `2bd4987`, `08d0972`, `729ebf7`, `233d42c`; 3.4b: `449987c`, `c212406`, `a4c8222`, `c953baf`, `b8b2e06` |
 | 3.5 Automated checks | Done | `7875f50`, `910bd84`, `19cde4f`, `7b55293`, `f08c9dc` |
-| 3.6 Manual checks | **Moved after merge**: run on staging (real phones, NVDA, TalkBack/VoiceOver, High Contrast, invite flow); fixes come back as follow-ups | n/a |
-| 3.7 Docs | Done in `docs: record the accessibility pass`; Going live step 6 stays open until 3.6 passes | n/a |
+| 3.6 Manual checks | Done for the staging checks (all passed 2026-12-21): skip link with hidden routes, 404, password hint, admin row button names, Extend sentence, date ranges, member page heading and progressbar. The rest is deferred until before the production launch (see "Deferred until before the production launch" below) | n/a |
+| 3.7 Docs | Done in `docs: record the accessibility pass`; Going live step 6 closed in `docs: close the accessibility pass` | n/a |
 
 ### Audit method (step 3.1, Opus)
 - `docker compose up -d`, `npm run dev`. The Playwright MCP (`.mcp.json`) drives the installed
@@ -585,6 +585,19 @@ The options as compared when choosing:
 Chosen: A and B now; C comes with the first E2E work.
 
 ### Your manual checks (step 3.6, you; moved to after the merge, on staging)
+Passed on staging on 2026-12-21: the skip link with hidden routes, the 404 page, the password hint,
+the admin row button names, the Extend sentence, the date ranges, and the member page heading and
+progressbar.
+
+#### Deferred until before the production launch
+These stay open and are listed in Going live, step 9 in `docs/spec.md`:
+- NVDA and TalkBack runs (the lists below);
+- Windows High Contrast, by hand;
+- invite accept with JavaScript off;
+- submitting an invalid reset link;
+- Android keyboard and dialog height.
+
+The full lists:
 - **NVDA + Chrome on Windows:**
   - sign-up and sign-in errors;
   - the membership page (progressbar value text, status panels, disclosure);
@@ -613,7 +626,8 @@ Chosen: A and B now; C comes with the first E2E work.
   dev-only early-typed email note and the stale `.next` note (the a11y tooling and the
   `.playwright-mcp/` ignore were added in 3.5).
 - `docs/spec.md`: Non-functional requirements gain "WCAG 2.2 AA". Going live step 6 is marked done
-  only after the manual checks (3.6) pass on staging, after the merge.
+  only after the manual checks (3.6) pass on staging, after the merge. Done on 2026-12-21; the
+  deferred checks moved to the production launch step.
 
 ## Docs to update (summary)
 - `CLAUDE.md` UI section: steps 1.6, 2.4, 3.7 (including the forced-colours rule: state shown by a
