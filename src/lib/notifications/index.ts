@@ -4,6 +4,7 @@ import {
   freezeApprovedEmail,
   freezeRejectedEmail,
   membershipEndingEmail,
+  partnerJoinedEmail,
   partnerLeftEmail,
   partnerSeatEndedEmail,
   paymentReceiptEmail,
@@ -36,6 +37,8 @@ function buildEmail(event: NotificationEvent): EmailContent {
         planName: event.planName,
         newPartnerFrom: event.newPartnerFrom,
       });
+    case "partner_joined":
+      return partnerJoinedEmail({ ...common, partnerName: event.partnerName, planName: event.planName });
     case "payment_receipt":
       return paymentReceiptEmail({
         ...common,

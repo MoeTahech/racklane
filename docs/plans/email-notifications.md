@@ -364,5 +364,9 @@ Open questions the spec leaves:
   revisit before marketing email.
 
 Next, each its own PR:
-- Tell the Couples owner when the partner accepts the invite.
+- Done (`feat/partner-joined-email`): the Couples owner is told when the partner accepts the
+  invite. `acceptMembershipInvite` returns a `partner_joined` notice for the owner, read without a
+  lock (the owner can't be locked after the membership), none for an unverified or anonymized owner
+  and none on a refused accept; `acceptInviteAction` sends it after commit with `deliverNotices`,
+  and a failed email doesn't change the accepted result.
 - Show admins the number of pending freeze requests in the admin menu.

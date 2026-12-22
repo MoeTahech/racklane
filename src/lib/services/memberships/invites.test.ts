@@ -356,7 +356,7 @@ describe("acceptMembershipInvite", () => {
 
     const result = await accept(partner, issued.token);
 
-    expect(result).toEqual({ membershipId: membership.id, inviteId: issued.inviteId, seatId: expect.any(String) });
+    expect(result).toEqual({ membershipId: membership.id, inviteId: issued.inviteId, seatId: expect.any(String), notices: expect.any(Array) });
     expect(await db.membershipMember.findMany({ where: { membershipId: membership.id }, orderBy: { role: "asc" } })).toEqual([
       expect.objectContaining({ userId: owner.id, role: "OWNER", endedAt: null }),
       expect.objectContaining({ id: result.seatId, userId: partner.id, role: "PARTNER", planType: "BASE", joinedAt: at(HOUR), endedAt: null }),
@@ -471,6 +471,39 @@ describe("acceptMembershipInvite", () => {
     expect(await db.membershipMember.count({ where: { membershipId: membership.id, endedAt: null } })).toBe(0);
     await expectMembershipError(accept(partner, issued.token), "MEMBERSHIP_ENDED");
     expect(await findMembershipInviteByToken(issued.token)).toEqual({ state: "ended" });
+  });
+
+  it("tells the owner who joined, in the gym's time zone", async () => {
+    const { owner, issued, partner } = await pendingInvite();
+
+    const { notices } = await accept(partner, issued.token);
+
+    expect(notices).toEqual([
+      {
+        kind: "partner_joined",
+        recipient: { email: owner.email, name: "Sam Owner" },
+        timeZone: "Asia/Beirut",
+        partnerName: "Alex Partner",
+        planName: "Couples Premium",
+      },
+    ]);
+  });
+
+  it.each([
+    ["unverified", { emailVerified: false }],
+    ["anonymized", { anonymizedAt: NOW }],
+  ])("returns no notice for an %s owner, and the partner still joins", async (_label, change) => {
+    const { owner, membership, issued, partner } = await pendingInvite();
+    await db.user.update({ where: { id: owner.id }, data: change });
+
+    const result = await accept(partner, issued.token);
+
+    expect(result.notices).toEqual([]);
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: result.seatId } })).toMatchObject({
+      membershipId: membership.id,
+      userId: partner.id,
+      endedAt: null,
+    });
   });
 
   it("succeeds once for two concurrent accepts", async () => {
