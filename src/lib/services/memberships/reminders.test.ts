@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 function run(overrides: Partial<RunMembershipRemindersInput> = {}) {
-  return runMembershipReminders({ now: new Date(), limit: 100, deadlineMs: 240_000, send: recordingSend, ...overrides });
+  return runMembershipReminders({ now: new Date(), limit: 100, deadlineMs: 75_000, send: recordingSend, ...overrides });
 }
 
 type MembershipOptions = Parameters<typeof createOwnedMembership>[2];
@@ -166,7 +166,7 @@ describe("which memberships count", () => {
     await createSeat(membership.id, partner.id, { role: "PARTNER", joinedAt: new Date(NOW.getTime() - 5 * DAY) });
 
     try {
-      const counts = await runMembershipReminders({ now: new Date(), limit: 100, deadlineMs: 240_000 });
+      const counts = await runMembershipReminders({ now: new Date(), limit: 100, deadlineMs: 75_000 });
 
       expect(counts).toMatchObject({ candidates: 2, sent: 2, failed: 0 });
       const [toOwner] = await waitForMessages(owner.email);
@@ -212,7 +212,7 @@ describe("runs that repeat or overlap", () => {
     const recipients = [owner.email, partner.email, other.email];
 
     try {
-      const input = { now: new Date(), limit: 100, deadlineMs: 240_000 };
+      const input = { now: new Date(), limit: 100, deadlineMs: 75_000 };
       const results = await Promise.all([runMembershipReminders(input), runMembershipReminders(input)]);
 
       expect(results[0].sent + results[1].sent).toBe(3);

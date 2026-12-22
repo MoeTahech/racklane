@@ -379,7 +379,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   Then `await connection()` before `new Date()`. Reading `request.headers` already makes the route
   request-time, so neither call is strictly needed; `connection()` is used because it throws inside
   a `"use cache"` scope, while `io()` resolves there and could silently reuse a cached `now`. It claims up to 100
-  reminders or 240 s, returns the counts as JSON with `Cache-Control: no-store` (a 500
+  reminders or 75 s, returns the counts as JSON with `Cache-Control: no-store` (a 500
   `{ error: "failed" }` if the run throws) and logs `[cron] membership-reminders` with counts only. New
   cron routes follow it. The Vercel protection bypass secret never goes into `vercel.json` (public repo).
 - Crypto: `generateToken`, `sha256`, `keyedHash(purpose, value)` from `src/lib/crypto.ts`.

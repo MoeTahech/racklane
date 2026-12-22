@@ -90,7 +90,7 @@ describe("GET /api/cron/membership-reminders", () => {
     expect(runMembershipReminders).toHaveBeenCalledExactlyOnceWith({
       now: new Date("2027-01-10T05:12:00Z"),
       limit: 100,
-      deadlineMs: 240_000,
+      deadlineMs: 75_000,
     });
     expect(vi.mocked(connection).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(runMembershipReminders).mock.invocationCallOrder[0],

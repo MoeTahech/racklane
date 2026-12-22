@@ -7,7 +7,8 @@ import { runMembershipReminders } from "@/lib/services/memberships/reminders";
 export const maxDuration = 300;
 
 const BATCH_LIMIT = 100;
-const DEADLINE_MS = 240_000;
+/** Leaves 225 s for the last claim: a worst-case send under `SMTP_TIMEOUTS` (210 s) plus about 15 s of database work. */
+const DEADLINE_MS = 75_000;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 

@@ -406,7 +406,7 @@ an address. `401` means the Bearer value is wrong (a changed `CRON_SECRET` needs
 `500` with `{ "error": "failed" }` and a `[cron] membership-reminders failed` line means the run
 threw (the log holds only the error class and code). A non-zero `pendingUnknown` is a reminder
 claimed by a run that died: it is not sent again. A non-zero `remaining` means the batch limit
-(100) or the 240 s deadline stopped the run; the next run takes the rest.
+(100) or the 75 s deadline stopped the run; the next run takes the rest.
 
 **Run it by hand.** The deployment is behind Vercel Authentication, so the request needs the
 protection bypass header as well as the Bearer secret. Each secret is read from the clipboard
