@@ -5,6 +5,23 @@ after approval: `git switch main`, `git pull --ff-only`, `git switch -c feat/ema
 then save this plan as `docs/plans/email-notifications.md` (uncommitted, like every step) and stop.
 Step 1 starts in a new conversation.
 
+## Status
+
+Steps 1 to 7 are written on the branch; none is merged yet. **Staging checks (decision 12 and the
+Vercel Authentication check in Risks) have not run**: they are the unticked items under
+"Notification emails" in `docs/deploy.md` section 7, and no result is recorded here until they
+do. `CRON_SECRET` must be set in Vercel before the merge.
+
+Where the code differs from this plan (the code wins):
+- The cron route answers `500 { "error": "failed" }` and logs `[cron] membership-reminders failed
+  { name, code }` when the run throws, which decision 8 doesn't list.
+- `membership_reminders` also has `@@index([userId])`, for the foreign key.
+- The claim inserts with `createManyAndReturn({ skipDuplicates: true })` and treats an empty
+  result as the lost race, instead of catching `P2002`; the retry is the conditional
+  `updateManyAndReturn`.
+- `cooldownOutlastsPeriod` (`rules.ts`) is shared by the member read model and the partner-left
+  notice; `RECIPIENT_SELECT` and `RecipientRow` are exported from `memberships/internal.ts`.
+
 ## Context
 
 `docs/spec.md` going live step 7 lists four notifications: freeze approved or rejected; partner

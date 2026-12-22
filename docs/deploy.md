@@ -159,6 +159,12 @@ to it and pick region `eu-west-1`.
 | `SMTP_USER` | `resend` | no |
 | `SMTP_PASSWORD` | the Resend API key | yes |
 | `EMAIL_FROM_ADDRESS` | `onboarding@resend.dev` (until a domain is verified) | no |
+| `CRON_SECRET` | new, same command as `HASH_SECRET` (a different value, 32+ characters). Vercel Cron sends it as the Bearer token. Keep a copy in your password manager: a Sensitive value can't be read back, and the manual run in section 11 needs it | yes |
+
+**Set `CRON_SECRET` before merging the email notifications branch.** `src/lib/env.ts` requires it
+on Vercel in production, so a production deploy without it fails at the build or at startup
+instead of answering `401` to every cron run unnoticed. Like every variable here, it applies only to
+a new deployment: after adding or rotating it, redeploy.
 
 `pg` warns that `require` is treated as `verify-full`, so the certificate is already verified.
 Keep `require`: it is the value Prisma's CLI documents (`DIRECT_URL` is used by
@@ -238,7 +244,7 @@ led to #24 (invite accept).
       production. This is how the 2026-12-04 run went.
 - [ ] **Refused recipient:** for a sign-up Resend refuses, note whether the user row exists, what
       the sign-up page shows, and that the runtime log line `[email] delivery failed` holds no
-      address (only `name`, `code`, `responseCode`, `command`).
+      address (only `name`, `code`, `responseCode`, `command`; the notification emails add `kind`).
 - [ ] Sign up with your real address → verification email arrives → verify → sign in.
 - [ ] Admin sign-in, then every admin page (members, memberships, payments, users, trainers).
 - [ ] A manual payment for a member, then its audit row in the Neon SQL editor:
@@ -284,6 +290,45 @@ led to #24 (invite accept).
       canceled (`ignoreCommand`), with no build. Filter Deployments by Environment: Preview to
       see it (section 5, step 2).
 - [ ] Neon → Monitoring: connection count stays low (no pool leak).
+
+**Notification emails** (plan `plans/email-notifications.md`, decision 12). Resend test mode
+delivers only to your own address, so these checks use your real account as the recipient. All six
+emails are tested against Mailpit; staging checks only the emails that reach your own address.
+Alias accounts on staging are marked verified with SQL as in the plus-address probe.
+
+- [ ] `CRON_SECRET` is set (Production, Sensitive) and the deploy that carries the notifications
+      code built and started.
+- [ ] Freeze approved and freeze rejected: your real account owns a 3-month plan; an admin
+      approves one request and rejects another (with a reason). Each email arrives with the freeze
+      dates, and the approval shows the new last day. Neither shows a reference or a recorder.
+- [ ] Partner removed: your real account is the partner on an alias owner's Couples membership.
+      The alias owner removes you (the email names the owner), then an admin removes you from a
+      second membership (the email says the gym removed you).
+- [ ] Partner left: your real account owns a Couples membership and the alias partner leaves. The
+      email names the partner and the date a new partner can be invited.
+- [ ] Receipt: an admin records a payment, then an extension, for your real account. Each receipt
+      shows the plan, amount, method and the days covered (the extension starts the day after the
+      previous end), with no reference, note or recorder.
+- [ ] Reminder: with SQL on staging test data (the same exception as `email_verified` above), move
+      the period end of your real account's manual 3-month membership into the window:
+      `UPDATE memberships SET current_period_end = now() + interval '2 days' WHERE id = '<id>';`.
+      Run the cron by hand (section 11): one email arrives, `membership_reminders` holds a `SENT`
+      row (`SELECT status, attempts FROM membership_reminders ORDER BY created_at DESC LIMIT 5;`),
+      and a second manual run sends nothing.
+- [ ] Refused recipient (any alias): the admin action still succeeds and its result adds "The email
+      to the member could not be sent."; the runtime log shows one `[email] delivery failed`
+      line with `kind` and no address. For a reminder to an alias, the row becomes `FAILED`, the
+      run goes on to the next recipient, and the next two runs retry it (expected noise in the
+      staging logs).
+- [ ] Cron and Vercel Authentication: the evening before, move the period end of your real
+      account's test membership into the window again:
+      `UPDATE memberships SET current_period_end = now() + interval '2 days' WHERE id = '<id>';`.
+      A new period end gets a new reminder even if a manual run already sent one. Don't run the job
+      by hand after that. The next morning (the run fires between 05:00 and 05:59 UTC), the email
+      and a new `SENT` row in `membership_reminders` show the scheduled run got through
+      (`SELECT status, attempts, period_end FROM membership_reminders ORDER BY created_at DESC LIMIT 5;`).
+      View Logs (section 11) is only a backup, since Hobby keeps logs for 1 hour. If neither
+      appears, see "If Vercel Authentication blocks the cron" in section 11.
 
 ## 8. Backups
 
@@ -341,3 +386,65 @@ live, run the `REVOKE`s from section 6 again.
 Configuration only: add the domain in Vercel and its DNS records; set `BETTER_AUTH_URL` to
 `https://staging.<domain>`; verify the sending subdomain in Resend (region `eu-west-1`), restrict
 the API key to it and set `EMAIL_FROM_ADDRESS` to an address on it; redeploy.
+
+## 11. Cron (membership ending reminders)
+
+`vercel.json` holds one job: `GET /api/cron/membership-reminders` at `0 5 * * *` (UTC, legacy Cron
+Jobs). Vercel runs it on the production deployment only. Hobby allows one run a day and fires it
+anywhere in the scheduled hour, so 05:00 to 05:59 UTC: 07:00 to 07:59 in Beirut in winter and 08:00
+to 08:59 in summer. Vercel sends `Authorization: Bearer <CRON_SECRET>` and never retries a failed
+run; the route reminds anyone whose last day is at most 3 days away, so the next day's run catches
+a missed one, and a failed send is retried on later runs (3 attempts at most). Access never
+depends on it.
+
+**Where runs show up:** Vercel → Observability → Schedules → Cron Jobs → View Logs. Legacy Cron
+Jobs have no "run now" button. Runtime logs are kept 1 hour on Hobby, so look soon after the run.
+
+**A good run** is `GET /api/cron/membership-reminders 200` and one `[cron] membership-reminders`
+line with the counts `{ candidates, sent, failed, skipped, pendingUnknown, remaining }`, and never
+an address. `401` means the Bearer value is wrong (a changed `CRON_SECRET` needs a redeploy);
+`500` with `{ "error": "failed" }` and a `[cron] membership-reminders failed` line means the run
+threw (the log holds only the error class and code). A non-zero `pendingUnknown` is a reminder
+claimed by a run that died: it is not sent again. A non-zero `remaining` means the batch limit
+(100) or the 240 s deadline stopped the run; the next run takes the rest.
+
+**Run it by hand.** The deployment is behind Vercel Authentication, so the request needs the
+protection bypass header as well as the Bearer secret. Each secret is read from the clipboard
+(section 6, step 6, explains why), so neither is echoed or lands in the shell history. A manual run
+does the real work: every membership in the window gets its reminder, and the scheduled run will
+not send it again.
+
+```powershell
+# Copy the protection bypass secret, then:
+$bypass = (Get-Clipboard).Trim(); Set-Clipboard " "
+# Copy the CRON_SECRET from your password manager, then:
+$cron = (Get-Clipboard).Trim(); Set-Clipboard " "
+try {
+  curl.exe -s -w "`n%{http_code}`n" "https://<project>.vercel.app/api/cron/membership-reminders" `
+    -H "x-vercel-protection-bypass: $bypass" -H "Authorization: Bearer $cron"
+} finally { Remove-Variable bypass, cron }
+```
+
+It prints the counts as JSON, then the status code. Without the `Authorization` header, or with a
+wrong secret, the status is `401` and no database work ran.
+
+**The protection bypass secret never goes in `vercel.json`**, for example as
+`?x-vercel-protection-bypass=…` on the cron path. The repository is public, so that would publish
+the secret that opens all of staging. The cron entry carries only the path and the schedule; the
+route's only credential is `CRON_SECRET`, held in Vercel env. `scripts/vercel-config.test.ts` fails
+on a query string or any other key in a cron entry.
+
+**If Vercel Authentication blocks the cron.** Vercel's docs don't say whether a cron request
+passes "All Deployments" protection, so the first scheduled run is a check (section 7). If View
+Logs shows no `GET` reaching the function, decide between Deployment Protection Exceptions (if
+Hobby offers them), running the cron by hand with the snippet above each morning, or narrowing the
+protection scope, which reopens staging decision 13. Don't work around it with the bypass secret
+in the path.
+
+**Disabling it.** The fast way: Vercel → Observability → Schedules → Cron Jobs → **Disable Cron
+Jobs**. It stops the job without a redeploy and stays off across deployments and rollbacks until
+you turn it on again. The permanent way: remove the entry from `crons` in `vercel.json` and merge
+to `main`; a deploy applies it. `scripts/vercel-config.test.ts` expects the membership reminders
+job, so change that test in the same PR. Either way reminders stop and nothing else changes. Moving to Vercel Schedules
+later is a `vercel.json` change only (`requestMethod: "GET"`, and remove `crons` in the same
+change): the route keeps `GET` and the Bearer header.
