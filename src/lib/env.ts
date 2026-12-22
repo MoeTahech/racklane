@@ -23,6 +23,7 @@ const baseSchema = z.object({
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1),
   EMAIL_FROM_ADDRESS: z.email(),
   CLIENT_IP_HEADER: z.enum(CLIENT_IP_HEADERS).optional(),
+  CRON_SECRET: secret.optional(),
   VERCEL: z.string().optional(),
 });
 
@@ -76,6 +77,13 @@ const envSchema = z.intersection(baseSchema, emailTransportSchema).superRefine((
       code: "custom",
       path: ["CLIENT_IP_HEADER"],
       message: "x-forwarded-for is not allowed on Vercel; leave it unset (x-vercel-forwarded-for)",
+    });
+  }
+  if (onVercelInProduction(env) && env.CRON_SECRET === undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["CRON_SECRET"],
+      message: "required on Vercel in production: Vercel Cron sends it as the Bearer token",
     });
   }
   if (!onVercelInProduction(env) && env.CLIENT_IP_HEADER === undefined) {

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { Role } from "@/generated/prisma/client";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { EmailDeliveryError, sendEmail } from "@/lib/email";
 import type { ActionResult } from "@/lib/memberships-ui/forms";
 import { AUTH_ERROR_MESSAGES, FREEZE_DATE_FIELD_ERRORS, membershipErrorResult } from "@/lib/memberships-ui/messages";
 import type { MembershipErrorCode } from "@/lib/services/memberships/errors";
@@ -22,7 +22,7 @@ import {
   createSeat,
   createUser,
 } from "../../../../tests/support/factories";
-import { deleteMessages, waitForMessages } from "../../../../tests/support/mailpit";
+import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
 import {
   cancelFreezeAction,
   createInviteAction,
@@ -569,5 +569,94 @@ describe("removePartnerAction and leaveMembershipAction", () => {
     );
     expect(await db.membershipMember.count({ where: { membershipId: membership.id, endedAt: null } })).toBe(2);
     expect(cache.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("partner seat emails", () => {
+  /** A running Couples membership with a partner seat, both people on fresh Mailpit addresses. */
+  async function mailedCouple() {
+    const owner = await createUser({ name: "Sam Owner", email: partnerEmail() });
+    const plan = await createCouplesPlan({ name: "Couples Premium" });
+    const membership = await createOwnedMembership(owner, plan, { startsAt: at(-5 * DAY), currentPeriodEnd: at(25 * DAY) });
+    const partner = await createUser({ name: "Alex Partner", email: partnerEmail() });
+    const seat = await createSeat(membership.id, partner.id, { role: "PARTNER", joinedAt: at(-DAY) });
+    return { owner, membership, partner, seat };
+  }
+
+  /** The one email `to` got. The action awaited the send, so it is already in Mailpit; real timers let the wait time out. */
+  async function onlyEmail(to: string) {
+    vi.useRealTimers();
+    const messages = await waitForMessages(to);
+    expect(messages).toHaveLength(1);
+    return { subject: messages[0].Subject, text: await readMessageText(messages[0].ID) };
+  }
+
+  it("emails the partner the owner removed, and no one else", async () => {
+    const { owner, partner, seat } = await mailedCouple();
+    signInAs(owner);
+
+    await expect(removePartnerAction(IDLE, form({ seatId: seat.id }))).resolves.toEqual({ status: "success", message: "Partner removed." });
+
+    const email = await onlyEmail(partner.email);
+    expect(email.subject).toBe("Your shared membership has ended");
+    expect(email.text).toContain("Hi Alex Partner,");
+    expect(email.text).toContain("Sam Owner removed you from their Couples Premium membership.");
+    expect(await findMessages(owner.email)).toHaveLength(0);
+  });
+
+  it("emails the owner when the partner leaves, with the day a new partner can join", async () => {
+    const { owner, membership, partner } = await mailedCouple();
+    signInAs(partner);
+
+    await expect(leaveMembershipAction(IDLE, form({ membershipId: membership.id }))).resolves.toEqual({
+      status: "success",
+      message: "You've left the membership.",
+    });
+
+    const email = await onlyEmail(owner.email);
+    expect(email.subject).toBe("Your partner left your membership");
+    expect(email.text).toContain("Hi Sam Owner,");
+    expect(email.text).toContain("Alex Partner left your Couples Premium membership.");
+    expect(email.text).toContain("You can invite a new partner from 17 Dec 2026.");
+    expect(await findMessages(partner.email)).toHaveLength(0);
+  });
+
+  it("keeps the owner's result and ends the seat when the partner's email fails", async () => {
+    const { owner, seat } = await mailedCouple();
+    vi.mocked(sendEmail).mockRejectedValueOnce(new EmailDeliveryError());
+    signInAs(owner);
+
+    await expect(removePartnerAction(IDLE, form({ seatId: seat.id }))).resolves.toEqual({ status: "success", message: "Partner removed." });
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: NOW });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the partner's result and ends the seat when the owner's email fails", async () => {
+    const { membership, partner, seat } = await mailedCouple();
+    vi.mocked(sendEmail).mockRejectedValueOnce(new EmailDeliveryError());
+    signInAs(partner);
+
+    await expect(leaveMembershipAction(IDLE, form({ membershipId: membership.id }))).resolves.toEqual({
+      status: "success",
+      message: "You've left the membership.",
+    });
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: NOW });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing when the removal or the leave is refused", async () => {
+    const { owner, membership, partner, seat } = await mailedCouple();
+
+    signInAs(partner);
+    await expect(removePartnerAction(IDLE, form({ seatId: seat.id }))).resolves.toEqual(memberError("NOT_OWNER"));
+    signInAs(owner);
+    await expect(leaveMembershipAction(IDLE, form({ membershipId: membership.id }))).resolves.toEqual(memberError("PARTNER_NOT_FOUND"));
+    signInAs(await createUser({ role: "TRAINER" }));
+    await expect(removePartnerAction(IDLE, form({ seatId: seat.id }))).resolves.toEqual(memberError("NOT_OWNER"));
+
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: null });
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });

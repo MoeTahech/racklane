@@ -24,6 +24,7 @@ import { FREEZE_LEAD_DAYS } from "./freezes";
 import { getGymClock, VALID_PAYMENT_STATUSES } from "./internal";
 import {
   computePeriod,
+  cooldownOutlastsPeriod,
   effectiveStatus,
   extendPeriod,
   freezeDaysLeft,
@@ -456,7 +457,7 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
     const partnerEndedAt = ownsRunningShared(seat) ? lastPartnerEnd(m.id) : null;
     const availableFrom = partnerEndedAt ? partnerAvailableFrom(partnerEndedAt, clock.timeZone) : null;
     const partnerCooldownUntil = availableFrom !== null && now.getTime() < availableFrom.getTime() ? availableFrom : null;
-    const cooldownOutlastsPeriod = partnerCooldownUntil !== null && partnerCooldownUntil.getTime() >= m.currentPeriodEnd.getTime();
+    const cooldownOutlasts = partnerCooldownUntil !== null && cooldownOutlastsPeriod(partnerCooldownUntil, m.currentPeriodEnd);
     const canActOnFreezes = isOwner && seatOpen && running;
 
     const view: MyMembership = {
@@ -485,8 +486,8 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
         })),
       freezeRequest: freezeRequestState(m, canActOnFreezes, now, clock.timeZone),
       freezeDays: freezeDaysState(m, canActOnFreezes, now, clock.timeZone),
-      partnerAvailableFrom: partnerCooldownUntil !== null && !cooldownOutlastsPeriod ? partnerCooldownUntil : null,
-      partnerCooldownOutlastsPeriod: cooldownOutlastsPeriod,
+      partnerAvailableFrom: partnerCooldownUntil !== null && !cooldownOutlasts ? partnerCooldownUntil : null,
+      partnerCooldownOutlastsPeriod: cooldownOutlasts,
       canInvite:
         isOwner &&
         seatOpen &&

@@ -1,4 +1,13 @@
-export { EmailDeliveryError, sendEmail, type EmailMessage } from "./send";
+export { EmailDeliveryError, sendEmail, type EmailMessage, type SendOptions } from "./send";
+export {
+  freezeApprovedEmail,
+  freezeRejectedEmail,
+  membershipEndingEmail,
+  partnerLeftEmail,
+  partnerSeatEndedEmail,
+  paymentReceiptEmail,
+  type PartnerSeatEndedReason,
+} from "./notification-templates";
 export {
   alreadyRegisteredEmail,
   membershipInviteEmail,

@@ -30,19 +30,23 @@ function formatDuration(minutes: number): string {
   return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }
 
+export type EmailDetail = readonly [label: string, value: string];
+
 type Layout = {
   subject: string;
   name?: string;
   paragraphs: string[];
+  details?: readonly EmailDetail[];
   action: { label: string; url: string };
   footer: string;
 };
 
-function render({ subject, name, paragraphs, action, footer }: Layout): EmailContent {
+export function render({ subject, name, paragraphs, details = [], action, footer }: Layout): EmailContent {
   const text = [
     greeting(name),
     "",
     ...paragraphs.flatMap((paragraph) => [paragraph, ""]),
+    ...(details.length > 0 ? [...details.map(([label, value]) => `${label}: ${value}`), ""] : []),
     `${action.label}: ${action.url}`,
     "",
     footer,
@@ -51,13 +55,24 @@ function render({ subject, name, paragraphs, action, footer }: Layout): EmailCon
   ].join("\n");
 
   const p = (content: string) => `<p style="margin:0 0 16px;line-height:1.5">${content}</p>`;
+  const detailsTable =
+    details.length > 0
+      ? `<table style="margin:0 0 16px;border-collapse:collapse;line-height:1.5">
+        ${details
+          .map(
+            ([label, value]) =>
+              `<tr><th scope="row" style="padding:4px 16px 4px 0;text-align:left;font-weight:600;vertical-align:top">${escapeHtml(label)}</th><td style="padding:4px 0;vertical-align:top">${escapeHtml(value)}</td></tr>`,
+          )
+          .join("\n        ")}
+      </table>`
+      : "";
   const html = `<!doctype html>
 <html lang="en">
   <body style="margin:0;padding:24px;background:#f4f4f5;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#18181b">
     <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px">
       <h1 style="margin:0 0 24px;font-size:20px">${escapeHtml(subject)}</h1>
       ${p(escapeHtml(greeting(name)))}
-      ${paragraphs.map((paragraph) => p(escapeHtml(paragraph))).join("\n      ")}
+      ${paragraphs.map((paragraph) => p(escapeHtml(paragraph))).join("\n      ")}${detailsTable ? `\n      ${detailsTable}` : ""}
       <p style="margin:24px 0">
         <a href="${escapeHtml(action.url)}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px">${escapeHtml(action.label)}</a>
       </p>

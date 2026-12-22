@@ -109,6 +109,14 @@ enum FreezeCategory {
   @@map("freeze_category")
 }
 
+enum ReminderStatus {
+  PENDING
+  SENT
+  FAILED
+
+  @@map("reminder_status")
+}
+
 enum PaymentMethod {
   STRIPE
   CASH
@@ -206,30 +214,31 @@ model User {
 
   sessions               Session[]
   accounts               Account[]
-  ownedMemberships       Membership[]       @relation("MembershipOwner")
-  createdMemberships     Membership[]       @relation("MembershipCreatedBy")
+  ownedMemberships       Membership[]         @relation("MembershipOwner")
+  createdMemberships     Membership[]         @relation("MembershipCreatedBy")
   membershipSeats        MembershipMember[]
-  invitesSent            MembershipInvite[] @relation("InviteSender")
-  invitesAccepted        MembershipInvite[] @relation("InviteAcceptor")
-  invitesRevoked         MembershipInvite[] @relation("InviteRevoker")
-  freezesRequested       MembershipFreeze[] @relation("FreezeRequester")
-  freezesDecided         MembershipFreeze[] @relation("FreezeDecider")
+  invitesSent            MembershipInvite[]   @relation("InviteSender")
+  invitesAccepted        MembershipInvite[]   @relation("InviteAcceptor")
+  invitesRevoked         MembershipInvite[]   @relation("InviteRevoker")
+  freezesRequested       MembershipFreeze[]   @relation("FreezeRequester")
+  freezesDecided         MembershipFreeze[]   @relation("FreezeDecider")
   trialRedemptions       TrialRedemption[]
-  payments               Payment[]          @relation("PaymentPayer")
-  paymentsRecorded       Payment[]          @relation("PaymentRecorder")
-  paymentsVoided         Payment[]          @relation("PaymentVoider")
-  paymentsRefunded       Payment[]          @relation("PaymentRefunder")
-  checkIns               CheckIn[]          @relation("CheckInUser")
-  checkInsScanned        CheckIn[]          @relation("CheckInScanner")
+  membershipReminders    MembershipReminder[]
+  payments               Payment[]            @relation("PaymentPayer")
+  paymentsRecorded       Payment[]            @relation("PaymentRecorder")
+  paymentsVoided         Payment[]            @relation("PaymentVoider")
+  paymentsRefunded       Payment[]            @relation("PaymentRefunder")
+  checkIns               CheckIn[]            @relation("CheckInUser")
+  checkInsScanned        CheckIn[]            @relation("CheckInScanner")
   classTemplates         ClassTemplate[]
   classSessions          ClassSession[]
   bookings               Booking[]
-  creditEntries          CreditLedger[]     @relation("CreditUser")
-  creditAdjustments      CreditLedger[]     @relation("CreditActor")
+  creditEntries          CreditLedger[]       @relation("CreditUser")
+  creditAdjustments      CreditLedger[]       @relation("CreditActor")
   auditLogs              AuditLog[]
-  trainerInvitesSent     TrainerInvite[]    @relation("TrainerInviteSender")
-  trainerInvitesAccepted TrainerInvite[]    @relation("TrainerInviteAcceptor")
-  trainerInvitesRevoked  TrainerInvite[]    @relation("TrainerInviteRevoker")
+  trainerInvitesSent     TrainerInvite[]      @relation("TrainerInviteSender")
+  trainerInvitesAccepted TrainerInvite[]      @relation("TrainerInviteAcceptor")
+  trainerInvitesRevoked  TrainerInvite[]      @relation("TrainerInviteRevoker")
 
   @@index([role])
   @@map("users")
@@ -393,6 +402,7 @@ model Membership {
   creditEntries   CreditLedger[]
   checkIns        CheckIn[]
   trialRedemption TrialRedemption?
+  reminders       MembershipReminder[]
 
   @@index([ownerId])
   @@index([planId])
@@ -478,6 +488,26 @@ model TrialRedemption {
   @@unique([emailHash, kind])
   @@unique([phoneHash, kind])
   @@map("trial_redemptions")
+}
+
+model MembershipReminder {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  membershipId String         @map("membership_id") @db.Uuid
+  userId       String         @map("user_id")
+  periodEnd    DateTime       @map("period_end") @db.Timestamptz(3)
+  status       ReminderStatus
+  attempts     Int
+  claimedAt    DateTime       @map("claimed_at") @db.Timestamptz(3)
+  sentAt       DateTime?      @map("sent_at") @db.Timestamptz(3)
+  createdAt    DateTime       @map("created_at") @db.Timestamptz(3)
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([membershipId, userId, periodEnd])
+  @@index([status, periodEnd])
+  @@index([userId])
+  @@map("membership_reminders")
 }
 
 // ─── Billing ─────────────────────────────────────────────────────────────────

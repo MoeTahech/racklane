@@ -377,6 +377,43 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   visitors to sign-in. Its read models and actions check the ADMIN role again, and the
   services check the actor in their transaction.
 
+### Notifications
+Email only, plain text and HTML, in the gym's time zone. Each email links to
+`/account/membership` and nothing else (no tokens, no query strings). An email goes only to a
+verified, non-anonymized user, and is sent after the change commits: a failed send never undoes or
+fails the change. When an admin's action can't send its email, the result says so
+("The email to the member could not be sent."), so the admin can tell the member at the desk;
+member actions show nothing, and there is no resend. Access never depends on an email or on the
+reminder job.
+
+| Email | To | When |
+|---|---|---|
+| Freeze approved | the owner who asked | an admin approves; shows the dates and the new last day |
+| Freeze rejected | the owner who asked | an admin rejects; shows the reason only if one was given, and the unchanged last day |
+| Partner seat ended | the partner | the owner or an admin removes them, or an admin switches the owner to another plan (each with its own wording) |
+| Partner left | the owner | the partner leaves; names the day a new partner can be invited, left out when the cooldown outlasts the period |
+| Receipt | the owner (the payer) | an admin records a manual payment or an extension; plan, amount, method, date, days covered, receipt number |
+| Membership ending | the owner and the open partner, each with their own wording | see below |
+
+- The receipt shows no reference, note or recorder, in line with "Members never see who recorded
+  a payment".
+- **Ending reminder rule.** A running (active, not overdue) manual membership on a recurring base
+  plan gets one reminder per seat when its period's last local day is today to 3 days ahead. Day 3
+  is the usual send day; days 2 to 0 catch up after a missed run or a failed send. Trials, Day
+  Pass, Class Pack and Stripe memberships get none (Stripe sends its own). The email names the
+  date, never "in 3 days". An extension or an approved freeze moves the end, so the reminder
+  follows the new end; a void or full refund that moves the end back sends a reminder only if none
+  was sent for that end before. A pending freeze request doesn't hold it back.
+- **The job.** A daily Vercel Cron run (05:00 UTC, which is the morning in Beirut) calls
+  `/api/cron/membership-reminders`. Each reminder is recorded (`MembershipReminder`) before it is
+  sent, so a run delivered twice or two overlapping runs send it once. A failed send is retried on
+  the next two runs; a run that dies mid-send leaves a reminder that is not sent again. A run
+  handles at most 100 reminders or about 4 minutes, and the rest wait for the next day.
+- Not emailed yet: a partner's freeze (the owner's freeze also blocks the partner), the owner
+  when an admin removes their partner, a partner whose seat ends because a payment was voided or
+  refunded or the membership expired, a voided or refunded payment, and trial endings. Class
+  and waitlist notifications come with Classes.
+
 ### 3. Check-in & occupancy
 - Each member has a QR code in the app containing a short-lived signed token
   (rotates every 30 s) so screenshots can't be shared.
@@ -449,6 +486,9 @@ indexes live as raw SQL in the migrations.
   per membership.
 - `TrialRedemption` (user, membership, kind GYM | CLASS, hashed email/phone) — each
   kind once per user, per email hash, and per phone hash.
+- `MembershipReminder` (membership, user, period end the reminder is for, status PENDING |
+  SENT | FAILED, attempts 1–3, claimedAt, sentAt only when SENT) — one row per
+  membership, user and period end; the unique key makes the ending reminders idempotent.
 - `Payment` (membership, payer, method, status, amount and refunded amount,
   covered period, Stripe ids, manual reference/recorder/note, void and refund details).
 - `StripeEvent` (processed webhook event ids, for idempotency).
@@ -496,6 +536,10 @@ indexes live as raw SQL in the migrations.
   changes) are written to an audit log in the same transaction as the change.
 - Account deletion (GDPR): personal data is removed or anonymized; payment and
   attendance records are kept anonymized for the gym's accounting.
+- The reminder cron route answers `401` before any work unless the request carries
+  `Authorization: Bearer <CRON_SECRET>` (compared in constant time; the secret is required in
+  production on Vercel). Notification emails and logs never hold an address, and the logs
+  only name the kind of email.
 - Secrets only in environment variables; never logged. Card data is handled
   by Stripe Checkout and never reaches the server.
 
@@ -568,7 +612,10 @@ In this order:
    the removed partner, and tell the owner when a partner leaves); membership ends in 3
    days; payment recorded (receipt). Reminders run as a scheduled job (Vercel Cron);
    access never depends on it. In-app notifications and class reminders come later with
-   Classes. Stripe sends its own payment emails.
+   Classes. Stripe sends its own payment emails. Code done (plan in
+   `docs/plans/email-notifications.md`; behaviour under Notifications in module 2);
+   staging checks follow the merge (`docs/deploy.md` section 7, and `CRON_SECRET` must be set in
+   Vercel before it).
 8. **Security before production** (baseline in `docs/plans/security-baseline.md`, gaps in
    `docs/security.md`): admin two-factor authentication (own PR), a manual IDOR pass over
    the actions and read models, and a `/security-review` of the branch.

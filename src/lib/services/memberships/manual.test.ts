@@ -92,7 +92,25 @@ describe("createManualMembership", () => {
       periodStart: NOW,
       periodEnd: ONE_MONTH_LATER,
       replaced: { action: "none" },
+      notices: [
+        {
+          kind: "payment_receipt",
+          recipient: { email: member.email, name: "Test User" },
+          timeZone: "Asia/Beirut",
+          paymentId: result.paymentId,
+          planName: "Test Plan",
+          amountCents: 3000,
+          currency: "usd",
+          method: "WHISH",
+          paidAt: NOW,
+          periodStart: NOW,
+          periodEnd: ONE_MONTH_LATER,
+          membershipPeriodStart: NOW,
+        },
+      ],
     });
+    const receiptJson = JSON.stringify(result.notices);
+    for (const secret of ["WH-123", "Paid at the desk", admin.id, admin.email]) expect(receiptJson).not.toContain(secret);
     expect(await getMembership(result.membershipId)).toMatchObject({
       ownerId: member.id,
       planId: plan.id,
@@ -344,14 +362,14 @@ describe("createManualMembership replacing an open base", () => {
 
   it("switches with confirmation: the old membership ends now and keeps its payments", async () => {
     const { admin, member } = await people();
-    const basic = await createPlan();
+    const basic = await createPlan({ name: "Basic" });
     const premium = await createPlan({ classAccess: "UNLIMITED", priceCents: 5000 });
     const open = await createOwnedMembership(member, basic, { startsAt: at(-10 * DAY) });
     const payment = await createManualPayment(open, admin.id);
 
     const result = await record(admin, member, premium, { confirmSwitch: true });
 
-    expect(result.replaced).toEqual({ action: "switched", membershipId: open.id });
+    expect(result.replaced).toEqual({ action: "switched", membershipId: open.id, fromPlanName: "Basic", partner: null });
     expect(await getMembership(open.id)).toMatchObject({ status: "CANCELLED", endedAt: NOW });
     expect(await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).toEqual(payment);
     expect(await getMembership(result.membershipId)).toMatchObject({ planId: premium.id, currentPeriodEnd: ONE_MONTH_LATER });
@@ -386,6 +404,69 @@ describe("createManualMembership replacing an open base", () => {
       revokedAt: NOW,
       revokedById: null,
     });
+  });
+
+  it("returns the partner's plan_changed notice for a Couples switch", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const member = await createUser({ name: "Sam Owner" });
+    const partner = await createUser({ name: "Alex Partner" });
+    const open = await createOwnedMembership(member, await createCouplesPlan({ name: "Couples Basic" }), { startsAt: at(-DAY) });
+    await createSeat(open.id, partner.id, { role: "PARTNER", joinedAt: open.startsAt });
+
+    const result = await record(admin, member, await createPlan(), { confirmSwitch: true });
+
+    expect(result.notices).toEqual([
+      expect.objectContaining({ kind: "payment_receipt", recipient: { email: member.email, name: "Sam Owner" } }),
+      {
+        kind: "partner_seat_ended",
+        recipient: { email: partner.email, name: "Alex Partner" },
+        timeZone: "Asia/Beirut",
+        reason: "plan_changed",
+        ownerName: "Sam Owner",
+        planName: "Couples Basic",
+      },
+    ]);
+  });
+
+  it("returns only the receipt for a switch without a partner, one to an unverified partner, or a supersede", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const basic = await createPlan();
+    const kinds = (result: { notices: { kind: string }[] }) => result.notices.map((notice) => notice.kind);
+
+    const single = await createUser();
+    await createOwnedMembership(single, await createPlan({ classAccess: "UNLIMITED" }), { startsAt: at(-DAY) });
+    expect(kinds(await record(admin, single, basic, { confirmSwitch: true }))).toEqual(["payment_receipt"]);
+
+    const couplesOwner = await createUser();
+    const shared = await createOwnedMembership(couplesOwner, await createCouplesPlan(), { startsAt: at(-DAY) });
+    await createSeat(shared.id, (await createUser({ emailVerified: false })).id, { role: "PARTNER", joinedAt: shared.startsAt });
+    expect(kinds(await record(admin, couplesOwner, basic, { confirmSwitch: true }))).toEqual(["payment_receipt"]);
+
+    const trialHolder = await createUser();
+    await createOwnedMembership(trialHolder, await createGymTrialPlan(), { source: "TRIAL", currentPeriodEnd: CLOSING_TODAY });
+    expect(kinds(await record(admin, trialHolder, basic))).toEqual(["payment_receipt"]);
+  });
+
+  it("returns no receipt for a member who never verified their email, and still records the payment", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const unverified = await createUser({ emailVerified: false });
+
+    const result = await record(admin, unverified, await createPlan());
+
+    expect(result.notices).toEqual([]);
+    expect(await db.payment.count({ where: { id: result.paymentId } })).toBe(1);
+  });
+
+  it("returns the partner notice even when the owner gets no receipt", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const owner = await createUser({ emailVerified: false });
+    const partner = await createUser({ name: "Alex Partner" });
+    const open = await createOwnedMembership(owner, await createCouplesPlan({ name: "Couples Basic" }), { startsAt: at(-DAY) });
+    await createSeat(open.id, partner.id, { role: "PARTNER", joinedAt: open.startsAt });
+
+    const result = await record(admin, owner, await createPlan(), { confirmSwitch: true });
+
+    expect(result.notices.map((notice) => notice.kind)).toEqual(["partner_seat_ended"]);
   });
 
   it("excludes the days of an approved future freeze and cancels it, and cancels a requested freeze", async () => {
@@ -557,7 +638,31 @@ describe("extendManualMembership", () => {
 
     // Closing time (22:00) three months after the last day, on summer time (UTC+3) by June.
     const newEnd = new Date("2027-06-02T19:00:00.000Z");
-    expect(result).toEqual({ membershipId: created.membershipId, paymentId: expect.any(String), previousEnd, newEnd });
+    expect(result).toEqual({
+      membershipId: created.membershipId,
+      paymentId: expect.any(String),
+      previousEnd,
+      newEnd,
+      notices: [
+        {
+          kind: "payment_receipt",
+          recipient: { email: member.email, name: "Test User" },
+          timeZone: "Asia/Beirut",
+          paymentId: result.paymentId,
+          planName: "Test Plan",
+          amountCents: 9000,
+          currency: "usd",
+          method: "BANK_TRANSFER",
+          paidAt: later,
+          periodStart: previousEnd,
+          periodEnd: newEnd,
+          // The membership's own period start: the covered days start the day after the previous end.
+          membershipPeriodStart: NOW,
+        },
+      ],
+    });
+    const receiptJson = JSON.stringify(result.notices);
+    for (const secret of ["BT-9", "Second quarter", admin.id, admin.email]) expect(receiptJson).not.toContain(secret);
     expect(await getMembership(created.membershipId)).toMatchObject({
       startsAt: NOW,
       currentPeriodStart: NOW,
@@ -591,6 +696,17 @@ describe("extendManualMembership", () => {
     expect(recorded.map((row) => row.targetId)).toEqual([created.paymentId, result.paymentId]);
     const serialized = JSON.stringify(await db.auditLog.findMany());
     for (const secret of ["BT-9", "Second quarter"]) expect(serialized).not.toContain(secret);
+  });
+
+  it("returns no receipt for an owner who never verified their email, and still extends", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const owner = await createUser({ emailVerified: false });
+    const membership = await createOwnedMembership(owner, await createPlan(), { source: "MANUAL", startsAt: at(-DAY), currentPeriodEnd: at(10 * DAY) });
+
+    const result = await extend(admin, membership.id);
+
+    expect(result.notices).toEqual([]);
+    expect(await getMembership(membership.id)).toMatchObject({ currentPeriodEnd: result.newEnd });
   });
 
   it("extends a midnight end from its last day, without skipping a day", async () => {

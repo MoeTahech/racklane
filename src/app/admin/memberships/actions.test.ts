@@ -8,6 +8,7 @@ import { AUTH_ERROR_MESSAGES, membershipErrorResult } from "@/lib/memberships-ui
 import { formatMoney } from "@/lib/money";
 import { createManualMembership, extendManualMembership } from "@/lib/services/memberships/manual";
 import { resetDatabase } from "../../../../tests/support/database";
+import { deleteMessages, findMessages, readMessageHtml, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
 import {
   createClassPackPlan,
   createCouplesPlan,
@@ -40,6 +41,19 @@ vi.mock("@/lib/auth/session", async () => {
 
 vi.mock("next/cache", () => ({ refresh: cache.refresh }));
 
+const transport = vi.hoisted(() => ({ failure: undefined as (() => Promise<void>) | undefined }));
+
+vi.mock("@/lib/email/transports", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email/transports")>();
+  return {
+    ...actual,
+    smtpTransport: (options: Parameters<typeof actual.smtpTransport>[0]) => {
+      const real = actual.smtpTransport(options);
+      return { send: (email: Parameters<typeof real.send>[0]) => (transport.failure ? transport.failure() : real.send(email)) };
+    },
+  };
+});
+
 vi.mock("@/lib/request-ip", () => ({
   getRequestIp: async () => request.ip,
   getRequestIpHash: async () => (request.ip ? `hash:${request.ip}` : null),
@@ -70,7 +84,9 @@ beforeEach(async () => {
 
 afterEach(() => {
   session.user = null;
+  transport.failure = undefined;
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -125,6 +141,71 @@ describe("extendMembershipAction", () => {
     expect(cache.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("emails the owner a receipt for the stored payment, covering from the day after the previous end", async () => {
+    const admin = await createUser({ role: "ADMIN", name: "Desk Admin Zed" });
+    signInAs(admin);
+    const { owner, membership } = await basic();
+
+    await extendMembershipAction(
+      IDLE,
+      form({ membershipId: membership.id, method: "OMT", reference: "REF-SECRET-7", note: "Desk note text" }),
+    );
+
+    const payment = await db.payment.findFirstOrThrow({ where: { membershipId: membership.id } });
+    vi.useRealTimers();
+    const messages = await waitForMessages(owner.email);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].Subject).toBe("Your payment receipt");
+    const text = await readMessageText(messages[0].ID);
+    const html = await readMessageHtml(messages[0].ID);
+    expect(text).toContain("Hi Test User,");
+    expect(text).toContain(payment.id);
+    expect(text).toContain("Basic");
+    expect(text).toContain(formatMoney(3000, payment.currency));
+    expect(text).toContain("OMT");
+    expect(text).toContain("Covers: 28 Dec 2026 to 27 Jan 2027");
+    for (const body of [text, html]) {
+      for (const secret of ["REF-SECRET-7", "Desk note text", admin.name, admin.email]) expect(body).not.toContain(secret);
+    }
+    await deleteMessages(owner.email);
+  });
+
+  it("stays a success when the receipt email fails, says so, and logs one line without the address", async () => {
+    await signedInAdmin();
+    const { owner, membership } = await basic();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${owner.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
+
+    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
+      status: "success",
+      message: "Payment recorded. The membership is extended by one billing period. The receipt email to the member could not be sent.",
+    });
+
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ currentPeriodEnd: NEXT_END });
+    expect(await db.payment.count({ where: { membershipId: membership.id } })).toBe(1);
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toEqual([
+      "[email] delivery failed",
+      expect.objectContaining({ kind: "payment_receipt", responseCode: 550 }),
+    ]);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(owner.email);
+    expect(await findMessages(owner.email)).toHaveLength(0);
+  });
+
+  it("sends no receipt to an owner who never verified their email, and the result is unchanged", async () => {
+    await signedInAdmin();
+    const { owner, membership } = await basic();
+    await db.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
+
+    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
+      status: "success",
+      message: "Payment recorded. The membership is extended by one billing period.",
+    });
+
+    expect(await findMessages(owner.email)).toHaveLength(0);
+  });
+
   it("explains a membership whose period is over and records nothing", async () => {
     await signedInAdmin();
     const { membership } = await basic({ currentPeriodEnd: at(-DAY) });
@@ -159,7 +240,7 @@ describe("extendMembershipAction", () => {
 
   it.each<Role>(["MEMBER", "TRAINER"])("refuses a %s and leaves the membership as it is", async (role) => {
     signInAs(await createUser({ role }));
-    const { membership } = await basic();
+    const { owner, membership } = await basic();
 
     await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
       status: "error",
@@ -168,6 +249,7 @@ describe("extendMembershipAction", () => {
     expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ currentPeriodEnd: CURRENT_END });
     expect(await db.payment.count()).toBe(0);
     expect(cache.refresh).not.toHaveBeenCalled();
+    expect(await findMessages(owner.email)).toHaveLength(0);
   });
 });
 
@@ -211,7 +293,7 @@ async function recorded() {
   const seat = await createSeat(membershipId, partner.id, { role: "PARTNER", joinedAt: NOW });
   const invite = await createMembershipInvite(membershipId, owner.id, { email: INVITE_EMAIL });
   const freeze = await createFreeze(membershipId, owner.id, { startsAt: DEC_4, endsAt: DEC_11 });
-  return { admin, owner, plan, membershipId, paymentId, seat, invite, freeze };
+  return { admin, owner, plan, membershipId, paymentId, partner, seat, invite, freeze };
 }
 
 /** Every audit row's details, as one string to search. */
@@ -458,6 +540,95 @@ describe("freeze decisions", () => {
   });
 });
 
+describe("freeze decision emails", () => {
+  /** The one email the owner got. The action awaited the send, so it is already in Mailpit; real timers let the wait time out. */
+  async function ownerEmail(to: string) {
+    vi.useRealTimers();
+    const messages = await waitForMessages(to);
+    expect(messages).toHaveLength(1);
+    const [message] = messages;
+    return { subject: message.Subject, text: await readMessageText(message.ID) };
+  }
+
+  it("emails the owner the approval with the freeze dates and the new end", async () => {
+    const { owner, freeze } = await recorded();
+
+    await expect(approveFreezeAction(IDLE, form({ freezeId: freeze.id }))).resolves.toEqual({
+      status: "success",
+      message: "Freeze approved. The membership's end moved later by the freeze length.",
+    });
+
+    const email = await ownerEmail(owner.email);
+    expect(email.subject).toBe("Your freeze is approved");
+    expect(email.text).toContain("Hi Sam Owner,");
+    expect(email.text).toContain("Your Couples Basic 3 months freeze is approved for 4 to 10 Dec 2026 (7 days).");
+    expect(email.text).toContain("The last day of your membership is now 9 Mar 2027, until 22:00.");
+    await deleteMessages(owner.email);
+  });
+
+  it("emails the owner the rejection with the reason when one is given", async () => {
+    const { owner, freeze } = await recorded();
+
+    await expect(rejectFreezeAction(IDLE, form({ freezeId: freeze.id, reason: "  Peak season  " }))).resolves.toEqual({
+      status: "success",
+      message: "Freeze rejected. The member sees it on their membership page.",
+    });
+
+    const email = await ownerEmail(owner.email);
+    expect(email.subject).toBe("Your freeze request wasn't approved");
+    expect(email.text).toContain("Your freeze request for 4 to 10 Dec 2026 (7 days) wasn't approved.");
+    expect(email.text).toContain("Reason: Peak season");
+    expect(email.text).toContain("The last day of your membership is still 2 Mar 2027, until 22:00.");
+    await deleteMessages(owner.email);
+  });
+
+  it("leaves the reason line out of the rejection email when none is given", async () => {
+    const { owner, freeze } = await recorded();
+
+    await rejectFreezeAction(IDLE, form({ freezeId: freeze.id, reason: "" }));
+
+    const email = await ownerEmail(owner.email);
+    expect(email.text).toContain("wasn't approved.");
+    expect(email.text).not.toContain("Reason:");
+    await deleteMessages(owner.email);
+  });
+
+  it.each([
+    ["approve", approveFreezeAction, "APPROVED", "Freeze approved. The membership's end moved later by the freeze length.", "freeze_approved", MAR_9],
+    ["reject", rejectFreezeAction, "REJECTED", "Freeze rejected. The member sees it on their membership page.", "freeze_rejected", MAR_2],
+  ] as const)(
+    "%s stays a success when the email fails, says so, and logs one line without the address",
+    async (_name, action, status, done, kind, end) => {
+      const { owner, membershipId, freeze } = await recorded();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${owner.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
+
+      const result = await action(IDLE, form({ freezeId: freeze.id, reason: "Peak season" }));
+
+      expect(result).toEqual({ status: "success", message: `${done} The email to the member could not be sent.` });
+      expect(await db.membershipFreeze.findUniqueOrThrow({ where: { id: freeze.id } })).toMatchObject({ status });
+      expect(await db.membership.findUniqueOrThrow({ where: { id: membershipId } })).toMatchObject({ currentPeriodEnd: end });
+      expect(cache.refresh).toHaveBeenCalledTimes(1);
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(logged.mock.calls[0]).toEqual(["[email] delivery failed", expect.objectContaining({ kind, responseCode: 550 })]);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(owner.email);
+      expect(await findMessages(owner.email)).toHaveLength(0);
+    },
+  );
+
+  it("sends no email for an unverified owner, and the approval still applies", async () => {
+    const { owner, membershipId, freeze } = await recorded();
+    await db.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
+
+    await expect(approveFreezeAction(IDLE, form({ freezeId: freeze.id }))).resolves.toEqual({
+      status: "success",
+      message: "Freeze approved. The membership's end moved later by the freeze length.",
+    });
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membershipId } })).toMatchObject({ currentPeriodEnd: MAR_9 });
+    expect(await findMessages(owner.email)).toHaveLength(0);
+  });
+});
+
 describe("adminRemovePartnerAction and adminRevokeInviteAction", () => {
   it("removes the partner, ending the seat now", async () => {
     const { seat } = await recorded();
@@ -467,6 +638,46 @@ describe("adminRemovePartnerAction and adminRevokeInviteAction", () => {
       message: expect.stringContaining("Partner removed."),
     });
     expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: NOW });
+  });
+
+  it("emails the partner that the gym removed them", async () => {
+    const { owner, partner, seat } = await recorded();
+
+    await expect(adminRemovePartnerAction(IDLE, form({ seatId: seat.id }))).resolves.toEqual({
+      status: "success",
+      message: "Partner removed. The owner can invite someone else.",
+    });
+
+    vi.useRealTimers();
+    const messages = await waitForMessages(partner.email);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].Subject).toBe("Your shared membership has ended");
+    const text = await readMessageText(messages[0].ID);
+    expect(text).toContain("Hi Alex Partner,");
+    expect(text).toContain("The gym removed you from the Couples Basic 3 months membership you shared with Sam Owner.");
+    expect(await findMessages(owner.email)).toHaveLength(0);
+    await deleteMessages(partner.email);
+  });
+
+  it("stays a success when the partner's email fails, says so, and logs one line without the address", async () => {
+    const { partner, seat } = await recorded();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${partner.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
+
+    await expect(adminRemovePartnerAction(IDLE, form({ seatId: seat.id }))).resolves.toEqual({
+      status: "success",
+      message: "Partner removed. The owner can invite someone else. The email to the partner could not be sent.",
+    });
+
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: NOW });
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toEqual([
+      "[email] delivery failed",
+      expect.objectContaining({ kind: "partner_seat_ended", responseCode: 550 }),
+    ]);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(partner.email);
+    expect(await findMessages(partner.email)).toHaveLength(0);
   });
 
   it("revokes a pending invite", async () => {
@@ -517,8 +728,8 @@ describe("audit details", () => {
 });
 
 describe("every admin action, for a member or trainer", () => {
-  it.each<Role>(["MEMBER", "TRAINER"])("is refused for a %s, and nothing changes", async (role) => {
-    const { membershipId, paymentId, freeze, seat, invite } = await recorded();
+  it.each<Role>(["MEMBER", "TRAINER"])("is refused for a %s, nothing changes, and no email is sent", async (role) => {
+    const { owner, membershipId, paymentId, partner, freeze, seat, invite } = await recorded();
     signInAs(await createUser({ role }));
     const before = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
     const auditRows = await db.auditLog.count();
@@ -545,5 +756,7 @@ describe("every admin action, for a member or trainer", () => {
     expect(await db.membershipInvite.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({ status: "PENDING" });
     expect(await db.auditLog.count()).toBe(auditRows);
     expect(cache.refresh).not.toHaveBeenCalled();
+    expect(await findMessages(owner.email)).toHaveLength(0);
+    expect(await findMessages(partner.email)).toHaveLength(0);
   });
 });

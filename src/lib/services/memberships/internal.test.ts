@@ -23,6 +23,7 @@ import {
   getGymClock,
   lockMembership,
   lockUsers,
+  notificationRecipient,
   openBaseSeat,
   paidAccessHistory,
   requireActiveAdmin,
@@ -55,6 +56,12 @@ describe("lockUsers and actor checks", () => {
     expect(rows[0]).toMatchObject({ role: "MEMBER", emailVerified: true, anonymizedAt: null });
   });
 
+  it("returns each user's name, for notification recipients", async () => {
+    const user = await createUser({ name: "Sam Rivera" });
+    const [row] = await inTx((tx) => lockUsers(tx, [user.id]));
+    expect(row).toMatchObject({ name: "Sam Rivera", email: user.email });
+  });
+
   it("accepts only an active admin as actor", async () => {
     const admin = await createUser({ role: "ADMIN" });
     const trainer = await createUser({ role: "TRAINER" });
@@ -75,6 +82,19 @@ describe("lockUsers and actor checks", () => {
     expect(requireActiveUser(rows, user.id).id).toBe(user.id);
     expect(() => requireActiveUser(rows, gone.id)).toThrow(expect.objectContaining({ code: "USER_ANONYMIZED" }));
     expect(() => requireActiveUser(rows, "missing")).toThrow(expect.objectContaining({ code: "USER_NOT_FOUND" }));
+  });
+});
+
+describe("notificationRecipient", () => {
+  const row = { name: "Sam Rivera", email: "sam@example.test", emailVerified: true, anonymizedAt: null };
+
+  it("is the name and address of a verified, active user", () => {
+    expect(notificationRecipient(row)).toEqual({ email: "sam@example.test", name: "Sam Rivera" });
+  });
+
+  it("is null for an unverified or anonymized user", () => {
+    expect(notificationRecipient({ ...row, emailVerified: false })).toBeNull();
+    expect(notificationRecipient({ ...row, anonymizedAt: new Date() })).toBeNull();
   });
 });
 
@@ -395,8 +415,8 @@ describe("resolveOpenBase", () => {
     const now = new Date();
     const admin = await createUser({ role: "ADMIN" });
     const owner = await createUser();
-    const partner = await createUser();
-    const couples = await createCouplesPlan();
+    const partner = await createUser({ name: "Alex Partner" });
+    const couples = await createCouplesPlan({ name: "Couples Basic" });
     const open = await createOwnedMembership(owner, couples, { startsAt: new Date(now.getTime() - DAY) });
     const payment = await createManualPayment(open, admin.id);
     await createSeat(open.id, partner.id, { role: "PARTNER", joinedAt: open.startsAt });
@@ -409,7 +429,12 @@ describe("resolveOpenBase", () => {
 
     const result = await resolve({ memberId: owner.id, plan: basic, confirmSwitch: true, actorId: admin.id, now });
 
-    expect(result).toEqual({ action: "switched", membershipId: open.id });
+    expect(result).toEqual({
+      action: "switched",
+      membershipId: open.id,
+      fromPlanName: "Couples Basic",
+      partner: { email: partner.email, name: "Alex Partner" },
+    });
     expect(await db.membership.findUniqueOrThrow({ where: { id: open.id } })).toMatchObject({ status: "CANCELLED", endedAt: now });
     expect(await db.membershipMember.count({ where: { membershipId: open.id, endedAt: null } })).toBe(0);
     expect((await db.membershipInvite.findUniqueOrThrow({ where: { id: invite.id } })).status).toBe("REVOKED");
@@ -417,6 +442,32 @@ describe("resolveOpenBase", () => {
     expect(await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).toEqual(payment);
     const [ended] = await auditRows("membership.ended");
     expect(ended.details).toEqual({ status: "CANCELLED", via: "switched", fromPlanId: couples.id, toPlanId: basic.id });
+  });
+
+  it("reports no partner for a switch without an open partner seat, or with a partner who gets no notices", async () => {
+    const now = new Date();
+    const admin = await createUser({ role: "ADMIN" });
+    const basic = await createPlan();
+
+    async function switchCouples(partner: { emailVerified?: boolean; anonymizedAt?: Date | null; endedAt?: Date } | null) {
+      const owner = await createUser();
+      const open = await createOwnedMembership(owner, await createCouplesPlan(), { startsAt: new Date(now.getTime() - 2 * DAY) });
+      if (partner) {
+        const { endedAt, ...user } = partner;
+        const seatUser = await createUser(user);
+        await createSeat(open.id, seatUser.id, { role: "PARTNER", joinedAt: open.startsAt, endedAt: endedAt ?? null });
+      }
+      return resolve({ memberId: owner.id, plan: basic, confirmSwitch: true, actorId: admin.id, now });
+    }
+
+    for (const partner of [
+      null,
+      { endedAt: new Date(now.getTime() - DAY) },
+      { emailVerified: false },
+      { anonymizedAt: new Date(now.getTime() - DAY) },
+    ]) {
+      expect(await switchCouples(partner)).toMatchObject({ action: "switched", partner: null });
+    }
   });
 
   it("rejects the same plan with SAME_PLAN", async () => {

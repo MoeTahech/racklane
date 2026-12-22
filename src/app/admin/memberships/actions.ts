@@ -1,6 +1,6 @@
 "use server";
 
-import { runMembershipAction } from "@/lib/membership-actions";
+import { runMembershipAction, successWithNotices } from "@/lib/membership-actions";
 import {
   extendFormSchema,
   freezeIdFormSchema,
@@ -41,7 +41,7 @@ export async function extendMembershipAction(_previous: ActionResult, formData: 
     schema: extendFormSchema,
     visibleFields: ["method", "reference", "note"],
     perform: async (data, { user, ipHash }) => {
-      await extendManualMembership({
+      const { notices } = await extendManualMembership({
         actorId: user.id,
         membershipId: data.membershipId,
         method: data.method,
@@ -49,7 +49,7 @@ export async function extendMembershipAction(_previous: ActionResult, formData: 
         note: data.note,
         ipHash,
       });
-      return { status: "success", message: "Payment recorded. The membership is extended by one billing period." };
+      return successWithNotices("Payment recorded. The membership is extended by one billing period.", notices);
     },
   });
 }
@@ -100,8 +100,8 @@ export async function approveFreezeAction(_previous: ActionResult, formData: For
     visibleFields: [],
     refreshOnError: refreshAlways,
     perform: async ({ freezeId }, { user, ipHash }) => {
-      await approveFreeze({ actorId: user.id, freezeId, ipHash });
-      return { status: "success", message: "Freeze approved. The membership's end moved later by the freeze length." };
+      const { notices } = await approveFreeze({ actorId: user.id, freezeId, ipHash });
+      return successWithNotices("Freeze approved. The membership's end moved later by the freeze length.", notices);
     },
   });
 }
@@ -114,8 +114,8 @@ export async function rejectFreezeAction(_previous: ActionResult, formData: Form
     visibleFields: ["reason"],
     refreshOnError: refreshAlways,
     perform: async ({ freezeId, reason }, { user, ipHash }) => {
-      await rejectFreeze({ actorId: user.id, freezeId, reason, ipHash });
-      return { status: "success", message: "Freeze rejected. The member sees it on their membership page." };
+      const { notices } = await rejectFreeze({ actorId: user.id, freezeId, reason, ipHash });
+      return successWithNotices("Freeze rejected. The member sees it on their membership page.", notices);
     },
   });
 }
@@ -145,8 +145,8 @@ export async function adminRemovePartnerAction(_previous: ActionResult, formData
     visibleFields: [],
     refreshOnError: refreshAlways,
     perform: async ({ seatId }, { user, ipHash }) => {
-      await removePartner({ actorId: user.id, seatId, ipHash });
-      return { status: "success", message: "Partner removed. The owner can invite someone else." };
+      const { notices } = await removePartner({ actorId: user.id, seatId, ipHash });
+      return successWithNotices("Partner removed. The owner can invite someone else.", notices);
     },
   });
 }

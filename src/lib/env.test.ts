@@ -125,7 +125,7 @@ describe("parseEnv", () => {
 });
 
 describe("CLIENT_IP_HEADER", () => {
-  const production = { ...valid, NODE_ENV: "production", BETTER_AUTH_URL: "https://fitgate.app" };
+  const production = { ...valid, NODE_ENV: "production", BETTER_AUTH_URL: "https://fitgate.app", CRON_SECRET: SECRET };
 
   it.each(["development", "test"])("defaults to x-forwarded-for in %s", (nodeEnv) => {
     expect(parseEnv({ ...valid, NODE_ENV: nodeEnv }).CLIENT_IP_HEADER).toBe("x-forwarded-for");
@@ -163,5 +163,39 @@ describe("CLIENT_IP_HEADER", () => {
 
   it.each(["x-real-ip", "X-Forwarded-For", ""])("refuses the header name %j", (header) => {
     expect(() => parseEnv({ ...valid, CLIENT_IP_HEADER: header })).toThrow(/CLIENT_IP_HEADER/);
+  });
+});
+
+describe("CRON_SECRET", () => {
+  const production = { ...valid, NODE_ENV: "production", BETTER_AUTH_URL: "https://fitgate.app" };
+  const cronSecret = "c".repeat(32);
+
+  it("is required on Vercel in production", () => {
+    expect(() => parseEnv({ ...production, VERCEL: "1" })).toThrow(/CRON_SECRET/);
+    expect(parseEnv({ ...production, VERCEL: "1", CRON_SECRET: cronSecret }).CRON_SECRET).toBe(cronSecret);
+  });
+
+  it("is optional in production outside Vercel (CI and local builds)", () => {
+    expect(parseEnv({ ...production, CLIENT_IP_HEADER: "x-forwarded-for" }).CRON_SECRET).toBeUndefined();
+  });
+
+  it.each(["development", "test"])("is optional in %s, even with VERCEL=1", (nodeEnv) => {
+    expect(parseEnv({ ...valid, NODE_ENV: nodeEnv }).CRON_SECRET).toBeUndefined();
+    expect(parseEnv({ ...valid, NODE_ENV: nodeEnv, VERCEL: "1" }).CRON_SECRET).toBeUndefined();
+  });
+
+  it("refuses fewer than 32 characters without echoing the value", () => {
+    const short = "short-cron-secret-value";
+    for (const source of [{ ...valid, CRON_SECRET: short }, { ...production, VERCEL: "1", CRON_SECRET: short }]) {
+      let message = "";
+      try {
+        parseEnv(source);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain("CRON_SECRET");
+      expect(message).not.toContain(short);
+    }
+    expect(() => parseEnv({ ...valid, CRON_SECRET: "" })).toThrow(/CRON_SECRET/);
   });
 });

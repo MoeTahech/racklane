@@ -1,6 +1,6 @@
 "use server";
 
-import { runMembershipAction } from "@/lib/membership-actions";
+import { runMembershipAction, successWithNotices } from "@/lib/membership-actions";
 import { recordPaymentFormSchema, type ActionResult } from "@/lib/memberships-ui/forms";
 import type { MembershipErrorCode } from "@/lib/services/memberships/errors";
 import { createManualMembership } from "@/lib/services/memberships/manual";
@@ -26,7 +26,7 @@ export async function recordPaymentAction(_previous: ActionResult, formData: For
     visibleFields: ["planId", "method", "reference", "note"],
     refreshOnError: (error) => STALE_OPTION_CODES.includes(error.code),
     perform: async (data, { user, ipHash }) => {
-      const { replaced } = await createManualMembership({
+      const { replaced, notices } = await createManualMembership({
         actorId: user.id,
         userId: data.userId,
         planId: data.planId,
@@ -36,7 +36,7 @@ export async function recordPaymentAction(_previous: ActionResult, formData: For
         confirmSwitch: data.confirmSwitch,
         ipHash,
       });
-      return { status: "success", message: RECORDED_MESSAGES[replaced.action] };
+      return successWithNotices(RECORDED_MESSAGES[replaced.action], notices);
     },
   });
 }

@@ -36,6 +36,12 @@ export async function readMessageText(id: string): Promise<string> {
   return ((await response.json()) as { Text: string }).Text;
 }
 
+export async function readMessageHtml(id: string): Promise<string> {
+  const response = await fetch(`${MAILPIT_API}/message/${id}`);
+  if (!response.ok) throw new Error(`Mailpit read failed: ${response.status}`);
+  return ((await response.json()) as { HTML: string }).HTML;
+}
+
 export async function deleteMessages(to: string): Promise<void> {
   const messages = await findMessages(to);
   if (messages.length === 0) return;

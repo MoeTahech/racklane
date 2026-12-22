@@ -296,6 +296,11 @@ export function partnerAvailableFrom(lastEndedAt: Date, timeZone: string): Date 
   return startOfZonedDay(addDaysToDate(localDateOf(lastEndedAt, timeZone), PARTNER_CHANGE_COOLDOWN_DAYS), timeZone);
 }
 
+/** The partner cooldown runs until the period ends or later, so no new partner can join within it. */
+export function cooldownOutlastsPeriod(availableFrom: Date, periodEnd: Date): boolean {
+  return availableFrom.getTime() >= periodEnd.getTime();
+}
+
 /** A period end moved by `days` local days (back when negative), to the end of the shifted last day. */
 export function shiftPeriodEnd(end: Date, days: number, clock: GymClock): Date {
   return periodEndOn(addDaysToDate(periodLastDay(end, clock.timeZone), days), clock);

@@ -39,13 +39,16 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (its scripts use an Upstash-only flag that local Redis rejects).
 - Hosting (staging): Vercel Hobby, functions in `fra1`; Neon Postgres 17 and Upstash in AWS
   `eu-central-1`; Resend over SMTP in test mode. Setup, smoke test, backups and rollback:
-  `docs/deploy.md` (plan in `docs/plans/staging-deploy.md`).
+  `docs/deploy.md` (plan in `docs/plans/staging-deploy.md`). One Vercel Cron job (`crons` in
+  `vercel.json`, legacy Cron Jobs, not Schedules): `0 5 * * *` UTC, the Hobby limit of one run a day
+  that fires anywhere in the hour (07:00 to 08:59 in Beirut); `docs/deploy.md` has the Cron section.
 - Email via nodemailer: Mailpit locally (`EMAIL_TRANSPORT=smtp`) or `console`; Resend SMTP
   on Vercel (`SMTP_USER`/`SMTP_PASSWORD`, both or neither; required in production unless
   `SMTP_HOST` is loopback, so CI and local builds use Mailpit without them). Ports 465 and
   2465 are implicit TLS; any other port to a non-loopback host requires STARTTLS. The sender is `{ name: APP_NAME, address:
   env.EMAIL_FROM_ADDRESS }` (a bare address, `z.email()`), passed to nodemailer as an address
-  object; never put a display name in env.
+  object; never put a display name in env. SMTP timeouts: 10 s to connect, 10 s for the greeting,
+  20 s of socket idle (`SMTP_TIMEOUTS` in `transports.ts`), so a hung server can't hold an action.
 - UI: shadcn/ui (`base-nova` style, `components.json`) on Base UI (`@base-ui/react`),
   `class-variance-authority`, `lucide-react` icons, `tw-animate-css`. Class merging via
   `cn` from `@/lib/utils` (re-exports the `cn` package; never import `cn` directly). The
@@ -84,6 +87,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   change workflow (create-only, raw SQL, drift check, generate, constraint tests).
 - `npm test` (`vitest run`) / `npm run test:watch`. Needs Docker running and
   `TEST_DATABASE_URL` (database name must end in `_test`).
+- Run the reminder cron locally (PowerShell, against Mailpit at http://localhost:8025): put a random
+  `CRON_SECRET` (32+ characters) in `.env`, start `npm run dev`, copy the value, then:
+  `$secret = (Get-Clipboard).Trim(); Set-Clipboard " "; try { Invoke-RestMethod -Headers @{ Authorization = "Bearer $secret" } http://localhost:3000/api/cron/membership-reminders } finally { Remove-Variable secret }`.
+  It prints the counts. To bring a manual recurring membership with a verified owner into the
+  window, on dev data only: `docker compose exec postgres psql -U <user> -d <db> -c "UPDATE memberships SET current_period_end = now() + interval '2 days' WHERE id = '<id>'"`.
 - `npm run auth:create-admin` create the first admin (only while none exists);
   prompts, or reads `ADMIN_NAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD`. Scripts that
   import server code run with `tsx --conditions=react-server --env-file-if-exists=.env`.
@@ -124,8 +132,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 
 ## Testing
 - Vitest, config in `vitest.config.mts`. Tests are colocated as `src/**/*.test.ts(x)`
-  and `scripts/**/*.test.ts` (e.g. `scripts/vercel-build.test.ts`); shared setup and helpers live
-  in `tests/`.
+  and `scripts/**/*.test.ts` (e.g. `scripts/vercel-build.test.ts`; `scripts/vercel-config.test.ts`
+  checks that every `crons` path has a `route.ts`, runs daily, and carries no query string or
+  secret); shared setup and helpers live in `tests/`.
 - Component tests (`.test.tsx`, Node environment, no DOM) render with `renderMarkup` from
   `tests/support/markup.ts` (`renderToStaticMarkup` + a small parser) and assert structure and
   attributes with `find`/`findAll`/`byTag`/`byAttr`/`textOf`/`classesOf`. Behaviour that needs
@@ -309,7 +318,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `true`/`false`/unset; only the future production project sets `true`).
   Never set `BETTER_AUTH_TRUSTED_ORIGINS`: Better Auth reads it directly from the environment,
   bypassing `env.ts`, and it would widen the trusted origins beyond `BETTER_AUTH_URL` (see
-  `docs/security.md`).
+  `docs/security.md`). `CRON_SECRET` (32+ characters, the Bearer token Vercel Cron sends) is
+  required on Vercel in production and optional elsewhere, where the cron route answers 401 while
+  it is unset; Vercel reads it at build time, so a change needs a redeploy.
 - Auth (`src/lib/auth/`): `server.ts` is the Better Auth instance, `client.ts`
   the browser client (forms call it over HTTP so every attempt is rate limited),
   `session.ts` the guards, `schemas.ts` shared Zod schemas.
@@ -331,7 +342,46 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   mapped to the code, known gaps and which PR owns each). Update it when a change touches a row.
 - Rate limiting: `rateLimit(policy, identifier)` from `src/lib/rate-limit`;
   policies in its `index.ts`. Redis failures fall back to a per-instance memory limiter.
-- Email: `sendEmail` + templates from `src/lib/email`.
+- Email: `sendEmail(message, { kind? })` + templates from `src/lib/email`. A failed send logs one
+  `[email] delivery failed { kind?, name, code, responseCode, command }` line and throws
+  `EmailDeliveryError`; `kind` (e.g. `freeze_approved`) is set only for notifications.
+- Notifications (`src/lib/notifications/`, server-only; plan `docs/plans/email-notifications.md`):
+  `events.ts` is the `NotificationEvent` union (`freeze_approved`, `freeze_rejected`,
+  `partner_seat_ended`, `partner_left`, `payment_receipt`, `membership_ending`), `notify(event)` in
+  `index.ts` picks the template in `src/lib/email/notification-templates.ts` and returns whether
+  the email was sent. It never throws; a failure to build the email logs `[notify] <kind> not sent`,
+  and no log line holds an address. The pattern: a membership service builds `notices:
+  NotificationEvent[]` inside its transaction from rows it has locked, and the action sends them
+  after commit (never inside the transaction, never in `after()`, so the admin sees a failure). Admin
+  actions return `successWithNotices(message, notices)` from `src/lib/membership-actions.ts`, which
+  adds "The email to the member could not be sent." (or the receipt, partner or both variant,
+  `notDeliveredSentence`) to a success; member actions call `deliverNotices(notices)` and ignore the
+  failed kinds, since the actor can't resend. A failed email never undoes the change, and access
+  never depends on one. `notificationRecipient(row)` (`memberships/internal.ts`) gives null, so no
+  notice, for an unverified or anonymized user. `lockUsers` rows carry `name`, so a service builds
+  the recipient from rows it locked; where lock order forbids another lock (the partner in
+  `resolveOpenBase`'s switch, the owner in `leaveMembership`), read the user unlocked with
+  `RECIPIENT_SELECT` and pass it to `notificationRecipient`. The receipt shows no reference, note
+  or recorder.
+- Reminders (`memberships/reminders.ts`): `findReminderCandidates(now)` (unlocked read), `claimReminder`
+  (one transaction) and `runMembershipReminders({ now, limit, deadlineMs, send })`. A running manual
+  recurring base membership whose last local day is today to 3 days ahead reminds the owner and the
+  open partner. A `membership_reminders` row per `(membership, user, period_end)` makes it
+  idempotent: claim as `PENDING`, send outside the transaction, record `SENT` or `FAILED` (3
+  attempts at most); a `PENDING` row left by a dead run is counted, never retried. **The claim locks
+  the recipient (`lockUsers`) before the membership.** Its insert takes `FOR KEY SHARE` on the user
+  row through the foreign key, which conflicts with `lockUsers`' `FOR UPDATE`; locking the
+  membership first would make it Membership → User and deadlock with extend, void or freeze
+  approval. It re-checks everything under both locks and builds the email from those rows.
+- Cron route `src/app/api/cron/membership-reminders/route.ts` (`GET`, `maxDuration = 300`): 401
+  without `Authorization: Bearer <CRON_SECRET>` before any database work (`isCronAuthorized` in
+  `src/lib/cron-auth.ts`: SHA-256 digests, `timingSafeEqual`, so length and content don't leak).
+  Then `await connection()` before `new Date()`. Reading `request.headers` already makes the route
+  request-time, so neither call is strictly needed; `connection()` is used because it throws inside
+  a `"use cache"` scope, while `io()` resolves there and could silently reuse a cached `now`. It claims up to 100
+  reminders or 75 s, returns the counts as JSON with `Cache-Control: no-store` (a 500
+  `{ error: "failed" }` if the run throws) and logs `[cron] membership-reminders` with counts only. New
+  cron routes follow it. The Vercel protection bypass secret never goes into `vercel.json` (public repo).
 - Crypto: `generateToken`, `sha256`, `keyedHash(purpose, value)` from `src/lib/crypto.ts`.
 - Time zones: all zone math and local-time display go through `src/lib/time.ts`
   (`zonedParts`, `zonedToInstant`, `addDaysZoned`, `addMonthsZoned`, `startOfZonedDay`,
