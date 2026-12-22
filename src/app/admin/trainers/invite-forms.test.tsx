@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../../tests/support/markup";
 import { InviteActions, InviteActionsProvider } from "./invite-forms";
 
+vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
+
 vi.mock("./actions", () => ({
   createInviteAction: vi.fn(),
   resendInviteAction: vi.fn(),

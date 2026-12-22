@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ActionResultsProvider } from "@/components/action-results";
 import type { PrimaryMemberAction } from "@/lib/memberships-ui/display";
 import type { MyFreeze, MyMembership, MyPayment, PlanSummary } from "@/lib/services/memberships/queries";
@@ -7,6 +7,8 @@ import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf, type Mar
 import { FreezeRequestForm } from "./membership-actions";
 import { MembershipCard } from "./membership-card";
 import { AddonPeriodCard } from "./period-card";
+
+vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
 
 const TZ = "Asia/Beirut";
 const HOUR = 3_600_000;
