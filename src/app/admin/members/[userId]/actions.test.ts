@@ -5,6 +5,7 @@ import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import type { ActionResult } from "@/lib/memberships-ui/forms";
 import { AUTH_ERROR_MESSAGES, membershipErrorResult } from "@/lib/memberships-ui/messages";
+import { formatMoney } from "@/lib/money";
 import { resetDatabase } from "../../../../../tests/support/database";
 import {
   createCouplesPlan,
@@ -15,7 +16,7 @@ import {
   createSeat,
   createUser,
 } from "../../../../../tests/support/factories";
-import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../../tests/support/mailpit";
+import { deleteMessages, findMessages, readMessageHtml, readMessageText, waitForMessages } from "../../../../../tests/support/mailpit";
 import { recordPaymentAction } from "./actions";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -34,7 +35,8 @@ vi.mock("@/lib/request-ip", () => ({
   getRequestIpHash: async () => (request.ip ? `hash:${request.ip}` : null),
 }));
 
-const transport = vi.hoisted(() => ({ failure: undefined as (() => Promise<void>) | undefined }));
+/** `failure(to)` returns a rejection to refuse that address, or nothing to let the email through. */
+const transport = vi.hoisted(() => ({ failure: undefined as ((to: string) => Promise<void> | undefined) | undefined }));
 
 vi.mock("@/lib/email/transports", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/email/transports")>();
@@ -42,7 +44,7 @@ vi.mock("@/lib/email/transports", async (importOriginal) => {
     ...actual,
     smtpTransport: (options: Parameters<typeof actual.smtpTransport>[0]) => {
       const real = actual.smtpTransport(options);
-      return { send: (email: Parameters<typeof real.send>[0]) => (transport.failure ? transport.failure() : real.send(email)) };
+      return { send: (email: Parameters<typeof real.send>[0]) => transport.failure?.(email.to) ?? real.send(email) };
     },
   };
 });
@@ -239,12 +241,98 @@ describe("recordPaymentAction", () => {
     await deleteMessages(partner.email);
   });
 
-  it("stays a success when the partner's email fails, says so, and logs one line without the address", async () => {
+  it("sends the member's receipt and the partner's notice for a confirmed switch", async () => {
+    await signedInAdmin();
+    const { member, partner } = await memberWithCouplesPartner();
+    const premium = await createPlan({ name: "Premium" });
+
+    await recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH", confirmSwitch: "true" }));
+
+    vi.useRealTimers();
+    const [receipt] = await waitForMessages(member.email);
+    const [notice] = await waitForMessages(partner.email);
+    expect(receipt.Subject).toBe("Your payment receipt");
+    expect(notice.Subject).toBe("Your shared membership has ended");
+    expect(await findMessages(member.email)).toHaveLength(1);
+    expect(await findMessages(partner.email)).toHaveLength(1);
+    await deleteMessages(member.email);
+    await deleteMessages(partner.email);
+  });
+
+  it("emails the member a receipt with the stored payment, and never the reference, note or recorder", async () => {
+    const admin = await signedInAdmin();
+    const member = await createUser({ name: "Sam Member" });
+    const premium = await createPlan({ name: "Premium", priceCents: 5000 });
+
+    await recordPaymentAction(
+      IDLE,
+      form({ userId: member.id, planId: premium.id, method: "WHISH", reference: "REF-SECRET-9", note: "Desk note text" }),
+    );
+
+    const payment = await db.payment.findFirstOrThrow({ where: { userId: member.id } });
+    vi.useRealTimers();
+    const messages = await waitForMessages(member.email);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].Subject).toBe("Your payment receipt");
+    const text = await readMessageText(messages[0].ID);
+    const html = await readMessageHtml(messages[0].ID);
+    expect(text).toContain("Hi Sam Member,");
+    expect(text).toContain(payment.id);
+    expect(text).toContain("Premium");
+    expect(text).toContain(formatMoney(5000, premium.currency));
+    expect(text).toContain("Whish");
+    expect(text).toContain("Covers: 2 Dec 2026 to 2 Jan 2027");
+    for (const body of [text, html]) {
+      for (const secret of ["REF-SECRET-9", "Desk note text", admin.name, admin.email]) expect(body).not.toContain(secret);
+    }
+    await deleteMessages(member.email);
+  });
+
+  it("sends no receipt to a member who never verified their email, and the result is unchanged", async () => {
+    await signedInAdmin();
+    const member = await createUser({ emailVerified: false });
+    const basic = await createPlan();
+
+    await expect(recordPaymentAction(IDLE, form({ userId: member.id, planId: basic.id, method: "CASH" }))).resolves.toEqual({
+      status: "success",
+      message: "Payment recorded. The membership has started.",
+    });
+
+    expect(await findMessages(member.email)).toHaveLength(0);
+  });
+
+  it("stays a success when the receipt email fails, says so, and logs one line without the address", async () => {
+    await signedInAdmin();
+    const member = await createUser({ name: "Sam Member" });
+    const basic = await createPlan({ name: "Basic" });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${member.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
+
+    await expect(recordPaymentAction(IDLE, form({ userId: member.id, planId: basic.id, method: "CASH" }))).resolves.toEqual({
+      status: "success",
+      message: "Payment recorded. The membership has started. The receipt email to the member could not be sent.",
+    });
+
+    expect(await db.payment.count({ where: { userId: member.id } })).toBe(1);
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toEqual([
+      "[email] delivery failed",
+      expect.objectContaining({ kind: "payment_receipt", responseCode: 550 }),
+    ]);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(member.email);
+    expect(await findMessages(member.email)).toHaveLength(0);
+  });
+
+  it("names only the partner when only the partner's email fails on a switch, and the receipt arrives", async () => {
     await signedInAdmin();
     const { member, membership, partner } = await memberWithCouplesPartner();
     const premium = await createPlan({ name: "Premium" });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${partner.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
+    transport.failure = (to) =>
+      to === partner.email
+        ? Promise.reject(Object.assign(new Error(`Recipient ${to} refused`), { code: "EENVELOPE", responseCode: 550 }))
+        : undefined;
 
     await expect(
       recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH", confirmSwitch: "true" })),
@@ -264,6 +352,59 @@ describe("recordPaymentAction", () => {
     ]);
     expect(JSON.stringify(logged.mock.calls)).not.toContain(partner.email);
     expect(await findMessages(partner.email)).toHaveLength(0);
+    vi.useRealTimers();
+    const receipts = await waitForMessages(member.email);
+    expect(receipts.map((message) => message.Subject)).toEqual(["Your payment receipt"]);
+    await deleteMessages(member.email);
+  });
+
+  it("names only the receipt when only the member's email fails on a switch, and the partner's notice arrives", async () => {
+    await signedInAdmin();
+    const { member, membership, partner } = await memberWithCouplesPartner();
+    const premium = await createPlan({ name: "Premium" });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.failure = (to) =>
+      to === member.email
+        ? Promise.reject(Object.assign(new Error(`Recipient ${to} refused`), { code: "EENVELOPE", responseCode: 550 }))
+        : undefined;
+
+    await expect(
+      recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH", confirmSwitch: "true" })),
+    ).resolves.toEqual({
+      status: "success",
+      message:
+        "Payment recorded. The membership has started, and their previous membership has ended. The receipt email to the member could not be sent.",
+    });
+
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ status: "CANCELLED" });
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toEqual([
+      "[email] delivery failed",
+      expect.objectContaining({ kind: "payment_receipt", responseCode: 550 }),
+    ]);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(member.email);
+    expect(await findMessages(member.email)).toHaveLength(0);
+    vi.useRealTimers();
+    const notices = await waitForMessages(partner.email);
+    expect(notices.map((message) => message.Subject)).toEqual(["Your shared membership has ended"]);
+    await deleteMessages(partner.email);
+  });
+
+  it("names both emails when both fail on a switch", async () => {
+    await signedInAdmin();
+    const { member } = await memberWithCouplesPartner();
+    const premium = await createPlan({ name: "Premium" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.failure = () => Promise.reject(Object.assign(new Error("refused"), { code: "EENVELOPE", responseCode: 550 }));
+
+    await expect(
+      recordPaymentAction(IDLE, form({ userId: member.id, planId: premium.id, method: "CASH", confirmSwitch: "true" })),
+    ).resolves.toEqual({
+      status: "success",
+      message:
+        "Payment recorded. The membership has started, and their previous membership has ended. The emails to the member and the partner could not be sent.",
+    });
   });
 
   it("sends no email for an unconfirmed switch, which changes nothing", async () => {
@@ -276,6 +417,7 @@ describe("recordPaymentAction", () => {
     expect(result.status).toBe("error");
     expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: null });
     expect(await findMessages(partner.email)).toHaveLength(0);
+    expect(await findMessages(member.email)).toHaveLength(0);
   });
 
   it("treats any other confirmSwitch value as a stale page", async () => {
@@ -357,6 +499,7 @@ describe("recordPaymentAction", () => {
     expect(await db.membership.count()).toBe(0);
     expect(await db.payment.count()).toBe(0);
     expect(cache.refresh).not.toHaveBeenCalled();
+    expect(await findMessages(member.email)).toHaveLength(0);
   });
 
   it("refuses a member or trainer a confirmed switch; the partner keeps the seat and gets no email", async () => {
@@ -373,6 +516,7 @@ describe("recordPaymentAction", () => {
     expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ status: "ACTIVE" });
     expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: null });
     expect(await findMessages(partner.email)).toHaveLength(0);
+    expect(await findMessages(member.email)).toHaveLength(0);
   });
 
   it("refuses a signed-out visitor", async () => {

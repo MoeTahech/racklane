@@ -8,7 +8,7 @@ import { AUTH_ERROR_MESSAGES, membershipErrorResult } from "@/lib/memberships-ui
 import { formatMoney } from "@/lib/money";
 import { createManualMembership, extendManualMembership } from "@/lib/services/memberships/manual";
 import { resetDatabase } from "../../../../tests/support/database";
-import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
+import { deleteMessages, findMessages, readMessageHtml, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
 import {
   createClassPackPlan,
   createCouplesPlan,
@@ -141,6 +141,71 @@ describe("extendMembershipAction", () => {
     expect(cache.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("emails the owner a receipt for the stored payment, covering from the day after the previous end", async () => {
+    const admin = await createUser({ role: "ADMIN", name: "Desk Admin Zed" });
+    signInAs(admin);
+    const { owner, membership } = await basic();
+
+    await extendMembershipAction(
+      IDLE,
+      form({ membershipId: membership.id, method: "OMT", reference: "REF-SECRET-7", note: "Desk note text" }),
+    );
+
+    const payment = await db.payment.findFirstOrThrow({ where: { membershipId: membership.id } });
+    vi.useRealTimers();
+    const messages = await waitForMessages(owner.email);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].Subject).toBe("Your payment receipt");
+    const text = await readMessageText(messages[0].ID);
+    const html = await readMessageHtml(messages[0].ID);
+    expect(text).toContain("Hi Test User,");
+    expect(text).toContain(payment.id);
+    expect(text).toContain("Basic");
+    expect(text).toContain(formatMoney(3000, payment.currency));
+    expect(text).toContain("OMT");
+    expect(text).toContain("Covers: 28 Dec 2026 to 27 Jan 2027");
+    for (const body of [text, html]) {
+      for (const secret of ["REF-SECRET-7", "Desk note text", admin.name, admin.email]) expect(body).not.toContain(secret);
+    }
+    await deleteMessages(owner.email);
+  });
+
+  it("stays a success when the receipt email fails, says so, and logs one line without the address", async () => {
+    await signedInAdmin();
+    const { owner, membership } = await basic();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${owner.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
+
+    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
+      status: "success",
+      message: "Payment recorded. The membership is extended by one billing period. The receipt email to the member could not be sent.",
+    });
+
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ currentPeriodEnd: NEXT_END });
+    expect(await db.payment.count({ where: { membershipId: membership.id } })).toBe(1);
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toEqual([
+      "[email] delivery failed",
+      expect.objectContaining({ kind: "payment_receipt", responseCode: 550 }),
+    ]);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(owner.email);
+    expect(await findMessages(owner.email)).toHaveLength(0);
+  });
+
+  it("sends no receipt to an owner who never verified their email, and the result is unchanged", async () => {
+    await signedInAdmin();
+    const { owner, membership } = await basic();
+    await db.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
+
+    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
+      status: "success",
+      message: "Payment recorded. The membership is extended by one billing period.",
+    });
+
+    expect(await findMessages(owner.email)).toHaveLength(0);
+  });
+
   it("explains a membership whose period is over and records nothing", async () => {
     await signedInAdmin();
     const { membership } = await basic({ currentPeriodEnd: at(-DAY) });
@@ -175,7 +240,7 @@ describe("extendMembershipAction", () => {
 
   it.each<Role>(["MEMBER", "TRAINER"])("refuses a %s and leaves the membership as it is", async (role) => {
     signInAs(await createUser({ role }));
-    const { membership } = await basic();
+    const { owner, membership } = await basic();
 
     await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
       status: "error",
@@ -184,6 +249,7 @@ describe("extendMembershipAction", () => {
     expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ currentPeriodEnd: CURRENT_END });
     expect(await db.payment.count()).toBe(0);
     expect(cache.refresh).not.toHaveBeenCalled();
+    expect(await findMessages(owner.email)).toHaveLength(0);
   });
 });
 

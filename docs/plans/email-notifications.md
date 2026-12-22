@@ -175,7 +175,10 @@ Commit: `feat: email partners when their seat ends and owners when a partner lea
 Commit: `feat: email a receipt for manual payments`
 - `manual.ts`: `createManualMembership` and `extendManualMembership` return a `payment_receipt`
   notice: payment id, amount, currency, method, `paidAt`, the period, the membership's period
-  start (for `paymentCoversText`) and the plan name.
+  start (for `paymentCoversText`) and the plan name. `recordPayment` returns the stored row's
+  values (it selects them on insert), and `receiptNotices` builds the notice from those, so the
+  receipt never re-reads the plan's price. In `createManualMembership` the receipt comes first,
+  then the `plan_changed` notice. No receipt when the owner has no recipient (unverified).
 - `recordPaymentAction` and `extendMembershipAction` deliver the receipt and add the sentence on
   failure.
 - Tests:

@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Plan } from "@/generated/prisma/client";
+import type { PaymentMethod, Plan } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import type { NotificationEvent } from "@/lib/notifications";
 import { audit } from "@/lib/services/audit";
@@ -10,10 +10,12 @@ import {
   getGymClock,
   lockMembership,
   lockUsers,
+  notificationRecipient,
   requireActiveAdmin,
   requireActiveUser,
   resolveOpenBase,
   type OpenBaseResolution,
+  type RecipientRow,
   type Tx,
 } from "./internal";
 import { computePeriod, extendPeriod, isEnded, isOverdue, type Period } from "./rules";
@@ -64,6 +66,8 @@ export type ManualExtensionResult = {
   paymentId: string;
   previousEnd: Date;
   newEnd: Date;
+  /** Emails to send after this returns. */
+  notices: NotificationEvent[];
 };
 
 type PaymentFields = {
@@ -92,8 +96,22 @@ type RecordPaymentInput = PaymentFields & {
   now: Date;
 };
 
-/** Inserts a SUCCEEDED manual payment for the period at the plan's price, and audits it. */
-async function recordPayment(tx: Tx, input: RecordPaymentInput): Promise<string> {
+/** The values a recorded payment holds, as stored. */
+type StoredPayment = {
+  id: string;
+  amountCents: number;
+  currency: string;
+  method: PaymentMethod;
+  paidAt: Date;
+  periodStart: Date;
+  periodEnd: Date;
+};
+
+/**
+ * Inserts a SUCCEEDED manual payment for the period at the plan's price, and audits it. Returns
+ * the stored row's values, so the receipt shows what was written.
+ */
+async function recordPayment(tx: Tx, input: RecordPaymentInput): Promise<StoredPayment> {
   const { membershipId, userId, plan, period, actorId, ipHash, now } = input;
   const payment = await tx.payment.create({
     data: {
@@ -111,26 +129,57 @@ async function recordPayment(tx: Tx, input: RecordPaymentInput): Promise<string>
       recordedById: actorId,
       createdAt: now,
     },
-    select: { id: true },
+    select: { id: true, amountCents: true, currency: true, method: true, paidAt: true, periodStart: true, periodEnd: true },
   });
   await audit(tx, {
     actorId,
     action: "payment.recorded",
     targetType: "payment",
     targetId: payment.id,
-    details: { membershipId, method: input.method, amountCents: plan.priceCents, currency: plan.currency },
+    details: { membershipId, method: input.method, amountCents: payment.amountCents, currency: payment.currency },
     ipHash,
     createdAt: now,
   });
-  return payment.id;
+  const { paidAt, periodStart, periodEnd } = payment;
+  if (!paidAt || !periodStart || !periodEnd) throw new Error("A recorded manual payment lacks its paid-at time or period");
+  return { ...payment, paidAt, periodStart, periodEnd };
+}
+
+/**
+ * The payer's receipt, from the stored payment, or none when the payer gets no emails. The receipt
+ * never carries the reference, the note or who recorded the payment.
+ */
+function receiptNotices(
+  payer: RecipientRow,
+  payment: StoredPayment,
+  details: { planName: string; membershipPeriodStart: Date; timeZone: string },
+): NotificationEvent[] {
+  const recipient = notificationRecipient(payer);
+  if (!recipient) return [];
+  return [
+    {
+      kind: "payment_receipt",
+      recipient,
+      timeZone: details.timeZone,
+      paymentId: payment.id,
+      planName: details.planName,
+      amountCents: payment.amountCents,
+      currency: payment.currency,
+      method: payment.method,
+      paidAt: payment.paidAt,
+      periodStart: payment.periodStart,
+      periodEnd: payment.periodEnd,
+      membershipPeriodStart: details.membershipPeriodStart,
+    },
+  ];
 }
 
 /**
  * Records a manual payment for an active, non-trial plan and creates the membership it pays for
  * (MANUAL, ACTIVE, period from now), with the member's OWNER seat and, for credit plans, the
  * credit grant. An open base seat is superseded, switched (`confirmSwitch`), or rejected as in
- * `resolveOpenBase`. The amount always comes from the plan. A switch that ends a partner seat
- * returns the partner's `plan_changed` notice.
+ * `resolveOpenBase`. The amount always comes from the plan. Returns the member's payment receipt
+ * and, for a switch that ends a partner seat, the partner's `plan_changed` notice, in that order.
  */
 export async function createManualMembership(input: CreateManualMembershipInput): Promise<ManualMembershipResult> {
   const { actorId, userId, planId, confirmSwitch, ipHash, ...fields } = createInput.parse(input);
@@ -198,7 +247,7 @@ export async function createManualMembership(input: CreateManualMembershipInput)
         ipHash,
         createdAt: now,
       });
-      const paymentId = await recordPayment(tx, {
+      const payment = await recordPayment(tx, {
         ...fields,
         membershipId: membership.id,
         userId,
@@ -209,21 +258,23 @@ export async function createManualMembership(input: CreateManualMembershipInput)
         now,
       });
 
-      const notices: NotificationEvent[] =
-        replaced.action === "switched" && replaced.partner
-          ? [
-              {
-                kind: "partner_seat_ended",
-                recipient: replaced.partner,
-                timeZone: clock.timeZone,
-                reason: "plan_changed",
-                ownerName: member.name,
-                planName: replaced.fromPlanName,
-              },
-            ]
-          : [];
+      const notices = receiptNotices(member, payment, {
+        planName: plan.name,
+        membershipPeriodStart: period.start,
+        timeZone: clock.timeZone,
+      });
+      if (replaced.action === "switched" && replaced.partner) {
+        notices.push({
+          kind: "partner_seat_ended",
+          recipient: replaced.partner,
+          timeZone: clock.timeZone,
+          reason: "plan_changed",
+          ownerName: member.name,
+          planName: replaced.fromPlanName,
+        });
+      }
 
-      return { membershipId: membership.id, paymentId, periodStart: period.start, periodEnd: period.end, replaced, notices };
+      return { membershipId: membership.id, paymentId: payment.id, periodStart: period.start, periodEnd: period.end, replaced, notices };
     });
   } catch (error) {
     throw toMembershipError(error);
@@ -234,7 +285,7 @@ export async function createManualMembership(input: CreateManualMembershipInput)
  * Records a manual payment that extends a running manual membership on a recurring plan by one
  * plan interval, from its current period end to the end of the day one interval after its last day
  * (`extendPeriod`). The price comes from the plan, even if the plan is no longer active. A lapsed
- * membership is not extended (`MEMBERSHIP_ENDED`).
+ * membership is not extended (`MEMBERSHIP_ENDED`). Returns the owner's payment receipt.
  */
 export async function extendManualMembership(input: ExtendManualMembershipInput): Promise<ManualExtensionResult> {
   const { actorId, membershipId, ipHash, ...fields } = extendInput.parse(input);
@@ -248,7 +299,7 @@ export async function extendManualMembership(input: ExtendManualMembershipInput)
 
       const users = await lockUsers(tx, [actorId, ownerId]);
       requireActiveAdmin(users, actorId);
-      requireActiveUser(users, ownerId);
+      const owner = requireActiveUser(users, ownerId);
 
       await endOverdueMemberships(tx, ownerId, now, "manual_extend");
       const membership = await lockMembership(tx, membershipId);
@@ -259,10 +310,11 @@ export async function extendManualMembership(input: ExtendManualMembershipInput)
       await assertReferenceUnused(tx, fields);
 
       const previousEnd = membership.currentPeriodEnd;
-      const period = extendPeriod(membership.plan, previousEnd, await getGymClock(tx));
+      const clock = await getGymClock(tx);
+      const period = extendPeriod(membership.plan, previousEnd, clock);
 
       await tx.membership.update({ where: { id: membership.id }, data: { currentPeriodEnd: period.end } });
-      const paymentId = await recordPayment(tx, {
+      const payment = await recordPayment(tx, {
         ...fields,
         membershipId: membership.id,
         userId: ownerId,
@@ -277,12 +329,18 @@ export async function extendManualMembership(input: ExtendManualMembershipInput)
         action: "membership.extended",
         targetType: "membership",
         targetId: membership.id,
-        details: { paymentId, previousEnd: previousEnd.toISOString(), newEnd: period.end.toISOString() },
+        details: { paymentId: payment.id, previousEnd: previousEnd.toISOString(), newEnd: period.end.toISOString() },
         ipHash,
         createdAt: now,
       });
 
-      return { membershipId: membership.id, paymentId, previousEnd, newEnd: period.end };
+      const notices = receiptNotices(owner, payment, {
+        planName: membership.plan.name,
+        membershipPeriodStart: membership.currentPeriodStart,
+        timeZone: clock.timeZone,
+      });
+
+      return { membershipId: membership.id, paymentId: payment.id, previousEnd, newEnd: period.end, notices };
     });
   } catch (error) {
     throw toMembershipError(error);

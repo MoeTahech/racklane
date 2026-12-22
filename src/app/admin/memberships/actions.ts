@@ -41,7 +41,7 @@ export async function extendMembershipAction(_previous: ActionResult, formData: 
     schema: extendFormSchema,
     visibleFields: ["method", "reference", "note"],
     perform: async (data, { user, ipHash }) => {
-      await extendManualMembership({
+      const { notices } = await extendManualMembership({
         actorId: user.id,
         membershipId: data.membershipId,
         method: data.method,
@@ -49,7 +49,7 @@ export async function extendMembershipAction(_previous: ActionResult, formData: 
         note: data.note,
         ipHash,
       });
-      return { status: "success", message: "Payment recorded. The membership is extended by one billing period." };
+      return successWithNotices("Payment recorded. The membership is extended by one billing period.", notices);
     },
   });
 }
