@@ -16,6 +16,7 @@ export type NotificationEvent =
   | (EventBase & { kind: "freeze_rejected"; freeze: FreezeDates; reason: string | null; currentEnd: Date })
   | (EventBase & { kind: "partner_seat_ended"; reason: PartnerSeatEndedReason; ownerName: string; planName: string })
   | (EventBase & { kind: "partner_left"; partnerName: string; planName: string; newPartnerFrom: Date | null })
+  | (EventBase & { kind: "partner_joined"; partnerName: string; planName: string })
   | (EventBase & {
       kind: "payment_receipt";
       paymentId: string;

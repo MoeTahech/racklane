@@ -75,7 +75,8 @@ export type IssuedMembershipInvite = {
   planName: string;
 };
 
-export type AcceptMembershipInviteResult = { membershipId: string; inviteId: string; seatId: string };
+/** The new partner seat, plus the email telling the owner: send each notice after this returns. */
+export type AcceptMembershipInviteResult = { membershipId: string; inviteId: string; seatId: string; notices: NotificationEvent[] };
 
 /** A partner seat that ended, plus the email to the other person: send each notice after this returns. */
 export type SeatChangeResult = { membershipId: string; seatId: string; notices: NotificationEvent[] };
@@ -319,7 +320,8 @@ type AcceptOutcome =
  * accepter first; an overdue membership is ended and the accept fails. Then a seat must be free,
  * the membership's partner cooldown must be over (`PARTNER_COOLDOWN`; the invite stays pending),
  * and the accepter must not hold a base seat (`HAS_ACTIVE_BASE`). Failures that record a change
- * (an invite found expired, an overdue membership ended) commit it before throwing.
+ * (an invite found expired, an overdue membership ended) commit it before throwing. On success the
+ * owner is told who joined (`partner_joined`), unless they have no usable address.
  */
 export async function acceptMembershipInvite(input: AcceptMembershipInviteInput): Promise<AcceptMembershipInviteResult> {
   const { userId, token, ipHash } = acceptInput.parse(input);
@@ -386,7 +388,23 @@ export async function acceptMembershipInvite(input: AcceptMembershipInviteInput)
         createdAt: now,
       });
 
-      return { ok: true, result: { membershipId: membership.id, inviteId: invite.id, seatId: seat.id } };
+      // Read without a lock: locking another user after the membership would break the lock order.
+      const owner = notificationRecipient(
+        await tx.user.findUniqueOrThrow({ where: { id: membership.ownerId }, select: RECIPIENT_SELECT }),
+      );
+      const notices: NotificationEvent[] = owner
+        ? [
+            {
+              kind: "partner_joined",
+              recipient: owner,
+              timeZone: (await getGymClock(tx)).timeZone,
+              partnerName: user.name,
+              planName: membership.plan.name,
+            },
+          ]
+        : [];
+
+      return { ok: true, result: { membershipId: membership.id, inviteId: invite.id, seatId: seat.id, notices } };
     });
   } catch (error) {
     throw toMembershipError(error);

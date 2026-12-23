@@ -392,6 +392,7 @@ reminder job.
 | Freeze rejected | the owner who asked | an admin rejects; shows the reason only if one was given, and the unchanged last day |
 | Partner seat ended | the partner | the owner or an admin removes them, or an admin switches the owner to another plan (each with its own wording) |
 | Partner left | the owner | the partner leaves; names the day a new partner can be invited, left out when the cooldown outlasts the period |
+| Partner joined | the owner | the invited partner accepts a Couples invite; names the partner and the plan. None when the accept is refused |
 | Receipt | the owner (the payer) | an admin records a manual payment or an extension; plan, amount, method, date, days covered, receipt number |
 | Membership ending | the owner and the open partner, each with their own wording | see below |
 
@@ -609,7 +610,8 @@ In this order:
    from the old milestone 6. Done (plan in `docs/plans/responsive-a11y.md`); the staging checks
    passed on 2026-12-21 and the rest moved to step 9.
 7. **Notifications (email v1):** freeze approved or rejected; partner removed or left (tell
-   the removed partner, and tell the owner when a partner leaves); membership ends in 3
+   the removed partner, and tell the owner when a partner leaves), and partner joined (tell
+   the owner when the invite is accepted); membership ends in 3
    days; payment recorded (receipt). Reminders run as a scheduled job (Vercel Cron);
    access never depends on it. In-app notifications and class reminders come later with
    Classes. Stripe sends its own payment emails. Code done (plan in

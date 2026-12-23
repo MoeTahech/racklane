@@ -3,6 +3,7 @@ export {
   freezeApprovedEmail,
   freezeRejectedEmail,
   membershipEndingEmail,
+  partnerJoinedEmail,
   partnerLeftEmail,
   partnerSeatEndedEmail,
   paymentReceiptEmail,

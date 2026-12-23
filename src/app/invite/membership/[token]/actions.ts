@@ -2,7 +2,9 @@
 
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
+import { deliverNotices } from "@/lib/membership-actions";
 import { membershipErrorResult } from "@/lib/memberships-ui/messages";
+import type { NotificationEvent } from "@/lib/notifications";
 import { getRequestIpHash } from "@/lib/request-ip";
 import { MembershipError, type MembershipErrorCode } from "@/lib/services/memberships/errors";
 import { acceptMembershipInvite } from "@/lib/services/memberships/invites";
@@ -37,8 +39,9 @@ export async function acceptInviteAction(_previous: AcceptFormState, formData: F
   const token = z.string().max(128).safeParse(formData.get("token"));
   if (!token.success) return { status: "error", message: NOT_FOUND };
 
+  let notices: NotificationEvent[];
   try {
-    await acceptMembershipInvite({ userId: user.id, token: token.data, ipHash: await getRequestIpHash() });
+    ({ notices } = await acceptMembershipInvite({ userId: user.id, token: token.data, ipHash: await getRequestIpHash() }));
   } catch (error) {
     if (error instanceof MembershipError) {
       const message = error.code === "PARTNER_COOLDOWN" ? membershipErrorResult(error, "member").message : MESSAGES[error.code];
@@ -47,5 +50,6 @@ export async function acceptInviteAction(_previous: AcceptFormState, formData: F
     throw error;
   }
 
+  await deliverNotices(notices);
   return { status: "accepted" };
 }

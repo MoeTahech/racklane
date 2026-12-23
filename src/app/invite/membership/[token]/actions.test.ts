@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
+import { EmailDeliveryError, sendEmail } from "@/lib/email";
 import { resetDatabase } from "../../../../../tests/support/database";
 import {
   createCouplesPlan,
@@ -9,6 +11,7 @@ import {
   createSeat,
   createUser,
 } from "../../../../../tests/support/factories";
+import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../../tests/support/mailpit";
 import { acceptInviteAction, type AcceptFormState } from "./actions";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -17,6 +20,23 @@ const cache = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth/session", () => ({ getSessionUser: async () => session.user }));
 vi.mock("next/cache", () => ({ refresh: cache.refresh }));
 vi.mock("@/lib/request-ip", () => ({ getRequestIp: async () => null, getRequestIpHash: async () => null }));
+vi.mock("@/lib/email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email")>();
+  return { ...actual, sendEmail: vi.fn(actual.sendEmail) };
+});
+
+const mailedTo: string[] = [];
+
+/** A fresh lowercase address per call, so Mailpit searches never see other tests' messages. */
+function mailedEmail(): string {
+  const email = `invite-accept-${randomUUID()}@example.test`;
+  mailedTo.push(email);
+  return email;
+}
+
+afterAll(async () => {
+  await Promise.all(mailedTo.map((email) => deleteMessages(email)));
+});
 
 const DAY = 24 * 3_600_000;
 // Wednesday 2 December 2026, 10:00 in Beirut (UTC+2). The gym is open 06:00-22:00 every day.
@@ -48,22 +68,22 @@ function form(token: string): FormData {
   return data;
 }
 
-/** A Couples membership with only its owner, and a pending invite for a verified invitee. */
+/** A Couples membership with only its owner, and a pending invite for a verified invitee; both on fresh Mailpit addresses. */
 async function invited() {
-  const owner = await createUser({ name: "Sam Owner" });
+  const owner = await createUser({ name: "Sam Owner", email: mailedEmail() });
   const plan = await createCouplesPlan({ name: "Couples Premium" });
   const membership = await createOwnedMembership(owner, plan, {
     startsAt: new Date(NOW.getTime() - 5 * DAY),
     currentPeriodEnd: new Date(NOW.getTime() + 25 * DAY),
   });
-  const invitee = await createUser({ name: "Pat Invitee" });
+  const invitee = await createUser({ name: "Pat Invitee", email: mailedEmail() });
   const invite = await createMembershipInvite(membership.id, owner.id, {
     email: invitee.email,
     token: TOKEN,
     expiresAt: new Date(NOW.getTime() + 30 * DAY),
   });
   session.user = { id: invitee.id, name: invitee.name, email: invitee.email, role: "MEMBER" };
-  return { membership, invitee, invite };
+  return { owner, membership, invitee, invite };
 }
 
 function partnerSeats(membershipId: string) {
@@ -130,6 +150,60 @@ describe("acceptInviteAction", () => {
   });
 });
 
+describe("acceptInviteAction owner email", () => {
+  /** The one email `to` got. The action awaited the send, so it is already in Mailpit; real timers let the wait time out. */
+  async function onlyEmail(to: string) {
+    vi.useRealTimers();
+    const messages = await waitForMessages(to);
+    expect(messages).toHaveLength(1);
+    return { subject: messages[0].Subject, text: await readMessageText(messages[0].ID) };
+  }
+
+  it("emails the owner who joined their membership, and no one else", async () => {
+    const { owner, invitee } = await invited();
+
+    await expect(acceptInviteAction(IDLE, form(TOKEN))).resolves.toEqual({ status: "accepted" });
+
+    const email = await onlyEmail(owner.email);
+    expect(email.subject).toBe("Your partner joined your membership");
+    expect(email.text).toContain("Hi Sam Owner,");
+    expect(email.text).toContain("Pat Invitee accepted your invite and joined your Couples Premium membership.");
+    expect(await findMessages(invitee.email)).toHaveLength(0);
+  });
+
+  it("still accepts when the owner's email fails", async () => {
+    const { membership, invitee, invite } = await invited();
+    vi.mocked(sendEmail).mockRejectedValueOnce(new EmailDeliveryError());
+
+    await expect(acceptInviteAction(IDLE, form(TOKEN))).resolves.toEqual({ status: "accepted" });
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(await partnerSeats(membership.id)).toEqual([{ userId: invitee.id }]);
+    expect((await db.membershipInvite.findUniqueOrThrow({ where: { id: invite.id } })).status).toBe("ACCEPTED");
+  });
+
+  it("sends nothing when the accept is refused", async () => {
+    const { owner } = await invited();
+    const other = await createUser({ name: "Other Person" });
+    session.user = { id: other.id, name: other.name, email: other.email, role: "MEMBER" };
+
+    await expect(acceptInviteAction(IDLE, form(TOKEN))).resolves.toMatchObject({ status: "error" });
+    await expect(acceptInviteAction(IDLE, form("x".repeat(43)))).resolves.toMatchObject({ status: "error" });
+
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(await findMessages(owner.email)).toHaveLength(0);
+  });
+
+  it("sends nothing when the owner's email is unverified", async () => {
+    const { owner } = await invited();
+    await db.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
+
+    await expect(acceptInviteAction(IDLE, form(TOKEN))).resolves.toEqual({ status: "accepted" });
+
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+});
+
 /** A Couples membership whose partner left yesterday, with a pending invite for a verified invitee. */
 async function invitedDuringCooldown() {
   const owner = await createUser({ name: "Sam Owner" });
@@ -164,6 +238,7 @@ describe("acceptInviteAction during the partner cooldown", () => {
     expect((await db.membershipInvite.findUniqueOrThrow({ where: { id: invite.id } })).status).toBe("PENDING");
     expect(await db.membershipMember.count({ where: { membershipId: membership.id, endedAt: null } })).toBe(1);
     expect(cache.refresh).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("accepts once the cooldown is over", async () => {

@@ -29,6 +29,7 @@ function eventsFor(recipient: { email: string; name: string }): NotificationEven
     { ...base, kind: "freeze_rejected", freeze, reason: "Too late", currentEnd: end },
     { ...base, kind: "partner_seat_ended", reason: "removed_by_owner", ownerName: "Alex", planName: "Couples" },
     { ...base, kind: "partner_left", partnerName: "Jo", planName: "Couples", newPartnerFrom: end },
+    { ...base, kind: "partner_joined", partnerName: "Jo", planName: "Couples" },
     {
       ...base,
       kind: "payment_receipt",
@@ -52,6 +53,7 @@ const SUBJECTS: Record<string, string> = {
   freeze_rejected: "Your freeze request wasn't approved",
   partner_seat_ended: "Your shared membership has ended",
   partner_left: "Your partner left your membership",
+  partner_joined: "Your partner joined your membership",
   payment_receipt: "Your payment receipt",
   membership_ending: "Your membership ends on 17 Mar 2027",
 };

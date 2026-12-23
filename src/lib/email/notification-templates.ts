@@ -79,6 +79,13 @@ export function partnerLeftEmail(
   });
 }
 
+export function partnerJoinedEmail(input: Common & { partnerName: string; planName: string }): EmailContent {
+  return layout(input, {
+    subject: "Your partner joined your membership",
+    paragraphs: [`${input.partnerName.trim()} accepted your invite and joined your ${input.planName} membership.`],
+  });
+}
+
 export function paymentReceiptEmail(
   input: Common & {
     /** The payment's id. */

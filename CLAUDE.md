@@ -230,7 +230,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   couples invites (create/resend share the `membershipInvite` limit; send the email with
   `sendMembershipInvite` after commit; create, resend and accept refuse a membership still in its
   partner cooldown with `PARTNER_COOLDOWN { availableFrom }`, and an accept refusal leaves the invite
-  pending), accept, remove partner, leave, and the public
+  pending), accept (returns the owner's `partner_joined` notice), remove partner, leave, and the public
   `findMembershipInviteByToken` for `/invite/membership/[token]`. Accept failures that record a
   change (invite found expired, overdue membership ended) commit it, then throw.
   `queries.ts` read models for pages: member (`getMyMemberships`, `getMyTrialEligibility`,
@@ -347,10 +347,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `EmailDeliveryError`; `kind` (e.g. `freeze_approved`) is set only for notifications.
 - Notifications (`src/lib/notifications/`, server-only; plan `docs/plans/email-notifications.md`):
   `events.ts` is the `NotificationEvent` union (`freeze_approved`, `freeze_rejected`,
-  `partner_seat_ended`, `partner_left`, `payment_receipt`, `membership_ending`), `notify(event)` in
-  `index.ts` picks the template in `src/lib/email/notification-templates.ts` and returns whether
-  the email was sent. It never throws; a failure to build the email logs `[notify] <kind> not sent`,
-  and no log line holds an address. The pattern: a membership service builds `notices:
+  `partner_seat_ended`, `partner_left`, `partner_joined`, `payment_receipt`,
+  `membership_ending`), `notify(event)` in `index.ts` picks the template in
+  `src/lib/email/notification-templates.ts` and returns whether the email was sent. It never
+  throws; a failure to build the email logs `[notify] <kind> not sent`, and no log line holds an
+  address. The pattern: a membership service builds `notices:
   NotificationEvent[]` inside its transaction from rows it has locked, and the action sends them
   after commit (never inside the transaction, never in `after()`, so the admin sees a failure). Admin
   actions return `successWithNotices(message, notices)` from `src/lib/membership-actions.ts`, which
@@ -360,9 +361,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   never depends on one. `notificationRecipient(row)` (`memberships/internal.ts`) gives null, so no
   notice, for an unverified or anonymized user. `lockUsers` rows carry `name`, so a service builds
   the recipient from rows it locked; where lock order forbids another lock (the partner in
-  `resolveOpenBase`'s switch, the owner in `leaveMembership`), read the user unlocked with
-  `RECIPIENT_SELECT` and pass it to `notificationRecipient`. The receipt shows no reference, note
-  or recorder.
+  `resolveOpenBase`'s switch, the owner in `leaveMembership` and `acceptMembershipInvite`), read the
+  user unlocked with `RECIPIENT_SELECT` and pass it to `notificationRecipient`. The invite page's
+  `acceptInviteAction` delivers the owner's `partner_joined` notice like a member action. The
+  receipt shows no reference, note or recorder.
 - Reminders (`memberships/reminders.ts`): `findReminderCandidates(now)` (unlocked read), `claimReminder`
   (one transaction) and `runMembershipReminders({ now, limit, deadlineMs, send })`. A running manual
   recurring base membership whose last local day is today to 3 days ahead reminds the owner and the

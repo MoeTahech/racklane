@@ -4,6 +4,7 @@ import {
   freezeApprovedEmail,
   freezeRejectedEmail,
   membershipEndingEmail,
+  partnerJoinedEmail,
   partnerLeftEmail,
   partnerSeatEndedEmail,
   paymentReceiptEmail,
@@ -114,6 +115,24 @@ describe("partnerLeftEmail", () => {
   });
 });
 
+describe("partnerJoinedEmail", () => {
+  const input = { ...common, partnerName: " Jo Partner ", planName: "Couples Premium" };
+
+  it("names the partner and the plan", () => {
+    const email = partnerJoinedEmail(input);
+    expect(email.subject).toBe("Your partner joined your membership");
+    expect(email.text).toContain("Hi Sam Rivera,");
+    expect(email.text).toContain("Jo Partner accepted your invite and joined your Couples Premium membership.");
+    expect(email.html).toContain("Jo Partner accepted your invite and joined your Couples Premium membership.");
+  });
+
+  it("escapes the partner's name in HTML", () => {
+    const email = partnerJoinedEmail({ ...input, partnerName: "<script>x</script>" });
+    expect(email.html).not.toContain("<script>");
+    expect(email.html).toContain("&lt;script&gt;x&lt;/script&gt; accepted your invite");
+  });
+});
+
 describe("paymentReceiptEmail", () => {
   const input = {
     ...common,
@@ -202,6 +221,7 @@ describe("every notification email", () => {
     ["freeze rejected", freezeRejectedEmail({ ...common, freeze, reason: "Because", currentEnd: closingEnd })],
     ["partner seat ended", partnerSeatEndedEmail({ ...common, reason: "removed_by_owner", ownerName: "Alex", planName: "Plan" })],
     ["partner left", partnerLeftEmail({ ...common, partnerName: "Jo", planName: "Plan", newPartnerFrom: closingEnd })],
+    ["partner joined", partnerJoinedEmail({ ...common, partnerName: "Jo", planName: "Plan" })],
     [
       "receipt",
       paymentReceiptEmail({
