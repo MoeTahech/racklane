@@ -25,6 +25,11 @@ export function RoleForm({
   const formId = useId();
   const [state, action, pending] = useActionState<RoleFormState, FormData>(changeRoleAction, { status: "idle" });
   const [selected, setSelected] = useState<AppRole>(role);
+  const [selectedFor, setSelectedFor] = useState<AppRole>(role);
+  if (selectedFor !== role) {
+    setSelectedFor(role);
+    setSelected(role);
+  }
   const message = useStaleAfterNavigation(state) ? undefined : state.message;
 
   useEffect(() => {
@@ -43,7 +48,9 @@ export function RoleForm({
     <form id={formId} action={action} onReset={syncAfterReset} className="flex flex-col gap-1">
       <input type="hidden" name="userId" value={userId} />
       <div className="flex items-center gap-2">
+        {/* A mounted select ignores a new defaultValue, so the form reset after a save would restore the old role. */}
         <NativeSelect
+          key={role}
           name="role"
           defaultValue={role}
           onChange={(event) => setSelected(parseRole(event.target.value) ?? role)}
