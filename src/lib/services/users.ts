@@ -49,3 +49,17 @@ export async function listUsers(params: unknown): Promise<{
 
   return { users, total, page, pageCount: Math.max(1, Math.ceil(total / USERS_PAGE_SIZE)), query };
 }
+
+export type TrainerListItem = { id: string; name: string; email: string };
+
+const nameCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/** Every active user with the TRAINER role, by name; sorted here so the order doesn't depend on the database collation. */
+export async function listTrainers(): Promise<TrainerListItem[]> {
+  await requireRole("ADMIN");
+  const trainers = await db.user.findMany({
+    where: { role: "TRAINER", anonymizedAt: null },
+    select: { id: true, name: true, email: true },
+  });
+  return trainers.sort((a, b) => nameCollator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}

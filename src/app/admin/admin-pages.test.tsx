@@ -11,6 +11,7 @@ import { MembershipDetailView } from "./memberships/[id]/membership-detail";
 import { MembershipsList } from "./memberships/memberships-list";
 import { PendingFreezes } from "./memberships/pending-freezes";
 import { PaymentsList } from "./payments/payments-list";
+import { TrainersOverview } from "./trainers/trainers-overview";
 
 vi.mock("next/navigation", async (importOriginal) => (await import("../../../tests/support/navigation")).withTestRouter(importOriginal));
 
@@ -63,6 +64,12 @@ const PAGES: PageCase[] = [
     path: () => "/admin/payments",
     render: () => PaymentsList({ searchParams: Promise.resolve({}) }),
     marker: (root) => Boolean(find(root, byAttr("aria-label", "Filter payments"))),
+  },
+  {
+    name: "trainers",
+    path: () => "/admin/trainers",
+    render: () => TrainersOverview(),
+    marker: (root) => findAll(root, byTag("h2")).map(textOf).includes("Current trainers"),
   },
 ];
 
@@ -194,6 +201,47 @@ describe("admin freeze reasons", () => {
     expect(text).toContain("Reason: Work");
     expect(text).toContain("Rejected: Peak season");
     expect(text).not.toContain("Reason: Peak season");
+  });
+});
+
+describe("admin current trainers", () => {
+  it("lists every active trainer by name with their email, above the invites", async () => {
+    session.user = sessionUser("ADMIN");
+    await createUser({ role: "TRAINER", name: "Zoe Zed", email: "zoe@example.test" });
+    await createUser({ role: "TRAINER", name: "amir Able", email: "amir@example.test" });
+    await createUser({ role: "TRAINER", name: "Gone Trainer", anonymizedAt: new Date() });
+    await createUser({ role: "ADMIN", name: "Ada Admin" });
+
+    const root = renderMarkup(await TrainersOverview());
+    const table = find(root, byAttr("aria-label", "Current trainers"));
+    expect(table).toBeDefined();
+    expect(findAll(table!, byAttr("role", "columnheader")).map(textOf)).toEqual(["Trainer"]);
+    const rows = findAll(table!, byAttr("role", "row")).slice(1);
+    expect(rows.map((row) => findAll(row, byTag("p")).map(textOf))).toEqual([
+      ["amir Able", "amir@example.test"],
+      ["Zoe Zed", "zoe@example.test"],
+    ]);
+    expect(textOf(table!)).not.toContain("Gina Guarded");
+    expect(textOf(table!)).not.toContain("Ada Admin");
+    expect(textOf(table!)).not.toContain("Gone Trainer");
+    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Current trainers", "Invites"]);
+  });
+
+  it("shows an empty state when there are no trainers", async () => {
+    session.user = sessionUser("ADMIN");
+
+    const root = renderMarkup(await TrainersOverview());
+    expect(find(root, byAttr("aria-label", "Current trainers"))).toBeUndefined();
+    expect(textOf(root)).toContain("No trainers yet");
+  });
+
+  it("links to the Users page with a plain URL for role changes", async () => {
+    session.user = sessionUser("ADMIN");
+    await createUser({ role: "TRAINER", name: "Tara Trainer", email: "tara@example.test" });
+
+    const root = renderMarkup(await TrainersOverview());
+    const links = findAll(root, (element) => element.tag === "a" && element.attrs.href?.startsWith("/admin/users"));
+    expect(links.map((link) => [link.attrs.href, textOf(link)])).toEqual([["/admin/users", "Users page"]]);
   });
 });
 

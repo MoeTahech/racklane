@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ROLES } from "@/lib/auth/constants";
 import { isAuthError, requireRole } from "@/lib/auth/session";
@@ -48,6 +48,7 @@ export async function changeRoleAction(_previous: RoleFormState, formData: FormD
   }
 
   if (changedOwnRole) return { status: "signed-out" };
+  revalidatePath("/admin/trainers");
   refresh();
   return { status: "success", message: "Role updated." };
 }

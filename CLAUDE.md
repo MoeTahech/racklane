@@ -266,6 +266,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   be a function, built after the admin check from server-side data (the refund schema uses
   `getPaymentCurrency`). An error on a field not in `visibleFields` (a stale id) becomes the
   message; `refreshOnError` refreshes a stale page. Invite emails go out after commit.
+- Role changes: `changeRoleAction` (`src/app/admin/users/actions.ts`) calls
+  `revalidatePath("/admin/trainers")` before `refresh()`, so the trainers list (`listTrainers` in
+  `src/lib/services/users.ts`) is current on the next visit; another page that lists users by role
+  needs the same.
 - `src/lib/memberships-ui/` (client-safe): `labels.ts` (incl. `FREEZE_CATEGORY_LABELS`); `display.ts`
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show
