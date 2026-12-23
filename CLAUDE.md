@@ -521,14 +521,14 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `tests/ui/reset-when-hidden-forms.test.ts` lists each form and the file that renders it, and
   fails on a client component under `src/app/(auth)` or `src/app/invite` that holds state or
   renders a `<form>`, `<input>` or `InputField` and isn't listed. Other forms keep their state
-  across navigations; their result messages don't: `useMembershipForm`, `ActionResultsProvider`
-  and the trainer invite forms hide a result that was on screen before the user came back with a
-  link (`useStaleAfterNavigation` in `src/lib/forms/stale-after-navigation.ts`, keyed on the route's
-  `bfcacheId`, so back/forward, `refresh()` and a `<Suspense>` re-hide keep it, and a result that
-  settled while the route was hidden still shows). Fields and field errors stay. A new component
-  that keeps a result in state does the same. It calls `useRouter()`, which throws outside the App
-  Router, so tests that render one mock `next/navigation` with `withTestRouter` from
-  `tests/support/navigation.ts`.
+  across navigations; their result messages don't: `useMembershipForm`, `ActionResultsProvider`,
+  the trainer invite forms and the admin role form hide a result that was on screen before the
+  user came back with a link (`useStaleAfterNavigation` in `src/lib/forms/stale-after-navigation.ts`,
+  keyed on the route's `bfcacheId`, so back/forward, `refresh()` and a `<Suspense>` re-hide keep
+  it, and a result that settled while the route was hidden still shows). Fields and field errors
+  stay. A new component that keeps a result in state does the same. It calls `useRouter()`, which
+  throws outside the App Router, so tests that render one mock `next/navigation` with
+  `withTestRouter` from `tests/support/navigation.ts`.
 - Authorization is enforced on the server, never only in the UI.
 - Guest-only pages (`/sign-in`, `/sign-up`) redirect signed-in users on the server through
   `GuestOnly` (`afterSignInPath`), inside the page's `<Suspense>`, never in Proxy.

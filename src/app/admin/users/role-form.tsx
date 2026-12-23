@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ROLE_LABELS, ROLES, type AppRole } from "@/lib/auth/constants";
 import { hardNavigate } from "@/lib/auth/navigation";
+import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { changeRoleAction, type RoleFormState } from "./actions";
 import { needsSelfDemotionConfirm, parseRole } from "./role-confirm";
 
@@ -24,6 +25,7 @@ export function RoleForm({
   const formId = useId();
   const [state, action, pending] = useActionState<RoleFormState, FormData>(changeRoleAction, { status: "idle" });
   const [selected, setSelected] = useState<AppRole>(role);
+  const message = useStaleAfterNavigation(state) ? undefined : state.message;
 
   useEffect(() => {
     if (state.status === "signed-out") hardNavigate("/sign-in");
@@ -74,7 +76,7 @@ export function RoleForm({
           </SubmitButton>
         )}
       </div>
-      <InlineStatus tone={state.status === "error" ? "error" : "success"}>{state.message}</InlineStatus>
+      <InlineStatus tone={state.status === "error" ? "error" : "success"}>{message}</InlineStatus>
     </form>
   );
 }
