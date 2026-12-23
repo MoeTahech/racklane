@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ActionResultsProvider } from "@/components/action-results";
 import type { TrialKind } from "@/generated/prisma/client";
 import type { JoinablePlan, MyMembership, MyMembershipsView, PlanSummary } from "@/lib/services/memberships/queries";
@@ -6,6 +6,8 @@ import type { TrialEligibility } from "@/lib/services/memberships/trials";
 import { startOfZonedDay } from "@/lib/time";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../../tests/support/markup";
 import { ChangePlanHint, MembershipContent, TrialCards, trialCopy } from "./membership-view";
+
+vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
 
 const TZ = "Asia/Beirut";
 // Wednesday 2 December 2026 in Beirut (UTC+2): closing at 21:00 local, or at the end of the day.

@@ -12,6 +12,8 @@ import { MembershipsList } from "./memberships/memberships-list";
 import { PendingFreezes } from "./memberships/pending-freezes";
 import { PaymentsList } from "./payments/payments-list";
 
+vi.mock("next/navigation", async (importOriginal) => (await import("../../../tests/support/navigation")).withTestRouter(importOriginal));
+
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
 vi.mock("@/lib/auth/session", async () => {

@@ -4,6 +4,8 @@ import { ActionResultsProvider } from "@/components/action-results";
 import { byTag, classesOf, find, renderMarkup, textOf } from "../../../../tests/support/markup";
 import { ApproveFreezeButton, RejectFreezeButton } from "./row-actions";
 
+vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
+
 vi.mock("./actions", () => ({
   adminRemovePartnerAction: vi.fn(),
   adminRevokeInviteAction: vi.fn(),

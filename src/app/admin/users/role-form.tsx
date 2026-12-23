@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ROLE_LABELS, ROLES, type AppRole } from "@/lib/auth/constants";
 import { hardNavigate } from "@/lib/auth/navigation";
+import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { changeRoleAction, type RoleFormState } from "./actions";
 import { needsSelfDemotionConfirm, parseRole } from "./role-confirm";
 
@@ -24,6 +25,12 @@ export function RoleForm({
   const formId = useId();
   const [state, action, pending] = useActionState<RoleFormState, FormData>(changeRoleAction, { status: "idle" });
   const [selected, setSelected] = useState<AppRole>(role);
+  const [selectedFor, setSelectedFor] = useState<AppRole>(role);
+  if (selectedFor !== role) {
+    setSelectedFor(role);
+    setSelected(role);
+  }
+  const message = useStaleAfterNavigation(state) ? undefined : state.message;
 
   useEffect(() => {
     if (state.status === "signed-out") hardNavigate("/sign-in");
@@ -41,7 +48,9 @@ export function RoleForm({
     <form id={formId} action={action} onReset={syncAfterReset} className="flex flex-col gap-1">
       <input type="hidden" name="userId" value={userId} />
       <div className="flex items-center gap-2">
+        {/* A mounted select ignores a new defaultValue, so the form reset after a save would restore the old role. */}
         <NativeSelect
+          key={role}
           name="role"
           defaultValue={role}
           onChange={(event) => setSelected(parseRole(event.target.value) ?? role)}
@@ -74,7 +83,7 @@ export function RoleForm({
           </SubmitButton>
         )}
       </div>
-      <InlineStatus tone={state.status === "error" ? "error" : "success"}>{state.message}</InlineStatus>
+      <InlineStatus tone={state.status === "error" ? "error" : "success"}>{message}</InlineStatus>
     </form>
   );
 }

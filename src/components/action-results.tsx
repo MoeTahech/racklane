@@ -2,6 +2,7 @@
 
 import { createContext, startTransition, use, useActionState, useOptimistic, useRef, type ReactNode, type RefObject } from "react";
 import { useFocusOnResult } from "@/lib/forms/focus-on-result";
+import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { cn } from "@/lib/utils";
 import { FormAlert } from "./form-alert";
 
@@ -44,6 +45,15 @@ export function regionOutcome({ status, message, fieldErrors }: ActionOutcome): 
   if (message !== undefined) return { status, message };
   if (status === "error" && fieldErrors && Object.keys(fieldErrors).length > 0) return IDLE;
   return { status };
+}
+
+/**
+ * A form's outcome once its message is stale (`useStaleAfterNavigation`): no message, but field errors
+ * stay, since the form still holds the values they describe.
+ */
+export function withoutMessage({ status, fieldErrors }: ActionOutcome): ActionOutcome {
+  if (status === "error" && fieldErrors && Object.keys(fieldErrors).length > 0) return { status, fieldErrors };
+  return IDLE;
 }
 
 /**
@@ -111,13 +121,15 @@ export function useActionResults(): ActionResultsValue {
 /**
  * Owns the state of row actions above the rows they act on, so the result and the focus target
  * survive the refresh that moves or removes the row (and its trigger). Render `<ActionResults />`
- * once inside it, above the list.
+ * once inside it, above the list. A result already shown before the user left is gone when they
+ * come back with a link (`useStaleAfterNavigation`); one that settles meanwhile still shows.
  */
 export function ActionResultsProvider({ children }: { children: ReactNode }) {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [result, dispatch] = useActionState(runRowAction, IDLE);
   const [pending, setPending] = useOptimistic<PendingAction | null>(null);
   const focusResults = useFocusOnResult(resultsRef, pending === null && describeActionResult(result, null) !== null);
+  const shownResult = useStaleAfterNavigation(result) ? IDLE : result;
 
   function run({ key, pendingMessage, action, formData }: RunOptions) {
     startTransition(() => {
@@ -133,7 +145,7 @@ export function ActionResultsProvider({ children }: { children: ReactNode }) {
 
   return (
     <ActionResultsContext
-      value={{ run, announce: setPending, report, pendingKey: pending?.key ?? null, resultsRef, result, pending }}
+      value={{ run, announce: setPending, report, pendingKey: pending?.key ?? null, resultsRef, result: shownResult, pending }}
     >
       {children}
     </ActionResultsContext>

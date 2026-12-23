@@ -11,7 +11,10 @@ import {
   useActionResults,
   type ActionOutcome,
   type PendingAction,
+  withoutMessage,
 } from "./action-results";
+
+vi.mock("next/navigation", async (importOriginal) => (await import("../../tests/support/navigation")).withTestRouter(importOriginal));
 
 const PENDING: PendingAction = { key: "withdraw:invite-1", message: "Withdrawing the invite…" };
 
@@ -81,6 +84,25 @@ describe("settleAction", () => {
     const outcome = await settleAction(async () => Promise.reject(failure), { status: "idle" }, new FormData());
     expect(outcome).toEqual({ status: "error", message: ACTION_FAILED_MESSAGE });
     expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+  });
+});
+
+describe("withoutMessage", () => {
+  it("drops a success message", () => {
+    expect(withoutMessage({ status: "success", message: "Payment recorded." })).toEqual({ status: "idle" });
+  });
+
+  it("drops an error message but keeps the field errors the form shows on its fields", () => {
+    const fieldErrors = { amount: "Enter an amount." };
+    expect(withoutMessage({ status: "error", message: "Check the form.", fieldErrors })).toEqual({ status: "error", fieldErrors });
+  });
+
+  it("drops an error without field errors entirely", () => {
+    expect(withoutMessage({ status: "error", message: "This membership has ended." })).toEqual({ status: "idle" });
+  });
+
+  it("leaves an idle outcome as it is", () => {
+    expect(withoutMessage({ status: "idle" })).toEqual({ status: "idle" });
   });
 });
 
