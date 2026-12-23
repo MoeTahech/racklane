@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ActionResultsProvider } from "@/components/action-results";
 import type { MembershipDetailPayment } from "@/lib/services/memberships/queries";
 import { byTag, classesOf, elements, find, findAll, renderMarkup, textOf } from "../../../../../tests/support/markup";
 import { PaymentsSection } from "./payments-section";
+
+vi.mock("next/navigation", async (importOriginal) => (await import("../../../../../tests/support/navigation")).withTestRouter(importOriginal));
 
 const TZ = "Asia/Beirut";
 // Wednesday 2 December 2026, 10:00 in Beirut (UTC+2).

@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { byAttr, find, renderMarkup, textOf } from "../../../../tests/support/markup";
 import { ExtendCard } from "./extend-card";
+
+vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
 
 const EXTENSION = { priceCents: 3000, currency: "USD", newEnd: new Date("2027-01-02T08:00:00.000Z") };
 

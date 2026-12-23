@@ -1,7 +1,8 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
-import { settleAction, type RowAction } from "@/components/action-results";
+import { settleAction, withoutMessage, type RowAction } from "@/components/action-results";
 import { firstInvalidControl, showFieldErrors } from "@/lib/forms/field-errors";
+import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { parseForm, type ActionResult } from "./forms";
 
 const IDLE: ActionResult = { status: "idle" };
@@ -26,7 +27,9 @@ export type MembershipFormOptions = {
  * instead of `<form action>`, whose automatic reset would clear the fields, and the form resets
  * only after a success. An action that throws settles as the generic retry message (`settleAction`).
  * `validate` runs the shared schema and focuses the first invalid field; server field errors focus
- * theirs.
+ * theirs. Each outcome is handled once: effects run again whenever Activity shows the route, and a
+ * second reset would clear what was typed since. A message already shown before the user left is
+ * gone when they come back with a link (`useStaleAfterNavigation`); the fields and their errors stay.
  */
 export function useMembershipForm<S extends z.ZodType>(action: RowAction, schema: S, options: MembershipFormOptions = {}) {
   const { onStart, onSettled } = options;
@@ -37,10 +40,13 @@ export function useMembershipForm<S extends z.ZodType>(action: RowAction, schema
     return outcome;
   }, IDLE);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
+  const handled = useRef(state);
+  const stale = useStaleAfterNavigation(state);
 
   useEffect(() => {
     const form = formRef.current;
-    if (!form) return;
+    if (!form || handled.current === state) return;
+    handled.current = state;
     if (state.status === "success") form.reset();
     else if (state.fieldErrors) firstInvalidControl(namedControls(form), state.fieldErrors)?.focus();
   }, [state]);
@@ -65,5 +71,5 @@ export function useMembershipForm<S extends z.ZodType>(action: RowAction, schema
   }
 
   const errors = Object.keys(clientErrors).length > 0 ? clientErrors : state.status === "error" ? (state.fieldErrors ?? {}) : {};
-  return { formRef, state, pending, errors, validate, submit };
+  return { formRef, state: stale ? withoutMessage(state) : state, pending, errors, validate, submit };
 }

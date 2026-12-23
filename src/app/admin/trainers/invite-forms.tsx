@@ -15,6 +15,7 @@ import { FormAlert } from "@/components/form-alert";
 import { FormField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
+import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { cn } from "@/lib/utils";
 import {
   createInviteAction,
@@ -28,6 +29,7 @@ const IDLE: InviteFormState = { status: "idle" };
 
 export function CreateInviteForm() {
   const [state, action, pending] = useActionState(createInviteAction, IDLE);
+  const message = useStaleAfterNavigation(state) ? undefined : state.message;
   return (
     <form action={action} className="flex flex-col gap-3">
       <FormField id="invite-email" label="Invite a trainer by email">
@@ -38,7 +40,7 @@ export function CreateInviteForm() {
           </div>
         )}
       </FormField>
-      <FormAlert tone={state.status === "error" ? "error" : "success"}>{state.message}</FormAlert>
+      <FormAlert tone={state.status === "error" ? "error" : "success"}>{message}</FormAlert>
     </form>
   );
 }
@@ -68,12 +70,14 @@ async function runInviteAction(_previous: InviteResult, target: InviteTarget): P
 
 /**
  * Owns the row actions' state above the table, so results and the focus target survive the
- * refresh that removes a row's actions (e.g. after withdrawing).
+ * refresh that removes a row's actions (e.g. after withdrawing). A result already shown before the
+ * user left is gone when they come back with a link (`useStaleAfterNavigation`).
  */
 export function InviteActionsProvider({ children }: { children: ReactNode }) {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [result, dispatch] = useActionState(runInviteAction, IDLE);
   const [pending, setPending] = useOptimistic<InviteTarget | null>(null);
+  const shownResult = useStaleAfterNavigation(result) ? IDLE : result;
 
   function run(target: InviteTarget) {
     startTransition(() => {
@@ -82,7 +86,7 @@ export function InviteActionsProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  return <InviteActionsContext value={{ run, pending, result, resultsRef }}>{children}</InviteActionsContext>;
+  return <InviteActionsContext value={{ run, pending, result: shownResult, resultsRef }}>{children}</InviteActionsContext>;
 }
 
 /** Result of the last invite row action; also the focus target after a confirmed withdrawal. */
