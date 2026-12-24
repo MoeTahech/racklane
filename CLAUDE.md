@@ -244,7 +244,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   so one not-found page, for a malformed id, an unknown, pending or failed payment (`hasReceipt` and
   `RECEIPT_PAYMENT_STATUSES` in `rules.ts`) or someone else's; it selects no reference, note,
   recorder or reasons. Its lines come from `receiptLines` (`display.ts`), which `paymentReceiptEmail`
-  uses too, so the page and the email can't drift apart. The member read model reports
+  uses too, so the page and the email can't drift apart. Build the page's URL only with
+  `receiptPath(paymentId)` (`ReceiptLink`, and the receipt email's "View and print receipt" button,
+  the one notification that doesn't link to `/account/membership`). The member read model reports
   `freezeRequest` (`available` with `daysLeft`, a lower bound, and `capDays`; `not_on_plan`; `no_days_left`), `partnerAvailableFrom` (null when the
   cooldown outlasts the period: `partnerCooldownOutlastsPeriod`) and `canInvite`; a freeze's `category` is null for a partner.
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,

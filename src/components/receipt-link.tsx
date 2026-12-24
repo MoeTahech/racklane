@@ -1,3 +1,4 @@
+import { receiptPath } from "@/lib/memberships-ui/display";
 import { TextLink } from "./text-link";
 
 /**
@@ -7,7 +8,7 @@ import { TextLink } from "./text-link";
  */
 export function ReceiptLink({ paymentId, context }: { paymentId: string; context: string }) {
   return (
-    <TextLink href={`/receipts/${paymentId}`} prefetch={false}>
+    <TextLink href={receiptPath(paymentId)} prefetch={false}>
       Receipt<span className="sr-only">{context}</span>
     </TextLink>
   );

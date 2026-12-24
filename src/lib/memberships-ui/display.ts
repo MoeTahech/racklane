@@ -322,6 +322,11 @@ export type ReceiptFields = {
   membershipPeriodStart: Date | null;
 };
 
+/** The printable receipt's path: the payment id only, no token or query string; the page checks who may see it. */
+export function receiptPath(paymentId: string): string {
+  return `/receipts/${encodeURIComponent(paymentId)}`;
+}
+
 /**
  * A receipt's lines as term and value pairs: receipt number, plan, amount, method, paid on and the
  * days covered. The plan and the days are left out when the payment has none.

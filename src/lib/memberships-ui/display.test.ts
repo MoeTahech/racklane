@@ -35,6 +35,7 @@ import {
   receiptLines,
   receiptLinkContext,
   receiptNotice,
+  receiptPath,
   recordPaymentNotice,
   refundEffectText,
 } from "./display";
@@ -579,6 +580,12 @@ describe("receiptLines", () => {
   it("leaves out the plan and the covered days when the payment has none", () => {
     const terms = receiptLines({ ...receipt, planName: null, periodStart: null, periodEnd: null }, TZ).map(([term]) => term);
     expect(terms).toEqual(["Receipt number", "Amount", "Method", "Paid on"]);
+  });
+});
+
+describe("receiptPath", () => {
+  it("holds the payment id only, with no token or query string", () => {
+    expect(receiptPath("0197a3c2-1111-7000-8000-000000000001")).toBe("/receipts/0197a3c2-1111-7000-8000-000000000001");
   });
 });
 

@@ -388,9 +388,10 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   services check the actor in their transaction.
 
 ### Notifications
-Email only, plain text and HTML, in the gym's time zone. Each email links to
-`/account/membership` and nothing else (no tokens, no query strings). An email goes only to a
-verified, non-anonymized user, and is sent after the change commits: a failed send never undoes or
+Email only, plain text and HTML, in the gym's time zone. Each email has one link and nothing else
+(no tokens, no query strings): `/account/membership` ("Open your membership"), except the receipt,
+which links to its printable receipt `/receipts/{paymentId}` ("View and print receipt"). An email
+goes only to a verified, non-anonymized user, and is sent after the change commits: a failed send never undoes or
 fails the change. When an admin's action can't send its email, the result says so
 ("The email to the member could not be sent."), so the admin can tell the member at the desk;
 member actions show nothing, and there is no resend. Access never depends on an email or on the
@@ -420,7 +421,10 @@ reminder job.
     give the same not-found page. A Couples partner is not the payer and gets not found too.
   - Never the reference, the note, who recorded or corrected the payment, or why, for admins too.
   - Linked as "Receipt" from the member's payment history and from each payment on the admin
-    membership page and the Payments page.
+    membership page and the Payments page. The receipt email's button, "View and print receipt",
+    leads there too, instead of "Open your membership": `{BETTER_AUTH_URL}/receipts/{paymentId}`,
+    with no token or query string. The page still asks for sign-in as the payer or an admin, and a
+    signed-out visitor comes back to the receipt after signing in.
   - The page reads the payment as stored now, the email as it was sent. An approved freeze that
     starts inside a payment's period moves that period's end (and the start of later payments), and
     cancelling the freeze moves it back, so after a freeze the page's "Covers" can differ from the

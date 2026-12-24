@@ -11,24 +11,27 @@ import {
 import { render, type EmailContent } from "./templates";
 
 const ACTION_LABEL = "Open your membership";
+const RECEIPT_ACTION_LABEL = "View and print receipt";
 const FOOTER = `You get this email about a membership on your ${APP_NAME} account.`;
 const NO_ACCESS_LINE = "You no longer have access through this membership. You can join another membership at the front desk.";
 
 type Freeze = { startsAt: Date; endsAt: Date };
 
-type Common = {
+type Recipient = {
   /** The recipient's name. */
   name: string;
   /** The gym's time zone. */
   timeZone: string;
+};
+
+type Common = Recipient & {
   /** The plain link to the membership page. */
   url: string;
 };
 
-function layout(
-  common: Common,
-  content: { subject: string; paragraphs: string[]; details?: readonly (readonly [string, string])[] },
-): EmailContent {
+type Content = { subject: string; paragraphs: string[]; details?: readonly (readonly [string, string])[] };
+
+function layout(common: Common, content: Content): EmailContent {
   return render({ ...content, name: common.name, action: { label: ACTION_LABEL, url: common.url }, footer: FOOTER });
 }
 
@@ -90,12 +93,24 @@ export function partnerJoinedEmail(input: Common & { partnerName: string; planNa
   });
 }
 
-/** The payment receipt; its lines come from `receiptLines`, which the receipt page shares. */
-export function paymentReceiptEmail(input: Common & ReceiptFields): EmailContent {
-  return layout(input, {
+/**
+ * The payment receipt; its lines come from `receiptLines`, which the receipt page shares. Its
+ * button leads to that page instead of the membership page.
+ */
+export function paymentReceiptEmail(
+  input: Recipient &
+    ReceiptFields & {
+      /** The plain link to the printable receipt (`receiptPath`): the payment id only, no token or query string. */
+      receiptUrl: string;
+    },
+): EmailContent {
+  return render({
     subject: "Your payment receipt",
+    name: input.name,
     paragraphs: ["We recorded your payment. Keep this email as your receipt."],
     details: receiptLines(input, input.timeZone),
+    action: { label: RECEIPT_ACTION_LABEL, url: input.receiptUrl },
+    footer: FOOTER,
   });
 }
 
