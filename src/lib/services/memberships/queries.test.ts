@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FreezeCategory, Role } from "@/generated/prisma/client";
+import type { FreezeCategory } from "@/generated/prisma/client";
 import { AuthError, type SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { startOfZonedDay } from "@/lib/time";
@@ -20,6 +20,7 @@ import {
   createUser,
   createYearlyPlan,
 } from "../../../../tests/support/factories";
+import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import { refundPayment, voidPayment } from "./corrections";
 import { approveFreeze, requestFreeze } from "./freezes";
 import { createManualMembership, extendManualMembership } from "./manual";
@@ -78,8 +79,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function signInAs(user: { id: string; name: string; email: string; role: Role }) {
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+function signInAs(user: SessionUserRow) {
+  session.user = sessionUser(user);
 }
 
 async function authErrorCode(promise: Promise<unknown>) {

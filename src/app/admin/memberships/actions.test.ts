@@ -19,6 +19,7 @@ import {
   createSeat,
   createUser,
 } from "../../../../tests/support/factories";
+import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import {
   adminRemovePartnerAction,
   adminRevokeInviteAction,
@@ -90,8 +91,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function signInAs(user: { id: string; name: string; email: string; role: Role }) {
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+function signInAs(user: SessionUserRow) {
+  session.user = sessionUser(user);
 }
 
 function form(fields: Record<string, string>): FormData {

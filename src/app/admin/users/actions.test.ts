@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { listTrainers } from "@/lib/services/users";
 import { resetDatabase } from "../../../../tests/support/database";
 import { createUser } from "../../../../tests/support/factories";
+import { sessionUser } from "../../../../tests/support/session-user";
 import { changeRoleAction, type RoleFormState } from "./actions";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -33,7 +34,7 @@ function roleForm(userId: string, role: Role): FormData {
 
 async function signInAs(role: Role) {
   const user = await createUser({ role, name: `Signed-in ${role}` });
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+  session.user = sessionUser(user);
   return user;
 }
 

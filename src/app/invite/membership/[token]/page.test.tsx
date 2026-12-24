@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionUser } from "@/lib/auth/guards";
 import { generateToken } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import {
@@ -8,9 +9,10 @@ import {
   createUser,
 } from "../../../../../tests/support/factories";
 import { byAttr, byTag, find, findAll, renderServerMarkup, textOf } from "../../../../../tests/support/markup";
+import { sessionUser, type SessionUserRow } from "../../../../../tests/support/session-user";
 import MembershipInvitePage from "./page";
 
-const session = vi.hoisted(() => ({ user: null as { id: string; name: string; email: string; role: "MEMBER" } | null }));
+const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
 vi.mock("@/lib/auth/session", () => ({ getSessionUser: async () => session.user }));
 
@@ -71,8 +73,8 @@ describe("membership invite page, accepted invite", () => {
     return { token, owner, accepter };
   }
 
-  function signInAs(user: { id: string; name: string; email: string }) {
-    session.user = { id: user.id, name: user.name, email: user.email, role: "MEMBER" };
+  function signInAs(user: SessionUserRow) {
+    session.user = sessionUser(user);
   }
 
   it("confirms to the person who accepted it and links to their membership", async () => {

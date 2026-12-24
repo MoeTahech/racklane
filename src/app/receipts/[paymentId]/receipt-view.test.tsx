@@ -6,6 +6,7 @@ import { createManualMembership, extendManualMembership } from "@/lib/services/m
 import { resetDatabase } from "../../../../tests/support/database";
 import { createCouplesPlan, createPlan, createSeat, createUser } from "../../../../tests/support/factories";
 import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup, textOf, type MarkupElement } from "../../../../tests/support/markup";
+import { sessionUser } from "../../../../tests/support/session-user";
 import ReceiptPage from "./page";
 import { ReceiptView } from "./receipt-view";
 
@@ -27,7 +28,7 @@ const HOUR = 3_600_000;
 type User = Awaited<ReturnType<typeof createUser>>;
 
 function signInAs(user: User) {
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+  session.user = sessionUser(user);
 }
 
 function view(paymentId: string) {

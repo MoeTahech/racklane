@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Role } from "@/generated/prisma/client";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { EmailDeliveryError, sendEmail } from "@/lib/email";
@@ -23,6 +22,7 @@ import {
   createUser,
 } from "../../../../tests/support/factories";
 import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
+import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import {
   cancelFreezeAction,
   createInviteAction,
@@ -98,8 +98,8 @@ afterAll(async () => {
   await Promise.all(mailedTo.map((email) => deleteMessages(email)));
 });
 
-function signInAs(user: { id: string; name: string; email: string; role: Role }) {
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+function signInAs(user: SessionUserRow) {
+  session.user = sessionUser(user);
 }
 
 function form(fields: Record<string, string>): FormData {

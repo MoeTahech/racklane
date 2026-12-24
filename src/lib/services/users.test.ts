@@ -3,6 +3,7 @@ import type { Role } from "@/generated/prisma/client";
 import { AuthError, type SessionUser } from "@/lib/auth/guards";
 import { resetDatabase } from "../../../tests/support/database";
 import { createUser } from "../../../tests/support/factories";
+import { sessionUser } from "../../../tests/support/session-user";
 import { listTrainers } from "./users";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -14,7 +15,7 @@ vi.mock("@/lib/auth/session", async () => {
 
 async function signInAs(role: Role) {
   const user = await createUser({ role, name: `Signed-in ${role}` });
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+  session.user = sessionUser(user);
   return user;
 }
 

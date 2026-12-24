@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { byAttr, byTag, classesOf, find, findAll, renderServerMarkup, textOf } from "../../../tests/support/markup";
+import { sessionUser } from "../../../tests/support/session-user";
 import { SiteHeader } from "./site-header";
 
 const state = vi.hoisted(() => ({ pathname: "/", user: null as SessionUser | null }));
@@ -60,7 +61,8 @@ describe("SiteHeader signed out", () => {
 });
 
 describe("SiteHeader admin badges", () => {
-  const user = (role: SessionUser["role"]): SessionUser => ({ id: "u1", name: "Sami Khan", email: "sami@example.test", role });
+  const user = (role: SessionUser["role"]): SessionUser =>
+    sessionUser({ id: "u1", name: "Sami Khan", email: "sami@example.test", role, twoFactorEnabled: false });
 
   it.each(["MEMBER", "TRAINER"] as const)("never builds the freeze count for a %s", async (role) => {
     state.user = user(role);

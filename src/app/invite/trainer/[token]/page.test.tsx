@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { createTrainerInvite } from "@/lib/services/trainer-invites";
 import { createUser } from "../../../../../tests/support/factories";
 import { byAttr, byTag, find, findAll, renderServerMarkup, textOf } from "../../../../../tests/support/markup";
+import { sessionUser, type SessionUserRow } from "../../../../../tests/support/session-user";
 import TrainerInvitePage from "./page";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -22,8 +23,8 @@ function renderPage(token: string) {
   return renderServerMarkup(<TrainerInvitePage params={Promise.resolve({ token })} searchParams={Promise.resolve({})} />);
 }
 
-function signInAs(user: { id: string; name: string; email: string }, role: SessionUser["role"]) {
-  session.user = { id: user.id, name: user.name, email: user.email, role };
+function signInAs(user: SessionUserRow, role: SessionUser["role"]) {
+  session.user = sessionUser({ ...user, role });
 }
 
 async function seedAcceptedInvite() {

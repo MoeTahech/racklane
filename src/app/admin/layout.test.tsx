@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
+import { sessionUser } from "../../../tests/support/session-user";
 import AdminLayout from "./layout";
 import AdminMemberPage from "./members/[userId]/page";
 import AdminMembersPage from "./members/page";
@@ -44,8 +45,14 @@ const PAGES: { name: string; page: ReactElement }[] = [
   { name: "trainers", page: <AdminTrainersPage /> },
 ];
 
-function sessionUser(role: SessionUser["role"]): SessionUser {
-  return { id: "00000000-0000-4000-8000-000000000000", name: `Test ${role}`, email: `${role}@example.test`, role };
+function userWithRole(role: SessionUser["role"]): SessionUser {
+  return sessionUser({
+    id: "00000000-0000-4000-8000-000000000000",
+    name: `Test ${role}`,
+    email: `${role}@example.test`,
+    role,
+    twoFactorEnabled: false,
+  });
 }
 
 function inLayout(children: ReactElement): ReactElement {
@@ -69,7 +76,7 @@ afterEach(() => {
 
 describe.each(["MEMBER", "TRAINER"] as const)("admin layout for a %s", (role) => {
   it.each(PAGES)("keeps the $name page heading and the sidebar out of the pre-check shell", ({ page }) => {
-    session.user = sessionUser(role);
+    session.user = userWithRole(role);
     const shell = renderMarkup(inLayout(page));
     expect.soft(findAll(shell, (element) => /^h[1-6]$/.test(element.tag)).map(textOf), "headings").toEqual([]);
     expect.soft(find(shell, byAttr("aria-label", "Admin")), "admin sidebar").toBeUndefined();
@@ -79,7 +86,7 @@ describe.each(["MEMBER", "TRAINER"] as const)("admin layout for a %s", (role) =>
   });
 
   it("is a 404 and renders nothing of the admin area", async () => {
-    session.user = sessionUser(role);
+    session.user = userWithRole(role);
     expect(await digestOf(renderServerMarkup(inLayout(marker)))).toBe(NOT_FOUND_DIGEST);
   });
 });
@@ -92,7 +99,7 @@ describe("admin layout", () => {
   });
 
   it("renders the sidebar and the page for an admin", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     const root = await renderServerMarkup(inLayout(marker));
     expect(find(root, byAttr("aria-label", "Admin"))).toBeDefined();
     expect(find(root, byAttr("data-testid", "admin-child"))).toBeDefined();

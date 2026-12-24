@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { AppRole } from "./constants";
 import { AuthError, createGuards, type SessionUser } from "./guards";
+import { sessionUser } from "../../../tests/support/session-user";
 
 function userWith(role: AppRole): SessionUser {
-  return { id: `user-${role}`, name: "Test", email: `${role.toLowerCase()}@example.test`, role };
+  return sessionUser({
+    id: `user-${role}`,
+    name: "Test",
+    email: `${role.toLowerCase()}@example.test`,
+    role,
+    twoFactorEnabled: false,
+  });
 }
 
 function guardsFor(user: SessionUser | null) {
