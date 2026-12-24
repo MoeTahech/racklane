@@ -324,3 +324,57 @@
     border-color: Highlight;
   }
 }
+
+/*
+ * Printing a receipt (`data-print="receipt"`, `/receipts/[paymentId]`): only the receipt, in black
+ * on white, on one page. Scoped to a document whose receipt is visible: a route kept in a hidden
+ * `<Activity>` gets an inline `display: none` on an ancestor, so a receipt opened earlier doesn't
+ * change how the current page prints. The named page keeps the margins to the receipt; no other
+ * page prints differently.
+ */
+@page receipt {
+  margin: 15mm;
+}
+
+@media print {
+  html:has([data-print="receipt"]:not([style*="display: none"], [style*="display: none"] *)) {
+    background: white;
+
+    & body {
+      display: block;
+      min-height: 0;
+      background: white;
+    }
+
+    & *,
+    & ::before,
+    & ::after {
+      color: black !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+    }
+
+    & header,
+    & a,
+    & button {
+      display: none !important;
+    }
+
+    & main {
+      max-width: none;
+      padding: 0;
+    }
+
+    & [data-print="receipt"] {
+      page: receipt;
+      break-inside: avoid;
+    }
+
+    & [data-print="receipt"] [data-slot="card"],
+    & [data-print="receipt"] [data-slot="status-panel"],
+    & [data-print="receipt"] [data-slot="badge"] {
+      border: 1px solid black;
+    }
+  }
+}

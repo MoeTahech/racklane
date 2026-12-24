@@ -3,11 +3,13 @@ import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { InputField, SelectField } from "@/components/form-field";
 import { Pagination } from "@/components/pagination";
+import { ReceiptLink } from "@/components/receipt-link";
 import { PaymentStatusBadge, paymentStatusLabel } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { requirePageUser } from "@/lib/auth/session";
+import { receiptLinkContext } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import {
@@ -17,6 +19,7 @@ import {
   PAYMENT_STATUSES,
   type PaymentListFilters,
 } from "@/lib/services/memberships/queries";
+import { hasReceipt } from "@/lib/services/memberships/rules";
 import { formatLocal } from "@/lib/time";
 import { PaymentTotalsSummary } from "./payment-totals";
 
@@ -135,6 +138,12 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
                       <>
                         {" · "}
                         <TextLink href={`/admin/memberships/${payment.membershipId}`}>View membership</TextLink>
+                      </>
+                    ) : null}
+                    {hasReceipt(payment) ? (
+                      <>
+                        {" · "}
+                        <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone, payment.member.name)} />
                       </>
                     ) : null}
                   </p>

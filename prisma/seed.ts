@@ -86,7 +86,7 @@ const SUNDAY = { opensAtMin: 8 * 60, closesAtMin: 20 * 60 };
 async function main(): Promise<void> {
   await db.gymSettings.upsert({
     where: { id: 1 },
-    create: { id: 1, name: "FitGate", timeZone: "Asia/Beirut", capacity: 100 },
+    create: { id: 1, name: "RackLane", timeZone: "Asia/Beirut", capacity: 100 },
     update: {},
   });
 

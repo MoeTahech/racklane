@@ -1,10 +1,12 @@
 import { DataTable } from "@/components/data-table";
 import { SectionHeader } from "@/components/page-header";
+import { ReceiptLink } from "@/components/receipt-link";
 import { MembershipStatusBadge, PaymentStatusBadge, StatusBadge } from "@/components/status-badge";
-import { formatDay, pastEntry, paymentCoversText, periodText, type PastEntry } from "@/lib/memberships-ui/display";
+import { formatDay, pastEntry, paymentCoversText, periodText, receiptLinkContext, type PastEntry } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import type { MyMembership, MyPayment } from "@/lib/services/memberships/queries";
+import { hasReceipt } from "@/lib/services/memberships/rules";
 
 function PastStatusBadge({ status }: { status: PastEntry["status"] }) {
   return status === "LEFT" ? <StatusBadge tone="cancelled">Left</StatusBadge> : <MembershipStatusBadge status={status} />;
@@ -52,6 +54,14 @@ export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPa
               payment.periodStart && payment.periodEnd
                 ? paymentCoversText({ periodStart: payment.periodStart, periodEnd: payment.periodEnd }, payment.membershipPeriodStart, timeZone)
                 : null,
+          },
+          {
+            id: "receipt",
+            header: "Receipt",
+            hideHeader: true,
+            align: "end",
+            cell: (payment) =>
+              hasReceipt(payment) ? <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone)} /> : null,
           },
         ]}
       />

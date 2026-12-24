@@ -30,6 +30,7 @@ import {
   getMembershipDetail,
   getMyMemberships,
   getMyTrialEligibility,
+  getPaymentReceipt,
   listJoinablePlans,
   listMembers,
   listMemberships,
@@ -125,6 +126,7 @@ describe("authorization", () => {
     getMyMemberships: () => getMyMemberships(),
     getMyTrialEligibility: () => getMyTrialEligibility(),
     listJoinablePlans: () => listJoinablePlans(),
+    getPaymentReceipt: () => getPaymentReceipt(MISSING_ID),
   };
 
   it.each(Object.entries(adminQueries))("%s rejects members and trainers", async (_name, query) => {
@@ -970,5 +972,133 @@ describe("listPayments", () => {
     const reversed = await listPayments({ from: "2026-12-10", to: "2026-12-01" });
     expect(reversed.payments).toEqual([]);
     expect(reversed.totals).toEqual([]);
+  });
+});
+
+describe("getPaymentReceipt", () => {
+  async function paidMembership() {
+    const created = await manualMembership({ note: "Paid with a 50 note" });
+    await db.payment.update({ where: { id: created.paymentId }, data: { reference: "TX-REF-77" } });
+    return created;
+  }
+
+  it("gives the payer their receipt with the gym's name and their own name", async () => {
+    const { member, paymentId, membershipId, periodStart, periodEnd } = await paidMembership();
+
+    signInAs(member);
+    expect(await getPaymentReceipt(paymentId)).toEqual({
+      receiptNumber: paymentId,
+      planName: "Basic",
+      amountCents: 3000,
+      currency: "usd",
+      method: "CASH",
+      paidAt: NOW,
+      periodStart,
+      periodEnd,
+      membershipPeriodStart: periodStart,
+      status: "SUCCEEDED",
+      amountRefundedCents: 0,
+      voidedAt: null,
+      refundedAt: null,
+      membershipId,
+      payerName: "Member",
+      gymName: "Gym",
+      viewerIsPayer: true,
+      timeZone: "Asia/Beirut",
+    });
+  });
+
+  it("gives an admin any payment's receipt, marked as not their own", async () => {
+    const { paymentId } = await paidMembership();
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    const receipt = await getPaymentReceipt(paymentId);
+    expect(receipt).toMatchObject({ receiptNumber: paymentId, payerName: "Member", viewerIsPayer: false });
+  });
+
+  it("never returns the reference, the note, the recorder or a correction reason, to an admin either", async () => {
+    const { admin, paymentId } = await paidMembership();
+    await voidPayment({ actorId: admin.id, paymentId, reason: "Recorded twice" });
+
+    signInAs(admin);
+    const receipt = await getPaymentReceipt(paymentId);
+    expect(receipt).not.toBeNull();
+    expect(Object.keys(receipt!)).not.toEqual(expect.arrayContaining([expect.stringMatching(/reference|note|recorded|voidedBy|refundedBy|reason/i)]));
+    const values = JSON.stringify(receipt);
+    for (const secret of ["TX-REF-77", "Paid with a 50 note", "Recorded twice", admin.id, admin.name]) {
+      expect(values).not.toContain(secret);
+    }
+  });
+
+  it("gives another member, a trainer and the Couples partner nothing", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const owner = await createUser({ name: "Owner" });
+    const partner = await createUser({ name: "Partner" });
+    const plan = await createCouplesPlan();
+    const { membershipId, paymentId } = await createManualMembership({ actorId: admin.id, userId: owner.id, planId: plan.id, method: "CASH" });
+    await createSeat(membershipId, partner.id, { role: "PARTNER" });
+
+    for (const viewer of [partner, await createUser({ name: "Stranger" }), await createUser({ role: "TRAINER" })]) {
+      signInAs(viewer);
+      expect(await getPaymentReceipt(paymentId)).toBeNull();
+    }
+  });
+
+  it("gives nothing for a malformed or unknown id", async () => {
+    signInAs(await createUser({ role: "ADMIN" }));
+    expect(await getPaymentReceipt("not-a-uuid")).toBeNull();
+    expect(await getPaymentReceipt("")).toBeNull();
+    expect(await getPaymentReceipt(MISSING_ID)).toBeNull();
+  });
+
+  it.each(["PENDING", "FAILED"] as const)("gives nothing for a %s payment, even to its payer or an admin", async (status) => {
+    const { admin, member, membershipId } = await paidMembership();
+    const { id: paymentId } = await db.payment.create({
+      data: { membershipId, userId: member.id, method: "STRIPE", status, amountCents: 3000, paidAt: NOW, createdAt: NOW },
+    });
+
+    for (const viewer of [member, admin]) {
+      signInAs(viewer);
+      expect(await getPaymentReceipt(paymentId)).toBeNull();
+    }
+  });
+
+  it("reports a voided payment with the day it was voided", async () => {
+    const { admin, member, paymentId } = await paidMembership();
+    vi.setSystemTime(at(HOUR));
+    await voidPayment({ actorId: admin.id, paymentId, reason: "Recorded twice" });
+
+    signInAs(member);
+    expect(await getPaymentReceipt(paymentId)).toMatchObject({ status: "VOIDED", voidedAt: at(HOUR), refundedAt: null });
+  });
+
+  it("reports a partial and a full refund with the amount and the day", async () => {
+    const { admin, member, paymentId, membershipId } = await paidMembership();
+    const { paymentId: second } = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    vi.setSystemTime(at(HOUR));
+    await refundPayment({ actorId: admin.id, paymentId, amountCents: 1000, reason: "Goodwill" });
+    await refundPayment({ actorId: admin.id, paymentId: second, amountCents: 3000, reason: "Moved away" });
+
+    signInAs(member);
+    expect(await getPaymentReceipt(paymentId)).toMatchObject({
+      status: "PARTIALLY_REFUNDED",
+      amountCents: 3000,
+      amountRefundedCents: 1000,
+      refundedAt: at(HOUR),
+    });
+    expect(await getPaymentReceipt(second)).toMatchObject({ status: "REFUNDED", amountRefundedCents: 3000, refundedAt: at(HOUR) });
+  });
+
+  it("keeps the membership's period start on an extension, so its covered days start after the previous end", async () => {
+    const { admin, member, membershipId, periodStart } = await paidMembership();
+    const { paymentId } = await extendManualMembership({ actorId: admin.id, membershipId, method: "WHISH" });
+
+    signInAs(member);
+    expect(await getPaymentReceipt(paymentId)).toMatchObject({
+      method: "WHISH",
+      periodStart: ONE_MONTH_LATER,
+      periodEnd: TWO_MONTHS_LATER,
+      membershipPeriodStart: periodStart,
+    });
   });
 });

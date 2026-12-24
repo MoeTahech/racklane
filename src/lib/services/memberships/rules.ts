@@ -6,6 +6,7 @@ import type {
   MembershipSource,
   MembershipStatus,
   OpeningHours,
+  PaymentStatus,
   Plan,
 } from "@/generated/prisma/client";
 import {
@@ -342,4 +343,20 @@ export function computePeriod(plan: PeriodPlan, start: Date, clock: GymClock): P
     default:
       throw new RangeError("One-time plan has no duration mode");
   }
+}
+
+// ─── Receipts ────────────────────────────────────────────────────────────────
+
+/** Payment statuses that collected money, and so have a receipt; pending and failed payments never did. */
+export const RECEIPT_PAYMENT_STATUSES = [
+  "SUCCEEDED",
+  "PARTIALLY_REFUNDED",
+  "REFUNDED",
+  "VOIDED",
+  "DISPUTED",
+] as const satisfies readonly PaymentStatus[];
+
+/** Whether a payment has a receipt: it collected money and has its paid-at time. */
+export function hasReceipt(payment: { status: PaymentStatus; paidAt: Date | null }): boolean {
+  return payment.paidAt !== null && (RECEIPT_PAYMENT_STATUSES as readonly PaymentStatus[]).includes(payment.status);
 }

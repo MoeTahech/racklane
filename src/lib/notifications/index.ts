@@ -12,6 +12,7 @@ import {
   type EmailContent,
 } from "@/lib/email";
 import { env } from "@/lib/env";
+import { receiptPath } from "@/lib/memberships-ui/display";
 import type { NotificationEvent } from "./events";
 
 export type { NotificationEvent, NotificationKind, NotificationRecipient } from "./events";
@@ -41,7 +42,9 @@ function buildEmail(event: NotificationEvent): EmailContent {
       return partnerJoinedEmail({ ...common, partnerName: event.partnerName, planName: event.planName });
     case "payment_receipt":
       return paymentReceiptEmail({
-        ...common,
+        name: common.name,
+        timeZone: common.timeZone,
+        receiptUrl: `${env.BETTER_AUTH_URL}${receiptPath(event.paymentId)}`,
         receiptNumber: event.paymentId,
         planName: event.planName,
         amountCents: event.amountCents,

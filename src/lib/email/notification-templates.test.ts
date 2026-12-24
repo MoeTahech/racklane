@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_NAME } from "@/lib/brand";
+import { receiptLines } from "@/lib/memberships-ui/display";
 import {
   freezeApprovedEmail,
   freezeRejectedEmail,
@@ -17,6 +18,7 @@ const freeze = { startsAt: new Date("2027-01-09T22:00:00Z"), endsAt: new Date("2
 const closingEnd = new Date("2027-03-17T21:00:00Z");
 const midnightEnd = new Date("2027-03-17T22:00:00Z");
 const common = { name: "Sam Rivera", timeZone, url };
+const receiptUrl = "https://racklane.example.test/receipts/0197a3c2-1111-7000-8000-000000000001";
 
 function urlsIn(content: EmailContent): string[] {
   const found = (value: string) => value.match(/https?:\/\/[^\s"'<>]+/g) ?? [];
@@ -135,7 +137,9 @@ describe("partnerJoinedEmail", () => {
 
 describe("paymentReceiptEmail", () => {
   const input = {
-    ...common,
+    name: common.name,
+    timeZone,
+    receiptUrl,
     receiptNumber: "0197a3c2-1111-7000-8000-000000000001",
     planName: "Monthly Premium",
     amountCents: 4500,
@@ -169,6 +173,24 @@ describe("paymentReceiptEmail", () => {
       periodEnd: new Date("2027-02-19T21:00:00Z"),
     });
     expect(email.text).toContain("Covers: 21 Jan to 19 Feb 2027");
+  });
+
+  it("leads to the printable receipt instead of the membership page, in text and HTML", () => {
+    const email = paymentReceiptEmail(input);
+    expect(email.text).toContain(`View and print receipt: ${receiptUrl}`);
+    expect(email.html).toContain(`<a href="${receiptUrl}"`);
+    expect(email.html).toContain(">View and print receipt</a>");
+    for (const content of [email.text, email.html]) {
+      expect(content).not.toContain("Open your membership");
+      expect(content).not.toContain("/account/membership");
+    }
+  });
+
+  it("has the receipt page's lines, from the shared receiptLines", () => {
+    const email = paymentReceiptEmail(input);
+    for (const [term, value] of receiptLines(input, timeZone)) {
+      expect(email.text).toContain(`${term}: ${value}`);
+    }
   });
 
   it("shows no reference, note or recorder", () => {
@@ -222,33 +244,37 @@ describe("every notification email", () => {
     ["partner seat ended", partnerSeatEndedEmail({ ...common, reason: "removed_by_owner", ownerName: "Alex", planName: "Plan" })],
     ["partner left", partnerLeftEmail({ ...common, partnerName: "Jo", planName: "Plan", newPartnerFrom: closingEnd })],
     ["partner joined", partnerJoinedEmail({ ...common, partnerName: "Jo", planName: "Plan" })],
-    [
-      "receipt",
-      paymentReceiptEmail({
-        ...common,
-        receiptNumber: "id",
-        planName: "Plan",
-        amountCents: 1000,
-        currency: "USD",
-        method: "CASH",
-        paidAt: closingEnd,
-        periodStart: closingEnd,
-        periodEnd: closingEnd,
-        membershipPeriodStart: null,
-      }),
-    ],
     ["ending", membershipEndingEmail({ ...common, seat: "owner", planName: "Plan", periodEnd: closingEnd })],
   ];
+  const receipt = paymentReceiptEmail({
+    name: common.name,
+    timeZone,
+    receiptUrl,
+    receiptNumber: "id",
+    planName: "Plan",
+    amountCents: 1000,
+    currency: "USD",
+    method: "CASH",
+    paidAt: closingEnd,
+    periodStart: closingEnd,
+    periodEnd: closingEnd,
+    membershipPeriodStart: null,
+  });
 
-  it.each(emails)("%s has the app link as its only URL, with no query string", (_name, email) => {
+  it.each(emails)("%s has the membership page as its only URL, behind its button", (_name, email) => {
     const urls = urlsIn(email);
     expect(urls.length).toBeGreaterThan(0);
     expect(new Set(urls)).toEqual(new Set([url]));
     expect(email.text).toContain(`Open your membership: ${url}`);
     expect(email.html).toContain(`href="${url}"`);
+    expect(email.html).toContain(">Open your membership</a>");
   });
 
-  it.each(emails)("%s explains in the footer why it was sent", (_name, email) => {
+  it("receipt has the printable receipt as its only URL", () => {
+    expect(new Set(urlsIn(receipt))).toEqual(new Set([receiptUrl]));
+  });
+
+  it.each([...emails, ["receipt", receipt] as [string, EmailContent]])("%s explains in the footer why it was sent", (_name, email) => {
     const footer = `You get this email about a membership on your ${APP_NAME} account.`;
     expect(email.text).toContain(footer);
     expect(email.html).toContain(footer);

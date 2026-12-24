@@ -240,8 +240,14 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `requireRole("ADMIN")` first, works out display status from stored dates via the rules (SQL
   status filters mirror `effectiveStatus`), never writes, and returns the gym `timeZone`.
   `getPaymentCurrency(paymentId)` (admin) gives the refund action a payment's currency; the form
-  never sends it. The member read model reports `freezeRequest` (`available` with `daysLeft`, a
-  lower bound, and `capDays`; `not_on_plan`; `no_days_left`), `partnerAvailableFrom` (null when the
+  never sends it. `getPaymentReceipt(paymentId)` (payer or admin) backs `/receipts/[paymentId]`: null,
+  so one not-found page, for a malformed id, an unknown, pending or failed payment (`hasReceipt` and
+  `RECEIPT_PAYMENT_STATUSES` in `rules.ts`) or someone else's; it selects no reference, note,
+  recorder or reasons. Its lines come from `receiptLines` (`display.ts`), which `paymentReceiptEmail`
+  uses too, so the page and the email can't drift apart. Build the page's URL only with
+  `receiptPath(paymentId)` (`ReceiptLink`, and the receipt email's "View and print receipt" button,
+  the one notification that doesn't link to `/account/membership`). The member read model reports
+  `freezeRequest` (`available` with `daysLeft`, a lower bound, and `capDays`; `not_on_plan`; `no_days_left`), `partnerAvailableFrom` (null when the
   cooldown outlasts the period: `partnerCooldownOutlastsPeriod`) and `canInvite`; a freeze's `category` is null for a partner.
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
   `stat-tiles.tsx` and `manage-card.tsx`; tiles stack below `sm`; `FreezeRequestDisclosure` in
@@ -342,7 +348,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `hashPasswordWithoutBreachCheck` from `server.ts` (the configured hasher; never import
   `hashPassword` from `better-auth/crypto`).
 - `src/proxy.ts` only redirects signed-out visitors (cookie presence) on
-  `/admin`, `/trainer`, `/account`. It is never an authorization decision.
+  `/admin`, `/trainer`, `/account`, `/receipts`. It is never an authorization decision.
 - Security: `SECURITY.md` (how to report), `docs/security.md` (threat model, OWASP Top 10
   mapped to the code, known gaps and which PR owns each). Update it when a change touches a row.
 - Rate limiting: `rateLimit(policy, identifier)` from `src/lib/rate-limit`;
@@ -449,6 +455,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   pendingMessage, action, formData })`; render `<ActionResults />` once above the list and use its
   `resultsRef` as `finalFocus`, since rows and cards move or unmount after an action; forms with
   fields use `useMembershipForm` instead), `DetailList` (responsive `dl` grid),
+  `ReceiptLink` (a payment row's "Receipt" link; pass `receiptLinkContext(...)`, with the payer's
+  name where a list mixes members),
   `DataTable` (record lists: column config; a table when its container is at least `@2xl`
   wide, a stack of cards below; a `grow` column takes the remaining width and wraps, never
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
@@ -516,6 +524,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     else `offsetParent`); without script its `href="#main-content"` still works.
   - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
     animations and transitions; new motion needs no per-component handling.
+  - Print: the only print rules are the receipt block at the end of `globals.css`, scoped to a
+    visible `[data-print="receipt"]` (the `:not([style*="display: none"] …)` skips a receipt kept
+    in a hidden `<Activity>`) and a named `@page receipt`, so other pages print as before. Another
+    printable page gets its own `data-print` value there, never unscoped `@media print` rules.
   - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons
     `size-11`/`size-10`) and nav links are `h-11`; a new interactive style adds its
     `pointer-coarse:` size (44 px aim, 24 px minimum).

@@ -21,6 +21,7 @@ import { notify, type NotificationEvent } from "./index";
 const timeZone = "Asia/Beirut";
 const freeze = { startsAt: new Date("2027-01-09T22:00:00Z"), endsAt: new Date("2027-01-17T22:00:00Z") };
 const end = new Date("2027-03-17T21:00:00Z");
+const RECEIPT_PAYMENT_ID = "0197a3c2-1111-7000-8000-000000000001";
 
 function eventsFor(recipient: { email: string; name: string }): NotificationEvent[] {
   const base = { recipient, timeZone };
@@ -33,7 +34,7 @@ function eventsFor(recipient: { email: string; name: string }): NotificationEven
     {
       ...base,
       kind: "payment_receipt",
-      paymentId: "payment-1",
+      paymentId: RECEIPT_PAYMENT_ID,
       planName: "Monthly",
       amountCents: 4500,
       currency: "USD",
@@ -78,7 +79,14 @@ describe("notify", () => {
         expect(message.From.Address).toBe(env.EMAIL_FROM_ADDRESS);
         const text = await readMessageText(message.ID);
         expect(text).toContain("Hi Sam Rivera,");
-        expect(text).toContain(`${env.BETTER_AUTH_URL}/account/membership`);
+        if (kind === "payment_receipt") {
+          const receiptUrl = `${env.BETTER_AUTH_URL}/receipts/${RECEIPT_PAYMENT_ID}`;
+          expect(new Set(text.match(/https?:\/\/\S+/g))).toEqual(new Set([receiptUrl]));
+          expect(text).toContain(`View and print receipt: ${receiptUrl}`);
+          expect(text).not.toContain("/account/membership");
+        } else {
+          expect(text).toContain(`Open your membership: ${env.BETTER_AUTH_URL}/account/membership`);
+        }
       } finally {
         await deleteMessages(to);
       }
