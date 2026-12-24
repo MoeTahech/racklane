@@ -15,6 +15,7 @@ import {
   ADMIN_NAV,
   isNavItemActive,
   menuTriggerClass,
+  type NavBadges,
   sheetAccountLinkClass,
   sheetItemsFor,
 } from "./nav";
@@ -77,7 +78,15 @@ export function MobileNavAccount({ userName, onNavigate }: { userName: string; o
  * pinned account row and Sign out. Focus outlines reach 4px past a link (2px offset + 2px), so
  * `py-1` keeps them inside the clip and `scroll-py-1` makes focus scrolling leave room for them.
  */
-export function MobileNavLinks({ role, onNavigate }: { role: AppRole; onNavigate?: () => void }) {
+export function MobileNavLinks({
+  role,
+  adminBadges,
+  onNavigate,
+}: {
+  role: AppRole;
+  adminBadges?: NavBadges;
+  onNavigate?: () => void;
+}) {
   const items = sheetItemsFor(role);
   return (
     <div data-slot="mobile-nav-scroll" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain py-1 scroll-py-1">
@@ -92,7 +101,7 @@ export function MobileNavLinks({ role, onNavigate }: { role: AppRole; onNavigate
             Admin
           </p>
           <Suspense fallback={<NavLinksFallback items={ADMIN_NAV} variant="sheet" withIcons />}>
-            <NavLinks items={ADMIN_NAV} variant="sheet" withIcons onNavigate={onNavigate} />
+            <NavLinks items={ADMIN_NAV} variant="sheet" withIcons badges={adminBadges} onNavigate={onNavigate} />
           </Suspense>
         </nav>
       ) : null}
@@ -100,8 +109,11 @@ export function MobileNavLinks({ role, onNavigate }: { role: AppRole; onNavigate
   );
 }
 
-/** Menu for small screens: the account row, main links, admin sections for admins, and sign out. */
-export function MobileNav({ userName, role }: { userName: string; role: AppRole }) {
+/**
+ * Menu for small screens: the account row, main links, admin sections for admins, and sign out.
+ * `adminBadges` (server-rendered, admins only) go after the admin links' labels.
+ */
+export function MobileNav({ userName, role, adminBadges }: { userName: string; role: AppRole; adminBadges?: NavBadges }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
@@ -119,7 +131,7 @@ export function MobileNav({ userName, role }: { userName: string; role: AppRole 
           <SheetDescription className="sr-only">Signed in as {userName}</SheetDescription>
           <MobileNavAccount userName={userName} onNavigate={close} />
         </SheetHeader>
-        <MobileNavLinks role={role} onNavigate={close} />
+        <MobileNavLinks role={role} adminBadges={adminBadges} onNavigate={close} />
         <SheetFooter className="border-t">
           <SignOutButton size="lg" fullWidth />
         </SheetFooter>

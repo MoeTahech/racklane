@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AdminNav } from "@/components/layout/admin-nav";
 import { ADMIN_HOME } from "@/components/layout/nav";
+import { adminNavBadges } from "@/components/layout/pending-freeze-count";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requirePageUser } from "@/lib/auth/session";
 
@@ -13,7 +14,7 @@ export async function AdminArea({ children }: { children: ReactNode }) {
   await requirePageUser(ADMIN_HOME, "ADMIN");
   return (
     <div className="mx-auto grid w-full max-w-5xl flex-1 gap-8 px-4 py-8 sm:py-10 md:grid-cols-[10rem_minmax(0,1fr)]">
-      <AdminNav />
+      <AdminNav badges={adminNavBadges()} />
       <div className="min-w-0">{children}</div>
     </div>
   );

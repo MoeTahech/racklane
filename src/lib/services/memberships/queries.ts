@@ -927,15 +927,20 @@ export type PendingFreeze = {
 
 /**
  * The freeze requests an admin can still decide: REQUESTED, not started (a request whose start
- * has passed has lapsed), on a running membership. Soonest start first.
+ * has passed has lapsed), on a running membership. The list and the count share it.
  */
+function pendingFreezesWhere(now: Date): Prisma.MembershipFreezeWhereInput {
+  return { status: "REQUESTED", startsAt: { gt: now }, membership: runningWhere(now) };
+}
+
+/** The pending freeze requests (`pendingFreezesWhere`), soonest start first, at most `PENDING_FREEZES_LIMIT`. */
 export async function listPendingFreezes(): Promise<{ freezes: PendingFreeze[]; timeZone: string }> {
   await requireRole("ADMIN");
   const now = new Date();
 
   const [rows, clock] = await Promise.all([
     db.membershipFreeze.findMany({
-      where: { status: "REQUESTED", startsAt: { gt: now }, membership: runningWhere(now) },
+      where: pendingFreezesWhere(now),
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       take: PENDING_FREEZES_LIMIT,
       select: {
@@ -963,6 +968,12 @@ export async function listPendingFreezes(): Promise<{ freezes: PendingFreeze[]; 
     })),
     timeZone: clock.timeZone,
   };
+}
+
+/** How many freeze requests wait for a decision, by the same rule as `listPendingFreezes` and without its limit. */
+export async function countPendingFreezes(): Promise<number> {
+  await requireRole("ADMIN");
+  return db.membershipFreeze.count({ where: pendingFreezesWhere(new Date()) });
 }
 
 export type MembershipDetailSeat = {

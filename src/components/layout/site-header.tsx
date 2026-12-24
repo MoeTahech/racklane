@@ -5,6 +5,7 @@ import { MAIN_NAV, navItemsFor } from "./nav";
 import { NavLinks } from "./nav-links";
 import { NavLinksFallback } from "./nav-links-fallback";
 import { MobileNav } from "./mobile-nav";
+import { adminNavBadges } from "./pending-freeze-count";
 import { SignedOutLinks, SignedOutLinksFallback } from "./signed-out-links";
 import { Wordmark } from "./wordmark";
 
@@ -36,7 +37,7 @@ async function UserNav() {
         </Suspense>
       </div>
       <div className="md:hidden">
-        <MobileNav userName={user.name} role={user.role} />
+        <MobileNav userName={user.name} role={user.role} adminBadges={user.role === "ADMIN" ? adminNavBadges() : undefined} />
       </div>
     </>
   );

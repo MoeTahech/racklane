@@ -17,6 +17,8 @@ const PAIRS: [string, string, number][] = [
   ["muted-foreground", "muted", TEXT],
   ["muted-foreground", "card", TEXT],
   ["accent-foreground", "accent", TEXT],
+  // CountBadge: inverse chip, the same on every nav link state (normal, hover, current).
+  ["background", "foreground", TEXT],
   ["primary-foreground", "primary", TEXT],
   ["primary-foreground", "primary-hover", TEXT],
   ["link", "background", TEXT],
