@@ -146,6 +146,12 @@ Prices are placeholders in USD, editable by the admin; not final.
 - Admin can invite trainers by email (`/admin/trainers`): the link is valid
   7 days and single use. The invitee signs in or signs up with that email and
   accepts; an admin who accepts stays admin. Invites can be revoked or resent.
+- `/admin/trainers` lists the current trainers above the invite form: every
+  user with the trainer role, however they got it (invite or Users page),
+  anonymized accounts left out, sorted by name (case-insensitive), with name
+  and email. Roles are still changed only on the Users page, which it links to.
+  A role change there invalidates the trainers page, so its list is current on
+  the next visit.
 - The first admin is created with `npm run auth:create-admin`.
 - Every role change and invite action is audit-logged.
 
