@@ -70,6 +70,11 @@ export function pluralDays(days: number): string {
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
+/** The admin menu's count for screen readers: "1 freeze request waiting", "3 freeze requests waiting". */
+export function freezeRequestsWaitingText(count: number): string {
+  return `${count} ${count === 1 ? "freeze request" : "freeze requests"} waiting`;
+}
+
 function isEndedStatus(status: MembershipStatus): boolean {
   return status === "CANCELLED" || status === "EXPIRED";
 }

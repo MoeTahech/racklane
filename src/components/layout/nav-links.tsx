@@ -2,22 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { isNavItemActive, navLinkVariants, type NavItem, type NavLinkVariant } from "./nav";
+import { isNavItemActive, navLinkVariants, type NavBadges, type NavItem, type NavLinkVariant } from "./nav";
 import { NavLinkContent } from "./nav-links-fallback";
 
 /**
- * Nav links with the current page marked. `usePathname` suspends under dynamic params, so
- * render inside `<Suspense fallback={<NavLinksFallback … />}>`.
+ * Nav links with the current page marked, each followed by its entry in `badges` (by `href`).
+ * `usePathname` suspends under dynamic params, so render inside
+ * `<Suspense fallback={<NavLinksFallback … />}>`.
  */
 export function NavLinks({
   items,
   variant,
   withIcons = false,
+  badges,
   onNavigate,
 }: {
   items: readonly NavItem[];
   variant: NavLinkVariant;
   withIcons?: boolean;
+  badges?: NavBadges;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -30,7 +33,7 @@ export function NavLinks({
       aria-current={isNavItemActive(item, pathname) ? "page" : undefined}
       className={navLinkVariants({ variant })}
     >
-      <NavLinkContent item={item} withIcon={withIcons} />
+      <NavLinkContent item={item} withIcon={withIcons} badge={badges?.[item.href]} />
     </Link>
   ));
 }

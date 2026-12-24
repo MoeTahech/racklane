@@ -10,6 +10,7 @@ import {
   textOf,
   type MarkupElement,
 } from "../../../tests/support/markup";
+import { CountBadge } from "../count-badge";
 import { MobileNav, MobileNavAccount, MobileNavLinks } from "./mobile-nav";
 
 const state = vi.hoisted(() => ({ pathname: "/" }));
@@ -97,6 +98,27 @@ describe("MobileNavLinks", () => {
     const current = find(main!, byAttr("aria-current", "page"));
     expect(current?.attrs["data-slot"]).toBe("nav-link");
     expect(classesOf(current)).toEqual(expect.arrayContaining(["aria-[current=page]:bg-primary", "border-transparent"]));
+  });
+});
+
+describe("MobileNavLinks badges", () => {
+  const badges = { "/admin/memberships": <CountBadge count={2} description="2 freeze requests waiting" className="ms-auto" /> };
+
+  it("puts the admin badge in the Memberships link, after its icon and label", () => {
+    state.pathname = "/admin/memberships";
+    const tree = renderMarkup(<MobileNavLinks role="ADMIN" adminBadges={badges} />);
+    const admin = find(tree, byAttr("aria-labelledby", "mobile-nav-admin"))!;
+    const memberships = find(admin, byAttr("href", "/admin/memberships"))!;
+    expect(memberships.attrs["aria-current"]).toBe("page");
+    expect(elements(memberships).map((child) => child.tag)).toEqual(["svg", "span", "span"]);
+    expect(textOf(memberships)).toBe("Memberships2, 2 freeze requests waiting");
+    expect(findAll(tree, byAttr("data-slot", "count-badge"))).toHaveLength(1);
+  });
+
+  it("shows no badge to a member, who has no admin section", () => {
+    const tree = renderMarkup(<MobileNavLinks role="MEMBER" adminBadges={badges} />);
+    expect(find(tree, byAttr("data-slot", "count-badge"))).toBeUndefined();
+    expect(textOf(tree)).not.toContain("freeze");
   });
 });
 

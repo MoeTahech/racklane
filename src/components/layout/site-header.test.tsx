@@ -1,18 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionUser } from "@/lib/auth/guards";
 import { byAttr, byTag, classesOf, find, findAll, renderServerMarkup, textOf } from "../../../tests/support/markup";
 import { SiteHeader } from "./site-header";
 
-const state = vi.hoisted(() => ({ pathname: "/" }));
+const state = vi.hoisted(() => ({ pathname: "/", user: null as SessionUser | null }));
+const badges = vi.hoisted(() => ({ adminNavBadges: vi.fn(() => ({})) }));
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => state.pathname,
 }));
 
-vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => null }));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => state.user }));
+
+vi.mock("./pending-freeze-count", () => badges);
 
 afterEach(() => {
   state.pathname = "/";
+  state.user = null;
+  badges.adminNavBadges.mockClear();
 });
 
 async function headerLinks(pathname: string) {
@@ -49,5 +55,24 @@ describe("SiteHeader signed out", () => {
     const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
     expect(find(header, byTag("nav"))).toBeUndefined();
     expect(find(header, byAttr("aria-label", "Open menu"))).toBeUndefined();
+    expect(badges.adminNavBadges).not.toHaveBeenCalled();
+  });
+});
+
+describe("SiteHeader admin badges", () => {
+  const user = (role: SessionUser["role"]): SessionUser => ({ id: "u1", name: "Sami Khan", email: "sami@example.test", role });
+
+  it.each(["MEMBER", "TRAINER"] as const)("never builds the freeze count for a %s", async (role) => {
+    state.user = user(role);
+    const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
+    expect(find(header, byAttr("aria-label", "Open menu"))).toBeDefined();
+    expect(badges.adminNavBadges).not.toHaveBeenCalled();
+    expect(find(header, byAttr("data-slot", "count-badge"))).toBeUndefined();
+  });
+
+  it("builds it for the phone menu of an admin", async () => {
+    state.user = user("ADMIN");
+    await renderServerMarkup(<SiteHeader />);
+    expect(badges.adminNavBadges).toHaveBeenCalledTimes(1);
   });
 });

@@ -370,6 +370,10 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   membership's page shows its summary, extend card, seats, invites, payments with their
   full history and the void or refund each still accepts, freezes with their reason
   category (approve, reject, or cancel an approved one), credits for credit plans, and its audit trail.
+  The admin menu (sidebar and phone menu) shows the number of waiting freeze requests next to
+  Memberships, by the same rule as the queue and without its limit: nothing at 0, "99+" above 99,
+  read out as "Memberships, 3 freeze requests waiting". It updates after any admin action and
+  on a page load, not while the admin only navigates (no polling).
 - **Admin Payments** (`/admin/payments`): every recorded payment, filterable by method,
   status, and paid date (local days, inclusive), with totals per currency (gross, refunded,
   net, count) over all payments matching the filters, not just the page. Totals exclude

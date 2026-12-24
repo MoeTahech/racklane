@@ -235,7 +235,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   change (invite found expired, overdue membership ended) commit it, then throw.
   `queries.ts` read models for pages: member (`getMyMemberships`, `getMyTrialEligibility`,
   `listJoinablePlans`) and admin (`listMembers`, `getMemberDetail`, `listMemberships`,
-  `listPendingFreezes`, `getMembershipDetail`, `listPayments`). Each calls `requireUser`/
+  `listPendingFreezes` and `countPendingFreezes`, which share `pendingFreezesWhere`, so the menu's
+  count and the queue never disagree; `getMembershipDetail`, `listPayments`). Each calls `requireUser`/
   `requireRole("ADMIN")` first, works out display status from stored dates via the rules (SQL
   status filters mirror `effectiveStatus`), never writes, and returns the gym `timeZone`.
   `getPaymentCurrency(paymentId)` (admin) gives the refund action a payment's currency; the form
@@ -430,6 +431,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   on `LiveRegions`: in client components render them unconditionally and pass the message or
   nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState` (`headingLevel`
   makes its title a heading when it stands in for a section, e.g. level 2 on the membership page),
+  `CountBadge` (a count after a link's label: nothing at 0, "99+" above 99, an `aria-hidden` inverse
+  chip `bg-foreground text-background` plus sr-only ", {description}", inverted in a current nav
+  link under forced colours),
   `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
   gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
   submits an existing form via `form` (id); pass `finalFocus` when the action can remove its own
@@ -476,7 +480,13 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
   stay pinned (decision 16). `AdminNav` (sidebar from `md`, rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
   admin pages render their own `Main`). `NavLinks` reads `usePathname`, which suspends under
-  dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`.
+  dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`. `NavLinks`
+  takes `badges` (`NavBadges`, server-rendered nodes by `href`; the fallback shows none):
+  `adminNavBadges()` (`pending-freeze-count.tsx`) puts the waiting freeze requests on Memberships,
+  each behind its own `<Suspense>`, rendering nothing on an auth error or a failed query. Only
+  admins get it: `AdminArea` passes it to `AdminNav`, and `UserNav` to `MobileNav` when the header's
+  user is an admin. Layouts don't re-render on client navigation, so the count refreshes only on a
+  page load or a server action's `refresh()`; another layout-level count must accept the same.
 
 ## Conventions
 - Pages and feature components build only from the shared components and tokens: no raw

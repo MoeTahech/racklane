@@ -305,6 +305,13 @@
     outline-color: CanvasText;
   }
 
+  /* `forced-color-adjust: none` is inherited from the current link: the badge inverts its Highlight. */
+  [data-slot="nav-link"][aria-current="page"] [data-slot="count-badge"] {
+    background-color: HighlightText;
+    border-color: HighlightText;
+    color: Highlight;
+  }
+
   [data-slot="initials-avatar"] {
     background-color: Canvas;
     border-color: CanvasText;

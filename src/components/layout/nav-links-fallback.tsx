@@ -1,18 +1,23 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { NAV_ICONS, navLinkVariants, type NavItem, type NavLinkVariant } from "./nav";
 
-/** A nav link's content: its decorative icon when asked for, then its label. */
-export function NavLinkContent({ item, withIcon }: { item: NavItem; withIcon: boolean }) {
+/** A nav link's content: its decorative icon when asked for, its label, then its badge if any. */
+export function NavLinkContent({ item, withIcon, badge }: { item: NavItem; withIcon: boolean; badge?: ReactNode }) {
   const Icon = NAV_ICONS[item.icon];
   return (
     <>
       {withIcon ? <Icon aria-hidden className="size-5 shrink-0" /> : null}
       {item.label}
+      {badge}
     </>
   );
 }
 
-/** `NavLinks` without the active marker, for its Suspense fallback. */
+/**
+ * `NavLinks` without the active marker, for its Suspense fallback. It shows no badges: they would
+ * render their data a second time, and they appear once `NavLinks` itself renders.
+ */
 export function NavLinksFallback({
   items,
   variant,

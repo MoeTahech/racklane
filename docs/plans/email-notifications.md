@@ -369,4 +369,7 @@ Next, each its own PR:
   lock (the owner can't be locked after the membership), none for an unverified or anonymized owner
   and none on a refused accept; `acceptInviteAction` sends it after commit with `deliverNotices`,
   and a failed email doesn't change the accepted result.
-- Show admins the number of pending freeze requests in the admin menu.
+- Done (`feat/pending-freeze-count`): the admin menu shows the number of waiting freeze requests
+  next to Memberships (`countPendingFreezes`, sharing `listPendingFreezes`' rule). It refreshes
+  after admin actions and page loads, not on navigation alone; a member's new request shows on the
+  admin's next action or page load.

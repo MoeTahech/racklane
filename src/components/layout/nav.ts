@@ -10,6 +10,7 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { AppRole } from "@/lib/auth/constants";
 
 /** Icons by name: items name their icon, so they stay plain data that server components can pass to client ones. */
@@ -48,9 +49,17 @@ export const MAIN_NAV: readonly NavItem[] = [
 /** Where the admin area starts: the first admin section. */
 export const ADMIN_HOME = "/admin/members";
 
+export const ADMIN_MEMBERSHIPS_HREF = "/admin/memberships";
+
+/**
+ * Content shown after a link's label, by the link's `href`: a server-rendered `CountBadge` behind
+ * its own `<Suspense>`, passed down to the client nav links.
+ */
+export type NavBadges = Readonly<Partial<Record<string, ReactNode>>>;
+
 export const ADMIN_NAV: readonly NavItem[] = [
   { href: ADMIN_HOME, label: "Members", icon: "members" },
-  { href: "/admin/memberships", label: "Memberships", icon: "memberships" },
+  { href: ADMIN_MEMBERSHIPS_HREF, label: "Memberships", icon: "memberships" },
   { href: "/admin/payments", label: "Payments", icon: "payments" },
   { href: "/admin/users", label: "Users", icon: "users" },
   { href: "/admin/trainers", label: "Trainers", icon: "trainers" },
@@ -87,7 +96,7 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
     variant: {
       pill: "h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted hover:bg-header-foreground/10 hover:text-header-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
       sidebar:
-        "h-9 pointer-coarse:h-11 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
+        "h-9 pointer-coarse:h-11 gap-2 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
       // font-semibold is the non-colour cue: primary on popover is 2.84:1, so not in the contrast test.
       sheet:
         "h-11 gap-3 rounded-full border border-transparent px-4 text-base text-foreground hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",

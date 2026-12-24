@@ -25,6 +25,7 @@ import { approveFreeze, requestFreeze } from "./freezes";
 import { createManualMembership, extendManualMembership } from "./manual";
 import {
   MEMBERSHIP_STATUSES,
+  countPendingFreezes,
   getMemberDetail,
   getMembershipDetail,
   getMyMemberships,
@@ -116,6 +117,7 @@ describe("authorization", () => {
     getMemberDetail: () => getMemberDetail(MISSING_ID),
     listMemberships: () => listMemberships({}),
     listPendingFreezes: () => listPendingFreezes(),
+    countPendingFreezes: () => countPendingFreezes(),
     getMembershipDetail: () => getMembershipDetail(MISSING_ID),
     listPayments: () => listPayments({}),
   };
@@ -515,6 +517,82 @@ describe("listPendingFreezes", () => {
 
     signInAs(admin);
     expect((await listPendingFreezes()).freezes).toEqual([]);
+  });
+});
+
+describe("countPendingFreezes", () => {
+  async function pendingIds() {
+    return (await listPendingFreezes()).freezes.map((f) => f.id).sort();
+  }
+
+  it("counts requests that haven't started on running memberships, like the list", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createPlan();
+    const running = async () => {
+      const member = await createUser();
+      return { member, membership: await createOwnedMembership(member, plan, { currentPeriodEnd: at(60 * DAY) }) };
+    };
+
+    const requested = await running();
+    const open = await createFreeze(requested.membership.id, requested.member.id, { startsAt: at(10 * DAY) });
+    const lapsing = await running();
+    const lapsed = await createFreeze(lapsing.membership.id, lapsing.member.id, { startsAt: at(2 * DAY) });
+    const approved = await running();
+    await createFreeze(approved.membership.id, approved.member.id, { status: "APPROVED", decidedById: admin.id });
+    const rejected = await running();
+    await createFreeze(rejected.membership.id, rejected.member.id, { status: "REJECTED", decidedById: admin.id });
+    const cancelledOwner = await createUser();
+    const cancelled = await createOwnedMembership(cancelledOwner, plan, { status: "CANCELLED", currentPeriodEnd: at(60 * DAY) });
+    await createFreeze(cancelled.id, cancelledOwner.id);
+    const overOwner = await createUser();
+    const over = await createOwnedMembership(overOwner, plan, { startsAt: at(-31 * DAY), currentPeriodEnd: at(-HOUR) });
+    await createFreeze(over.id, overOwner.id);
+
+    signInAs(admin);
+    expect(await countPendingFreezes()).toBe(2);
+    expect(await pendingIds()).toEqual([open.id, lapsed.id].sort());
+
+    vi.setSystemTime(at(2 * DAY));
+    expect(await countPendingFreezes()).toBe(1);
+    expect(await pendingIds()).toEqual([open.id]);
+  });
+
+  it("drops a request once an admin decides it", async () => {
+    const { admin, member, membershipId } = await manualMembership({ plan: await createThreeMonthPlan() });
+    const { freezeId } = await requestFreeze({ userId: member.id, membershipId, firstDay: "2026-12-10", lastDay: "2026-12-12", category: "OTHER" });
+
+    signInAs(admin);
+    expect(await countPendingFreezes()).toBe(1);
+    await approveFreeze({ actorId: admin.id, freezeId });
+    expect(await countPendingFreezes()).toBe(0);
+  });
+
+  it("is not capped by the list's limit", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const owner = await createUser();
+    const plan = await createPlan();
+    await Promise.all(
+      Array.from({ length: 101 }, async () => {
+        const membership = await createMembership(owner.id, plan.id, { currentPeriodEnd: at(60 * DAY) });
+        await createFreeze(membership.id, owner.id);
+      }),
+    );
+
+    signInAs(admin);
+    expect((await listPendingFreezes()).freezes).toHaveLength(100);
+    expect(await countPendingFreezes()).toBe(101);
+  });
+
+  it("checks the role before it counts anything", async () => {
+    const member = await createUser();
+    const membership = await createOwnedMembership(member, await createPlan());
+    await createFreeze(membership.id, member.id);
+    const count = vi.spyOn(db.membershipFreeze, "count");
+
+    signInAs(member);
+    expect(await authErrorCode(countPendingFreezes())).toBe("FORBIDDEN");
+    expect(count).not.toHaveBeenCalled();
+    count.mockRestore();
   });
 });
 
