@@ -1,4 +1,4 @@
-import type { FreezeStatus, MembershipStatus, PaymentStatus, TrialKind } from "@/generated/prisma/client";
+import type { FreezeStatus, MembershipStatus, PaymentMethod, PaymentStatus, TrialKind } from "@/generated/prisma/client";
 import { formatMoney } from "@/lib/money";
 import type {
   JoinablePlan,
@@ -21,6 +21,7 @@ import {
   localDaysBetween,
   type LocalDate,
 } from "@/lib/time";
+import { PAYMENT_METHOD_LABELS } from "./labels";
 import { CONFLICT_REASON_MESSAGES, switchLossText } from "./messages";
 
 const DATE_ONLY = { dateStyle: "medium" } as const;
@@ -302,6 +303,90 @@ export function paymentCoversText(
   const isExtension = membershipPeriodStart !== null && payment.periodStart.getTime() > membershipPeriodStart.getTime();
   const firstDay = isExtension ? addDaysToDate(periodLastDay(payment.periodStart, timeZone), 1) : localDateOf(payment.periodStart, timeZone);
   return localDateRangeText(firstDay, periodLastDay(payment.periodEnd, timeZone));
+}
+
+// ─── Receipts ────────────────────────────────────────────────────────────────
+
+/** What a receipt shows of a payment: the same fields in the receipt email and on the receipt page. */
+export type ReceiptFields = {
+  /** The payment's id. */
+  receiptNumber: string;
+  planName: string | null;
+  amountCents: number;
+  currency: string;
+  method: PaymentMethod;
+  paidAt: Date;
+  periodStart: Date | null;
+  periodEnd: Date | null;
+  /** The membership's current period start, so an extension's covered days start the day after the previous end. */
+  membershipPeriodStart: Date | null;
+};
+
+/**
+ * A receipt's lines as term and value pairs: receipt number, plan, amount, method, paid on and the
+ * days covered. The plan and the days are left out when the payment has none.
+ */
+export function receiptLines(receipt: ReceiptFields, timeZone: string): (readonly [string, string])[] {
+  const { periodStart, periodEnd } = receipt;
+  return [
+    ["Receipt number", receipt.receiptNumber],
+    ...(receipt.planName ? [["Plan", receipt.planName] as const] : []),
+    ["Amount", formatMoney(receipt.amountCents, receipt.currency)],
+    ["Method", PAYMENT_METHOD_LABELS[receipt.method]],
+    ["Paid on", formatDay(receipt.paidAt, timeZone)],
+    ...(periodStart && periodEnd
+      ? [["Covers", paymentCoversText({ periodStart, periodEnd }, receipt.membershipPeriodStart, timeZone)] as const]
+      : []),
+  ];
+}
+
+type ReceiptCorrection = {
+  status: PaymentStatus;
+  amountCents: number;
+  amountRefundedCents: number;
+  currency: string;
+  voidedAt: Date | null;
+  refundedAt: Date | null;
+};
+
+/**
+ * The sentence at the top of a receipt whose payment was corrected or disputed: "This payment was
+ * voided on 12 Dec 2026, so it no longer counts as paid.", "US$10.00 of US$30.00 was refunded on
+ * 12 Dec 2026." Null for a payment that stands as paid.
+ */
+export function receiptNotice(payment: ReceiptCorrection, timeZone: string): string | null {
+  const on = (at: Date | null) => (at ? ` on ${formatDay(at, timeZone)}` : "");
+  const refunded = formatMoney(payment.amountRefundedCents, payment.currency);
+  switch (payment.status) {
+    case "VOIDED":
+      return `This payment was voided${on(payment.voidedAt)}, so it no longer counts as paid.`;
+    case "REFUNDED":
+      return `The full amount, ${refunded}, was refunded${on(payment.refundedAt)}.`;
+    case "PARTIALLY_REFUNDED":
+      return `${refunded} of ${formatMoney(payment.amountCents, payment.currency)} was refunded${on(payment.refundedAt)}.`;
+    case "DISPUTED":
+      return "This payment is disputed with the card issuer.";
+    default:
+      return null;
+  }
+}
+
+/**
+ * The visually hidden text after a payment row's "Receipt" link: " for US$135.00, paid 12 Dec 2026,
+ * 14:05", with the payer first where a list mixes members (" for Dana Haddad, US$135.00, …"). The
+ * paid time keeps two payments on one day apart.
+ */
+export function receiptLinkContext(
+  payment: { amountCents: number; currency: string; paidAt: Date | null },
+  timeZone: string,
+  payerName?: string,
+): string {
+  const parts = [
+    ...(payerName ? [payerName] : []),
+    formatMoney(payment.amountCents, payment.currency),
+    ...(payment.paidAt ? [`paid ${formatLocal(payment.paidAt, timeZone)}`] : []),
+  ];
+  return ` for ${parts.join(", ")}`;
 }
 
 // ─── Plan prices ─────────────────────────────────────────────────────────────

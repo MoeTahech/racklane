@@ -1,9 +1,13 @@
 import "server-only";
-import type { PaymentMethod } from "@/generated/prisma/client";
 import { APP_NAME } from "@/lib/brand";
-import { formatDay, formatPeriodEnd, formatPeriodEndDay, freezeDaysText, paymentCoversText } from "@/lib/memberships-ui/display";
-import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
-import { formatMoney } from "@/lib/money";
+import {
+  formatDay,
+  formatPeriodEnd,
+  formatPeriodEndDay,
+  freezeDaysText,
+  receiptLines,
+  type ReceiptFields,
+} from "@/lib/memberships-ui/display";
 import { render, type EmailContent } from "./templates";
 
 const ACTION_LABEL = "Open your membership";
@@ -86,39 +90,12 @@ export function partnerJoinedEmail(input: Common & { partnerName: string; planNa
   });
 }
 
-export function paymentReceiptEmail(
-  input: Common & {
-    /** The payment's id. */
-    receiptNumber: string;
-    planName: string;
-    amountCents: number;
-    currency: string;
-    method: PaymentMethod;
-    paidAt: Date;
-    periodStart: Date;
-    periodEnd: Date;
-    /** The membership's current period start, so an extension's covered days start the day after the previous end. */
-    membershipPeriodStart: Date | null;
-  },
-): EmailContent {
+/** The payment receipt; its lines come from `receiptLines`, which the receipt page shares. */
+export function paymentReceiptEmail(input: Common & ReceiptFields): EmailContent {
   return layout(input, {
     subject: "Your payment receipt",
     paragraphs: ["We recorded your payment. Keep this email as your receipt."],
-    details: [
-      ["Receipt number", input.receiptNumber],
-      ["Plan", input.planName],
-      ["Amount", formatMoney(input.amountCents, input.currency)],
-      ["Method", PAYMENT_METHOD_LABELS[input.method]],
-      ["Paid on", formatDay(input.paidAt, input.timeZone)],
-      [
-        "Covers",
-        paymentCoversText(
-          { periodStart: input.periodStart, periodEnd: input.periodEnd },
-          input.membershipPeriodStart,
-          input.timeZone,
-        ),
-      ],
-    ],
+    details: receiptLines(input, input.timeZone),
   });
 }
 

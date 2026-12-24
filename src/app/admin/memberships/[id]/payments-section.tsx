@@ -1,12 +1,21 @@
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { SectionHeader } from "@/components/page-header";
+import { ReceiptLink } from "@/components/receipt-link";
 import { PaymentStatusBadge } from "@/components/status-badge";
 import type { MembershipStatus } from "@/generated/prisma/client";
-import { correctionEffect, formatDay, paymentButtonContext, paymentCoversText, paymentHistoryLines } from "@/lib/memberships-ui/display";
+import {
+  correctionEffect,
+  formatDay,
+  paymentButtonContext,
+  paymentCoversText,
+  paymentHistoryLines,
+  receiptLinkContext,
+} from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import type { MembershipDetailPayment } from "@/lib/services/memberships/queries";
+import { hasReceipt } from "@/lib/services/memberships/rules";
 import { RefundPaymentButton, VoidPaymentButton } from "../row-actions";
 
 type CorrectedMembership = { status: MembershipStatus; currentPeriodStart: Date };
@@ -36,6 +45,11 @@ function PaymentSummary({
       {payment.periodStart && payment.periodEnd ? (
         <p className="text-muted-foreground">
           Covers {paymentCoversText({ periodStart: payment.periodStart, periodEnd: payment.periodEnd }, membershipPeriodStart, timeZone)}
+        </p>
+      ) : null}
+      {hasReceipt(payment) ? (
+        <p>
+          <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone)} />
         </p>
       ) : null}
     </div>

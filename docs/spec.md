@@ -408,6 +408,23 @@ reminder job.
 
 - The receipt shows no reference, note or recorder, in line with "Members never see who recorded
   a payment".
+- **Printable receipt.** `/receipts/[paymentId]` shows one payment's receipt to its payer and to
+  admins, with the email's lines (receipt number, plan, amount, method, paid on, days covered) plus
+  the gym's name (`GymSettings.name`) and the payer's name. A "Print" button opens the browser's
+  print window, whose "Save as PDF" gives a PDF; there is no PDF file of our own. Printed, only the
+  receipt shows (no header, menus, buttons or links), in black on white, on one A4 or Letter page.
+  - Only payments that collected money have one: pending and failed payments don't. A voided,
+    refunded, partly refunded or disputed payment says so at the top in words, with the date and
+    the refunded amount, on paper too.
+  - A malformed id, an unknown payment, a pending or failed one and someone else's payment all
+    give the same not-found page. A Couples partner is not the payer and gets not found too.
+  - Never the reference, the note, who recorded or corrected the payment, or why, for admins too.
+  - Linked as "Receipt" from the member's payment history and from each payment on the admin
+    membership page and the Payments page.
+  - The page reads the payment as stored now, the email as it was sent. An approved freeze that
+    starts inside a payment's period moves that period's end (and the start of later payments), and
+    cancelling the freeze moves it back, so after a freeze the page's "Covers" can differ from the
+    email's. The page is the current record.
 - **Ending reminder rule.** A running (active, not overdue) manual membership on a recurring base
   plan gets one reminder per seat when its period's last local day is today to 3 days ahead. Day 3
   is the usual send day; days 2 to 0 catch up after a missed run or a failed send. Trials, Day

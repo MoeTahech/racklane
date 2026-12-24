@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_NAME } from "@/lib/brand";
+import { receiptLines } from "@/lib/memberships-ui/display";
 import {
   freezeApprovedEmail,
   freezeRejectedEmail,
@@ -169,6 +170,13 @@ describe("paymentReceiptEmail", () => {
       periodEnd: new Date("2027-02-19T21:00:00Z"),
     });
     expect(email.text).toContain("Covers: 21 Jan to 19 Feb 2027");
+  });
+
+  it("has the receipt page's lines, from the shared receiptLines", () => {
+    const email = paymentReceiptEmail(input);
+    for (const [term, value] of receiptLines(input, timeZone)) {
+      expect(email.text).toContain(`${term}: ${value}`);
+    }
   });
 
   it("shows no reference, note or recorder", () => {

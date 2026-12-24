@@ -17,11 +17,12 @@ import type {
 import type { AppRole } from "@/lib/auth/constants";
 import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import type { ReceiptFields } from "@/lib/memberships-ui/display";
 import { userListQuery } from "@/lib/services/users";
 import { addDaysZoned, localDateOf, localDaysBetween, startOfZonedDay, zonedParts } from "@/lib/time";
 import { correctionOptions, LATEST_VALID_PAYMENT_ORDER, type CorrectionOptions } from "./corrections";
 import { FREEZE_LEAD_DAYS } from "./freezes";
-import { getGymClock, VALID_PAYMENT_STATUSES } from "./internal";
+import { DEFAULT_TIME_ZONE, getGymClock, VALID_PAYMENT_STATUSES } from "./internal";
 import {
   computePeriod,
   cooldownOutlastsPeriod,
@@ -36,6 +37,7 @@ import {
   isUsableAt,
   openBaseReplacement,
   partnerAvailableFrom,
+  RECEIPT_PAYMENT_STATUSES,
   remainingUsableDays,
   type FreezeWindow,
   type GymClock,
@@ -528,6 +530,85 @@ export async function listJoinablePlans(): Promise<JoinablePlan[]> {
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: { ...planSummarySelect, description: true },
   });
+}
+
+// ─── Receipts (payer or admin) ───────────────────────────────────────────────
+
+export type PaymentReceipt = ReceiptFields & {
+  status: PaymentStatus;
+  amountRefundedCents: number;
+  voidedAt: Date | null;
+  refundedAt: Date | null;
+  membershipId: string | null;
+  payerName: string;
+  /** `GymSettings.name`; null only before the settings are seeded. */
+  gymName: string | null;
+  /** The signed-in user made the payment, as opposed to an admin viewing someone else's. */
+  viewerIsPayer: boolean;
+  timeZone: string;
+};
+
+/**
+ * One payment's receipt, for the payer or an admin. Null for a malformed id, an unknown payment,
+ * a pending or failed one, and someone else's payment (a Couples partner's view of the owner's
+ * payment too), so a page can't tell them apart. Never selects the reference, the note, who
+ * recorded or corrected the payment, or why.
+ */
+export async function getPaymentReceipt(paymentId: string): Promise<PaymentReceipt | null> {
+  const user = await requireUser();
+  const parsed = z.uuid().safeParse(paymentId);
+  if (!parsed.success) return null;
+
+  const [payment, settings] = await Promise.all([
+    db.payment.findFirst({
+      where: {
+        id: parsed.data,
+        status: { in: [...RECEIPT_PAYMENT_STATUSES] },
+        paidAt: { not: null },
+        ...(user.role === "ADMIN" ? {} : { userId: user.id }),
+      },
+      select: {
+        id: true,
+        userId: true,
+        membershipId: true,
+        method: true,
+        status: true,
+        amountCents: true,
+        amountRefundedCents: true,
+        currency: true,
+        periodStart: true,
+        periodEnd: true,
+        paidAt: true,
+        voidedAt: true,
+        refundedAt: true,
+        user: { select: { name: true } },
+        membership: { select: { currentPeriodStart: true, plan: { select: { name: true } } } },
+      },
+    }),
+    db.gymSettings.findUnique({ where: { id: 1 }, select: { name: true, timeZone: true } }),
+  ]);
+  if (!payment?.paidAt) return null;
+
+  return {
+    receiptNumber: payment.id,
+    planName: payment.membership?.plan.name ?? null,
+    amountCents: payment.amountCents,
+    currency: payment.currency,
+    method: payment.method,
+    paidAt: payment.paidAt,
+    periodStart: payment.periodStart,
+    periodEnd: payment.periodEnd,
+    membershipPeriodStart: payment.membership?.currentPeriodStart ?? null,
+    status: payment.status,
+    amountRefundedCents: payment.amountRefundedCents,
+    voidedAt: payment.voidedAt,
+    refundedAt: payment.refundedAt,
+    membershipId: payment.membershipId,
+    payerName: payment.user.name,
+    gymName: settings?.name ?? null,
+    viewerIsPayer: payment.userId === user.id,
+    timeZone: settings?.timeZone ?? DEFAULT_TIME_ZONE,
+  };
 }
 
 // ─── Admin: members ──────────────────────────────────────────────────────────

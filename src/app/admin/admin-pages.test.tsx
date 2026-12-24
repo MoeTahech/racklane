@@ -145,6 +145,38 @@ describe("admin member detail payments", () => {
   });
 });
 
+describe("admin payments receipt links", () => {
+  it("links each payment to its receipt, naming the member so links in the list differ", async () => {
+    session.user = sessionUser("ADMIN");
+    const other = await createUser({ name: "Omar Other" });
+    const otherMembership = await createOwnedMembership(other, await createPlan());
+    const { id: otherPaymentId } = await createManualPayment(otherMembership, other.id);
+    await db.payment.create({
+      data: { membershipId: otherMembership.id, userId: other.id, method: "STRIPE", status: "PENDING", amountCents: 3000 },
+    });
+
+    const root = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({}) }));
+    const links = findAll(root, (element) => element.tag === "a" && String(element.attrs.href).startsWith("/receipts/"));
+    const names = new Map(links.map((link) => [link.attrs.href, textOf(link)]));
+    const [ginaPayment] = await db.payment.findMany({ where: { userId: target.memberId } });
+    expect([...names.keys()].sort()).toEqual([`/receipts/${ginaPayment.id}`, `/receipts/${otherPaymentId}`].sort());
+    expect(names.get(`/receipts/${ginaPayment.id}`)).toMatch(/^Receipt for Gina Guarded, US\$30\.00, paid /);
+    expect(names.get(`/receipts/${otherPaymentId}`)).toMatch(/^Receipt for Omar Other, US\$30\.00, paid /);
+  });
+});
+
+describe("admin membership receipt links", () => {
+  it("links the membership's payment to its receipt", async () => {
+    session.user = sessionUser("ADMIN");
+    const [payment] = await db.payment.findMany({ where: { membershipId: target.membershipId } });
+
+    const root = renderMarkup(await MembershipDetailView({ params: Promise.resolve({ id: target.membershipId }) }));
+    const table = find(root, byAttr("aria-label", "Payments"));
+    const link = find(table!, (element) => element.tag === "a" && element.attrs.href === `/receipts/${payment.id}`);
+    expect(textOf(link!)).toMatch(/^Receipt for US\$30\.00, paid /);
+  });
+});
+
 describe("admin record payment plan list", () => {
   it("shows a monthly plan's price with /month and a longer plan's without", async () => {
     session.user = sessionUser("ADMIN");

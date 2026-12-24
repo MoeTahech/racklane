@@ -15,6 +15,7 @@ import {
   freezeDaysLeft,
   freezeDisplayStatus,
   freezeLocalDays,
+  hasReceipt,
   isAutoRenewing,
   isEnded,
   isOverdue,
@@ -795,5 +796,21 @@ describe("cooldownOutlastsPeriod", () => {
 
   it("is true when the cooldown ends after the period", () => {
     expect(cooldownOutlastsPeriod(availableFrom, new Date(availableFrom.getTime() - 1))).toBe(true);
+  });
+});
+
+describe("hasReceipt", () => {
+  const paidAt = new Date("2026-12-02T08:00:00.000Z");
+
+  it.each(["SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED", "VOIDED", "DISPUTED"] as const)("gives a %s payment a receipt", (status) => {
+    expect(hasReceipt({ status, paidAt })).toBe(true);
+  });
+
+  it.each(["PENDING", "FAILED"] as const)("gives a %s payment none, since it never collected money", (status) => {
+    expect(hasReceipt({ status, paidAt })).toBe(false);
+  });
+
+  it("gives a payment without its paid-at time none", () => {
+    expect(hasReceipt({ status: "SUCCEEDED", paidAt: null })).toBe(false);
   });
 });

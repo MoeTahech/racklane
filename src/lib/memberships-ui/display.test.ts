@@ -32,6 +32,9 @@ import {
   paymentHistoryLines,
   planPriceText,
   primaryMemberAction,
+  receiptLines,
+  receiptLinkContext,
+  receiptNotice,
   recordPaymentNotice,
   refundEffectText,
 } from "./display";
@@ -539,6 +542,100 @@ describe("paymentCoversText", () => {
 
   it("uses the start's day without a membership", () => {
     expect(paymentCoversText({ periodStart: firstEnd, periodEnd: extensionEnd }, null, TZ)).toBe("26 Dec 2026 to 26 Jan 2027");
+  });
+});
+
+describe("receiptLines", () => {
+  const membershipStart = new Date("2026-11-26T12:37:00.000Z");
+  const firstEnd = new Date("2026-12-26T19:00:00.000Z");
+  const receipt = {
+    receiptNumber: "0197a3c2-1111-7000-8000-000000000001",
+    planName: "Basic",
+    amountCents: 3000,
+    currency: "usd",
+    method: "BANK_TRANSFER",
+    paidAt: membershipStart,
+    periodStart: membershipStart,
+    periodEnd: firstEnd,
+    membershipPeriodStart: membershipStart,
+  } as const;
+
+  it("lists the number, plan, amount, method, paid day and covered days in that order", () => {
+    expect(receiptLines(receipt, TZ)).toEqual([
+      ["Receipt number", "0197a3c2-1111-7000-8000-000000000001"],
+      ["Plan", "Basic"],
+      ["Amount", "US$30.00"],
+      ["Method", "Bank transfer"],
+      ["Paid on", "26 Nov 2026"],
+      ["Covers", "26 Nov to 26 Dec 2026"],
+    ]);
+  });
+
+  it("starts an extension's covered days the day after the previous end", () => {
+    const lines = receiptLines({ ...receipt, periodStart: firstEnd, periodEnd: new Date("2027-01-26T19:00:00.000Z") }, TZ);
+    expect(lines).toContainEqual(["Covers", "27 Dec 2026 to 26 Jan 2027"]);
+  });
+
+  it("leaves out the plan and the covered days when the payment has none", () => {
+    const terms = receiptLines({ ...receipt, planName: null, periodStart: null, periodEnd: null }, TZ).map(([term]) => term);
+    expect(terms).toEqual(["Receipt number", "Amount", "Method", "Paid on"]);
+  });
+});
+
+describe("receiptNotice", () => {
+  const payment = {
+    status: "SUCCEEDED",
+    amountCents: 3000,
+    amountRefundedCents: 0,
+    currency: "usd",
+    voidedAt: null,
+    refundedAt: null,
+  } as const;
+  const dec12 = new Date("2026-12-12T09:00:00.000Z");
+
+  it("says nothing for a payment that stands as paid", () => {
+    expect(receiptNotice(payment, TZ)).toBeNull();
+  });
+
+  it("names the day a payment was voided", () => {
+    expect(receiptNotice({ ...payment, status: "VOIDED", voidedAt: dec12 }, TZ)).toBe(
+      "This payment was voided on 12 Dec 2026, so it no longer counts as paid.",
+    );
+  });
+
+  it("names the refunded amount and day, in full or in part", () => {
+    expect(receiptNotice({ ...payment, status: "REFUNDED", amountRefundedCents: 3000, refundedAt: dec12 }, TZ)).toBe(
+      "The full amount, US$30.00, was refunded on 12 Dec 2026.",
+    );
+    expect(receiptNotice({ ...payment, status: "PARTIALLY_REFUNDED", amountRefundedCents: 1250, refundedAt: dec12 }, TZ)).toBe(
+      "US$12.50 of US$30.00 was refunded on 12 Dec 2026.",
+    );
+  });
+
+  it("uses the gym's day, not the UTC one", () => {
+    const lateEvening = new Date("2026-12-12T22:30:00.000Z");
+    expect(receiptNotice({ ...payment, status: "VOIDED", voidedAt: lateEvening }, TZ)).toContain("on 13 Dec 2026");
+  });
+
+  it("flags a disputed payment", () => {
+    expect(receiptNotice({ ...payment, status: "DISPUTED" }, TZ)).toBe("This payment is disputed with the card issuer.");
+  });
+});
+
+describe("receiptLinkContext", () => {
+  const payment = { amountCents: 13500, currency: "usd", paidAt: new Date("2026-12-12T12:05:00.000Z") };
+
+  it("names the amount and the paid time after the visible word", () => {
+    expect(receiptLinkContext(payment, TZ)).toBe(" for US$135.00, paid 12 Dec 2026, 14:05");
+  });
+
+  it("names the payer first where a list mixes members", () => {
+    expect(receiptLinkContext(payment, TZ, "Dana Haddad")).toBe(" for Dana Haddad, US$135.00, paid 12 Dec 2026, 14:05");
+  });
+
+  it("keeps two payments on one day apart by their time", () => {
+    const later = { ...payment, paidAt: new Date("2026-12-12T15:40:00.000Z") };
+    expect(receiptLinkContext(later, TZ)).not.toBe(receiptLinkContext(payment, TZ));
   });
 });
 

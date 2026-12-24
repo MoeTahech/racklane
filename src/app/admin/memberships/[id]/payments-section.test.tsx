@@ -128,3 +128,26 @@ describe("PaymentsSection", () => {
     expect(hidden.map((span) => span && textOf(span))).toEqual([" payment, US$30.00, 2 Nov 2026", " payment, US$30.00, 2 Nov 2026"]);
   });
 });
+
+describe("PaymentsSection receipt links", () => {
+  function receiptLinks(root: ReturnType<typeof render>) {
+    return findAll(root, (element) => element.tag === "a" && String(element.attrs.href).startsWith("/receipts/"));
+  }
+
+  it("links each paid, voided or refunded payment to its receipt, with a distinct name after the visible word", () => {
+    const later = payment({ id: "later", paidAt: new Date(PERIOD_START.getTime() + 3_600_000) });
+    const root = render([payment({ id: "paid" }), later, VOIDED, REFUNDED]);
+    const links = receiptLinks(root);
+    expect(links.map((link) => link.attrs.href)).toEqual(["/receipts/paid", "/receipts/later", "/receipts/voided", "/receipts/refunded"]);
+    const names = links.map(textOf);
+    expect(names.every((name) => name.startsWith("Receipt for US$30.00, paid 2 Nov 2026, "))).toBe(true);
+    expect(names[0]).not.toBe(names[1]);
+    expect(links.map((link) => classesOf(find(link, byTag("span")))))
+      .toEqual(links.map(() => ["sr-only"]));
+  });
+
+  it("gives a pending or failed payment no receipt link", () => {
+    const root = render([payment({ id: "pending", status: "PENDING" }), payment({ id: "failed", status: "FAILED" })]);
+    expect(receiptLinks(root)).toEqual([]);
+  });
+});
