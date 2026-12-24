@@ -26,6 +26,8 @@ export const RATE_LIMIT_POLICIES = {
   trialStartIp: { limit: 10, windowSeconds: DAY },
   /** Per membership owner; couples invite sends and resends together. */
   membershipInvite: { limit: 10, windowSeconds: DAY },
+  /** Per user; every two-factor change that asks for the password, spent before the password is checked. */
+  twoFactorChange: { limit: 5, windowSeconds: 15 * MINUTE },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitPolicy = keyof typeof RATE_LIMIT_POLICIES;
@@ -36,6 +38,11 @@ export const AUTH_IP_RULES = {
   "/sign-up/email": { window: HOUR, max: 5 },
   "/request-password-reset": { window: HOUR, max: 10 },
   "/reset-password": { window: 15 * MINUTE, max: 10 },
+  // Reveals whether the current password is right.
+  "/change-password": { window: 15 * MINUTE, max: 10 },
+  "/two-factor/enable": { window: 15 * MINUTE, max: 10 },
+  "/two-factor/verify-totp": { window: 15 * MINUTE, max: 20 },
+  "/two-factor/verify-backup-code": { window: 15 * MINUTE, max: 20 },
 } as const;
 
 const REDIS_TIMEOUT_MS = 1000;

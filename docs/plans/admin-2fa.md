@@ -236,3 +236,81 @@ account-anonymizing feature must also delete the `two_factors` row.
 - **Database access beats 2FA**: the script needs only `DATABASE_URL` and the app's env.
 - **The setup transaction relies on plugin internals** (it sets the flag through `updateUser`). The
   step 2 tests fail if a Better Auth upgrade changes that; the version is pinned.
+
+## Notes from step 2
+
+Written 2026-12-25, for the later steps. Checked against the code and the Better Auth 1.7.27 source.
+
+### Error codes at the code step (step 3 maps these)
+
+With 2FA on, a right password answers 200 `{ twoFactorRedirect: true, twoFactorMethods: ["totp"] }` and
+no session. Then `/two-factor/verify-totp` and `/two-factor/verify-backup-code` can answer:
+
+| Status | Code | When | Show |
+|---|---|---|---|
+| 401 | `INVALID_CODE` | Wrong app code | Field error |
+| 401 | `INVALID_BACKUP_CODE` | Wrong or already used recovery code | Field error |
+| 401 | `INVALID_TWO_FACTOR_COOKIE` | No challenge, or it expired (10 minutes) or is used up. Also the loser of two submits at once | Back to the password |
+| 400 | `TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE` | 6th try on one challenge, even with a right code | Back to the password |
+| 429 | `ACCOUNT_TEMPORARILY_LOCKED` | Any try, right or wrong, for 15 minutes after 10 wrong codes in a row (app and recovery codes count together) | Back to the password, saying it is locked |
+| 429 | none | IP limit: 20 per 15 minutes on each endpoint | Form message, as for other limits |
+| 403 | `ALREADY_SIGNED_IN` | The browser already has a session, e.g. from another tab | `hardNavigate(next)` |
+| 400 | `TOTP_NOT_ENABLED`, `BACKUP_CODES_NOT_ENABLED` | The secret is missing (for app codes, also unverified) | Back to the password |
+| 409 | none | The recovery codes changed during the request. The challenge can't be used again | Back to the password |
+| 400 | `OPTION_NOT_ALLOWED` | `trustDevice` or `disableSession` was sent. Our form never sends them | Generic error |
+| 400 | `VALIDATION_ERROR` | `code` is missing or not text. Our schema catches it first | Generic error |
+| 500 | none, or `FAILED_TO_…` | Server failure, e.g. an unreadable secret after a secret change, or a recovery code that couldn't be recorded. In the second case the code and the challenge are spent | Generic error |
+
+- Check the code before the status: the lock and the IP limit are both 429.
+- The 10th wrong code still answers `INVALID_CODE` or `INVALID_BACKUP_CODE`; the lock shows on the next
+  try. While locked, the password step works as usual, so the lock only shows at the code step.
+
+Setup only, so for **step 4**, not step 3:
+
+| Status | Code | Endpoint and when |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | `enable`: signed out |
+| 403 | `NOT_ADMIN` | `enable`: not an admin. `verify-totp`: demoted or anonymized before confirming |
+| 400 | `ALREADY_ENABLED` | `enable`: 2FA is on. `verify-totp`: another request turned it on first |
+| 400 | `INVALID_PASSWORD` | `enable`: wrong password |
+| 429 | none | `enable`: 10 per IP, or 5 per user (`twoFactorChange`), per 15 minutes |
+| 401 | `INVALID_CODE` | `verify-totp`: wrong code |
+| 400 | `TOTP_NOT_ENABLED` | `verify-totp`: setup was never started |
+| 400 | `SETUP_NOT_STARTED` | `verify-totp`: the unverified secret disappeared during the request |
+| 401 | `SESSION_ENDED` | `verify-totp`: the session ended during the request, e.g. by a password reset |
+| 403 | `TWO_FACTOR_SETUP_REFUSED` | The flag was set any other way. No screen can cause it |
+
+### Differences from the plan
+
+- `sessionUser(row)` (`tests/support/session-user.ts`) came forward from step 6, in its own commit.
+  Step 6 still adds 2FA by default to `createUser` admins.
+- `enable` is also refused while 2FA is on, before the password is checked; the plugin's own answer
+  would reveal whether the password is right.
+- Setup rechecks more under the user lock than the ADMIN role: not anonymized, 2FA not already on, the
+  session still exists, an unverified secret exists.
+- `trustDevice` and `disableSession` are refused through `auth.api` too, not only over HTTP.
+- `tooManyRequests` moved from `server.ts` to `src/lib/auth/api-errors.ts` to avoid an import cycle.
+  `src/lib/services/two-factor.test.ts` is an extra test file.
+- **For step 5:** `auth.api.enableTwoFactor` doesn't spend `twoFactorChange`, so our actions must.
+  `auth.api.disableTwoFactor` works but writes no audit row, so use our own transaction.
+
+### Remaining risk for step 8: unmarked sessions and Better Auth's own endpoints
+
+Our code treats an unmarked session of a user with 2FA as signed out, but Better Auth's endpoints don't
+check the mark. Such a session comes from a sign-in that overlapped setup, a sign-in during a rollback,
+or `/change-password` with `revokeOtherSessions`. Normal sign-in never leaves one.
+
+**It can:**
+- read the user's name, email, role and 2FA flag (`/get-session`), and the sign-in method
+  (`/list-accounts`);
+- list the user's sessions with IP, browser and token for its first 24 hours (`/list-sessions`). A
+  token alone is no use: the cookie must be signed with `BETTER_AUTH_SECRET`;
+- end any or all of the user's sessions (`/revoke-session`, `/revoke-sessions`,
+  `/revoke-other-sessions`);
+- change the name and image (`/update-user`);
+- change the password, but only with the current one (`/change-password`, 10 tries per IP per 15 minutes).
+
+**It can't:**
+- open any page or run any action of ours that needs sign-in, so it has no admin or member access;
+- mark itself, change the role or email, or delete the account;
+- turn 2FA off or on, read the secret, get new recovery codes, or test codes (404, 400 or 403).

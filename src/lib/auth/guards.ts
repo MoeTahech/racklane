@@ -7,6 +7,7 @@ export type SessionUser = {
   name: string;
   email: string;
   role: AppRole;
+  twoFactorEnabled: boolean;
 };
 
 export type SessionSource = () => Promise<SessionUser | null>;

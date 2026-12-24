@@ -5,6 +5,7 @@ import { cache } from "react";
 import { ROLES, type AppRole } from "./constants";
 import { createGuards, type SessionUser } from "./guards";
 import { auth } from "./server";
+import { isUsableSession } from "./two-factor";
 
 export { AuthError, isAuthError, type SessionUser } from "./guards";
 
@@ -20,9 +21,9 @@ const readSessionUser = cache(async (): Promise<SessionUser | null> => {
   // compares expiry with the current time; io() keeps it out of prerenders (a no-op in cached scopes).
   await io();
   const session = await auth.api.getSession({ headers: requestHeaders });
-  if (!session) return null;
-  const { id, name, email, role } = session.user;
-  return { id, name, email, role: toAppRole(role) };
+  if (!session || !isUsableSession(session)) return null;
+  const { id, name, email, role, twoFactorEnabled } = session.user;
+  return { id, name, email, role: toAppRole(role), twoFactorEnabled: twoFactorEnabled === true };
 });
 
 /** Uncached session read that returns null when signed out; safe for authorization decisions. */
