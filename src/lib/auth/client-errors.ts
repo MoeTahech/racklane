@@ -24,6 +24,58 @@ export function describeAuthError(error: ClientError, fallback = GENERIC_ERROR_M
   return fallback;
 }
 
+/**
+ * Awaits an `authClient` call. A dropped connection rejects instead of returning an error; this
+ * returns it as one without a status or code, so a form never stays pending.
+ */
+export async function authResult<T extends { data: unknown; error: unknown }>(
+  call: Promise<T>,
+): Promise<T | { data: null; error: { status?: undefined; code?: undefined } }> {
+  try {
+    return await call;
+  } catch {
+    return { data: null, error: {} };
+  }
+}
+
+export type TwoFactorFailure =
+  | { kind: "field"; message: string }
+  /** The challenge can't be used again: the user has to enter the password again. */
+  | { kind: "restart"; message: string }
+  /** This browser already has a session, e.g. from another tab. */
+  | { kind: "signed-in" }
+  | { kind: "form"; message: string };
+
+const CODE_NOT_CHECKED = "We couldn't check your code. Enter your password to try again.";
+
+const TWO_FACTOR_FAILURES: Partial<Record<string, TwoFactorFailure>> = {
+  INVALID_CODE: { kind: "field", message: "That code isn't right. Enter the code your app shows now." },
+  INVALID_BACKUP_CODE: {
+    kind: "field",
+    message: "That code isn't right or was already used. Upper and lower case matter.",
+  },
+  INVALID_TWO_FACTOR_COOKIE: { kind: "restart", message: "Your sign-in has expired. Enter your password again." },
+  TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: {
+    kind: "restart",
+    message: "Too many wrong codes. Enter your password again to get more tries.",
+  },
+  ACCOUNT_TEMPORARILY_LOCKED: {
+    kind: "restart",
+    message: "Your account is locked for up to 15 minutes after too many wrong codes. Wait, then sign in again.",
+  },
+  ALREADY_SIGNED_IN: { kind: "signed-in" },
+  TOTP_NOT_ENABLED: { kind: "restart", message: CODE_NOT_CHECKED },
+  BACKUP_CODES_NOT_ENABLED: { kind: "restart", message: CODE_NOT_CHECKED },
+};
+
+/** Where a refused code at sign-in shows. The code comes before the status: the lock and the IP limit are both 429. */
+export function twoFactorFailure(error: ClientError): TwoFactorFailure {
+  const known = error?.code ? TWO_FACTOR_FAILURES[error.code] : undefined;
+  if (known) return known;
+  if (error?.status === 409) return { kind: "restart", message: CODE_NOT_CHECKED };
+  return { kind: "form", message: describeAuthError(error) };
+}
+
 export type ResetPasswordFailure =
   | { kind: "breached" }
   | { kind: "link-invalid" }

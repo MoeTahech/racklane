@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  authResult,
   BREACHED_PASSWORD_MESSAGE,
   describeAuthError,
   GENERIC_ERROR_MESSAGE,
@@ -8,7 +9,62 @@ import {
   isRateLimited,
   RATE_LIMITED_MESSAGE,
   resetPasswordFailure,
+  twoFactorFailure,
 } from "./client-errors";
+
+describe("authResult", () => {
+  it("passes a result through", async () => {
+    const result = { data: null, error: { status: 401, code: "INVALID_CODE" } };
+    await expect(authResult(Promise.resolve(result))).resolves.toBe(result);
+  });
+
+  it("turns a dropped connection into an error with the retry message", async () => {
+    const { data, error } = await authResult(Promise.reject<{ data: null; error: null }>(new TypeError("Failed to fetch")));
+    expect(data).toBeNull();
+    expect(error).toEqual({});
+    expect(twoFactorFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });
+  });
+});
+
+describe("twoFactorFailure", () => {
+  it.each([
+    [401, "INVALID_CODE", /isn't right/],
+    [401, "INVALID_BACKUP_CODE", /already used/],
+  ])("shows %i %s on the field", (status, code, message) => {
+    expect(twoFactorFailure({ status, code })).toEqual({ kind: "field", message: expect.stringMatching(message) as string });
+  });
+
+  it.each([
+    [401, "INVALID_TWO_FACTOR_COOKIE", /expired/],
+    [400, "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE", /Too many wrong codes/],
+    [400, "TOTP_NOT_ENABLED", /couldn't check/],
+    [400, "BACKUP_CODES_NOT_ENABLED", /couldn't check/],
+    [409, undefined, /couldn't check/],
+  ])("goes back to the password for %i %s", (status, code, message) => {
+    expect(twoFactorFailure({ status, code })).toEqual({ kind: "restart", message: expect.stringMatching(message) as string });
+  });
+
+  it("tells the lock from the IP limit, which are both 429", () => {
+    expect(twoFactorFailure({ status: 429, code: "ACCOUNT_TEMPORARILY_LOCKED" })).toEqual({
+      kind: "restart",
+      message: expect.stringMatching(/locked for up to 15 minutes/) as string,
+    });
+    expect(twoFactorFailure({ status: 429 })).toEqual({ kind: "form", message: RATE_LIMITED_MESSAGE });
+  });
+
+  it("carries on when this browser is already signed in", () => {
+    expect(twoFactorFailure({ status: 403, code: "ALREADY_SIGNED_IN" })).toEqual({ kind: "signed-in" });
+  });
+
+  it.each([
+    { status: 400, code: "OPTION_NOT_ALLOWED" },
+    { status: 400, code: "VALIDATION_ERROR" },
+    { status: 500 },
+    { status: 500, code: "FAILED_TO_CREATE_SESSION" },
+  ])("shows the generic error for %j", (error) => {
+    expect(twoFactorFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });
+  });
+});
 
 describe("isBreachedPasswordError", () => {
   it("matches Better Auth's PASSWORD_COMPROMISED code", () => {

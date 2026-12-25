@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RecoveryCodeField } from "@/components/code-fields";
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
 import { ResetPasswordForm } from "./reset-password/reset-password-form";
 import { SignInForm } from "./sign-in/sign-in-form";
+import { TwoFactorStep } from "./sign-in/two-factor-step";
 import SignUpPage from "./sign-up/page";
 import { SignUpForm } from "./sign-up/sign-up-form";
 
@@ -78,6 +80,39 @@ describe("reset-password form", () => {
     const region = find(renderMarkup(<ResetPasswordForm />), (el) => el.attrs.tabindex === "-1");
     expect(region).toBeDefined();
     expect(textOf(find(region!, byAttr("role", "alert"))!)).toBe("This reset link is invalid or has expired.");
+  });
+});
+
+describe("sign-in code step", () => {
+  const root = () => renderMarkup(<TwoFactorStep next={NEXT} onRestart={() => {}} />);
+
+  it("starts with the app code, under a heading that can take focus", () => {
+    const heading = find(root(), byTag("h1"))!;
+    expect(textOf(heading)).toBe("Enter your code");
+    expect(heading.attrs.tabindex).toBe("-1");
+    const buttons = findAll(root(), byTag("button"));
+    expect(buttons.map((button) => [button.attrs.type, textOf(button)])).toEqual([
+      ["submit", "Sign in"],
+      ["button", "Use a recovery code"],
+    ]);
+  });
+
+  it("asks for a one-time code on a numeric keyboard, with room for a pasted space", () => {
+    const input = find(root(), byAttr("name", "code"))!;
+    expect(input.attrs).toMatchObject({ type: "text", inputMode: "numeric", autoComplete: "one-time-code" });
+    expect(input.attrs).not.toHaveProperty("maxLength");
+  });
+
+  it("keeps a recovery code's case, and keeps it out of the browser's form history", () => {
+    const input = find(renderMarkup(<RecoveryCodeField error="Wrong" />), byAttr("name", "code"))!;
+    expect(input.attrs).toMatchObject({ autoComplete: "off", autoCapitalize: "none", "aria-describedby": "code-error" });
+    expect(input.attrs).not.toHaveProperty("inputMode");
+    expect(input.attrs).not.toHaveProperty("maxLength");
+  });
+
+  it("goes back to a password form whose message can take focus", () => {
+    const region = find(renderMarkup(<SignInForm />), (el) => el.attrs.tabindex === "-1");
+    expect(find(region!, byAttr("role", "alert"))).toBeDefined();
   });
 });
 

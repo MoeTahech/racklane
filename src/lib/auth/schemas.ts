@@ -30,6 +30,26 @@ export const signInSchema = z.object({ email: emailSchema, password: z.string().
 
 export const emailOnlySchema = z.object({ email: emailSchema });
 
+/** Codes are often shown or pasted in groups ("123 456"). */
+const codeWithoutSpaces = z.string().transform((value) => value.replace(/\s+/g, ""));
+
+/** The code an authenticator app shows. */
+export const appCodeSchema = z.object({
+  code: codeWithoutSpaces.pipe(
+    z.string().min(1, "Enter the code from your app").regex(/^\d{6}$/, "Enter the 6 digits your app shows"),
+  ),
+});
+
+/** A recovery code as Better Auth makes them. Upper and lower case differ, so the case is kept. */
+export const recoveryCodeSchema = z.object({
+  code: codeWithoutSpaces.pipe(
+    z
+      .string()
+      .min(1, "Enter a recovery code")
+      .regex(/^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/, "Enter the whole code with its dash, like aB3dE-fG7hJ"),
+  ),
+});
+
 export const newPasswordSchema = z
   .object({ password: passwordSchema, confirmPassword: z.string() })
   .refine((value) => value.password === value.confirmPassword, {
