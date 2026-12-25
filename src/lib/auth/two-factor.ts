@@ -145,7 +145,7 @@ export const twoFactorDatabaseHooks = {
         if (ctx?.path === VERIFY_BACKUP_CODE_PATH) {
           await recordRecoveryCodeSignIn({ userId: session.userId, now: new Date(), ipHash: ipHashOf(ctx) });
         }
-        return { data: { twoFactorVerified: ctx !== null && VERIFY_PATHS.has(ctx.path) } };
+        return { data: { twoFactorVerified: ctx ? VERIFY_PATHS.has(ctx.path) : false } };
       },
     },
   },

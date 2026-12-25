@@ -453,6 +453,13 @@ describe("sessions the code step did not make", () => {
     expect(await userIn(browser)).toMatchObject({ id: user.id });
   });
 
+  it("can be created outside a request, unmarked", async () => {
+    const user = await createUser();
+    const { internalAdapter } = await auth.$context;
+    await expect(internalAdapter.createSession(user.id)).resolves.toMatchObject({ userId: user.id });
+    expect(await sessionsOf(user.id)).toEqual([expect.objectContaining({ twoFactorVerified: false })]);
+  });
+
   it("can't mark themselves through /update-session", async () => {
     const { user } = await createAdminWithTwoFactor();
     const { browser, session } = await browserWithUnmarkedSession(user.id);
