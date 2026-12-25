@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCodeSchema, fieldErrors, recoveryCodeSchema } from "./schemas";
+import { appCodeSchema, fieldErrors, recoveryCodeSchema, twoFactorProofSchemas } from "./schemas";
 
 function errorFor(schema: typeof appCodeSchema | typeof recoveryCodeSchema, code: string): string | undefined {
   const parsed = schema.safeParse({ code });
@@ -21,6 +21,21 @@ describe("appCodeSchema", () => {
 
   it("asks for a code when there is none", () => {
     expect(errorFor(appCodeSchema, "  ")).toBe("Enter the code from your app");
+  });
+});
+
+describe("twoFactorProofSchemas", () => {
+  it("asks for the password as typed and the code of the chosen kind", () => {
+    const password = " my password ";
+    expect(twoFactorProofSchemas.app.parse({ password, code: "123 456", method: "app" })).toEqual({ password, code: "123456" });
+    expect(twoFactorProofSchemas.recovery.parse({ password, code: "aB3dE-fG7hJ" })).toEqual({ password, code: "aB3dE-fG7hJ" });
+    expect(twoFactorProofSchemas.app.safeParse({ password, code: "aB3dE-fG7hJ" }).success).toBe(false);
+    expect(twoFactorProofSchemas.recovery.safeParse({ password, code: "123456" }).success).toBe(false);
+  });
+
+  it("names both missing fields", () => {
+    const { error } = twoFactorProofSchemas.app.safeParse({ password: "", code: "" });
+    expect(fieldErrors(error!)).toEqual({ password: "Enter your password", code: "Enter the code from your app" });
   });
 });
 

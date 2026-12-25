@@ -23,7 +23,7 @@ export function TwoFactorCard({ user }: { user: Pick<SessionUser, "role" | "twoF
       </CardContent>
       <CardFooter>
         <Link href={TWO_FACTOR_PATH} className={buttonVariants({ variant: user.twoFactorEnabled ? "outline" : "default" })}>
-          {user.twoFactorEnabled ? "View two-factor sign-in" : "Set up two-factor sign-in"}
+          {user.twoFactorEnabled ? "Manage two-factor sign-in" : "Set up two-factor sign-in"}
         </Link>
       </CardFooter>
     </Card>

@@ -7,7 +7,7 @@ import { keyedHash } from "@/lib/crypto";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   completeTwoFactorSetup,
-  recordRecoveryCodeSignIn,
+  recordRecoveryCodeUsed,
   TwoFactorError,
   type TwoFactorErrorCode,
 } from "@/lib/services/two-factor";
@@ -93,6 +93,7 @@ export async function checkTwoFactorRequest(ctx: GenericEndpointContext): Promis
 const SETUP_ERRORS: Record<TwoFactorErrorCode, { status: "FORBIDDEN" | "BAD_REQUEST" | "UNAUTHORIZED"; message: string }> = {
   NOT_ADMIN: { status: "FORBIDDEN", message: "Two-factor sign-in is for admins" },
   ALREADY_ENABLED: { status: "BAD_REQUEST", message: "Two-factor sign-in is already on" },
+  NOT_ENABLED: { status: "BAD_REQUEST", message: "Two-factor sign-in is not on" },
   SETUP_NOT_STARTED: { status: "BAD_REQUEST", message: "Start the two-factor setup again" },
   SESSION_ENDED: { status: "UNAUTHORIZED", message: "Unauthorized" },
 };
@@ -143,7 +144,7 @@ export const twoFactorDatabaseHooks = {
     create: {
       async before(session, ctx) {
         if (ctx?.path === VERIFY_BACKUP_CODE_PATH) {
-          await recordRecoveryCodeSignIn({ userId: session.userId, now: new Date(), ipHash: ipHashOf(ctx) });
+          await recordRecoveryCodeUsed({ userId: session.userId, during: "sign_in", now: new Date(), ipHash: ipHashOf(ctx) });
         }
         return { data: { twoFactorVerified: ctx ? VERIFY_PATHS.has(ctx.path) : false } };
       },

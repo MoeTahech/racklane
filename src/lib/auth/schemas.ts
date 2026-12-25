@@ -53,6 +53,15 @@ export const recoveryCodeSchema = z.object({
   ),
 });
 
+/** How a user proves the second factor. */
+export type CodeMethod = "app" | "recovery";
+
+/** The password and a code, which every change to two-factor sign-in asks for. */
+export const twoFactorProofSchemas = {
+  app: currentPasswordSchema.extend(appCodeSchema.shape),
+  recovery: currentPasswordSchema.extend(recoveryCodeSchema.shape),
+} satisfies Record<CodeMethod, z.ZodType>;
+
 export const newPasswordSchema = z
   .object({ password: passwordSchema, confirmPassword: z.string() })
   .refine((value) => value.password === value.confirmPassword, {

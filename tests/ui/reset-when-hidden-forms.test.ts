@@ -42,7 +42,11 @@ const FORMS = [
 ];
 
 /** Client components rendered only inside the forms above, so they are reset with them. */
-const NESTED = ["src/app/(auth)/resend-verification.tsx", "src/app/(auth)/sign-in/two-factor-step.tsx"];
+const NESTED = [
+  "src/app/(auth)/resend-verification.tsx",
+  "src/app/(auth)/sign-in/two-factor-step.tsx",
+  "src/app/account/two-factor/manage-two-factor.tsx",
+];
 
 function read(file: string): string {
   return readFileSync(join(ROOT, file), "utf8");

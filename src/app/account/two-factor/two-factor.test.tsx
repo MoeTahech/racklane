@@ -1,10 +1,12 @@
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../../tests/support/markup";
 import { sessionUser } from "../../../../tests/support/session-user";
 import { TwoFactorCard } from "../two-factor-card";
 import TwoFactorPage from "./page";
-import { AppStep } from "./two-factor-setup";
+import { ChangeForm } from "./manage-two-factor";
+import { AppStep, stepAfterAppChange, TwoFactorScreen } from "./two-factor-setup";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
@@ -47,10 +49,17 @@ describe("two-factor page", () => {
     expect(find(form, byAttr("name", "password"))?.attrs).toMatchObject({ type: "password", autoComplete: "current-password" });
   });
 
-  it.each(["ADMIN", "TRAINER", "MEMBER"] as const)("only says it is on for a %s who has it on", async (role) => {
+  it.each([
+    { role: "ADMIN", actions: ["Get new recovery codes", "Change authenticator app", "Turn off"] },
+    { role: "TRAINER", actions: ["Get new recovery codes", "Turn off"] },
+    { role: "MEMBER", actions: ["Get new recovery codes", "Turn off"] },
+  ] as const)("offers a $role who has it on: $actions", async ({ role, actions }) => {
     session.user = user(role, true);
     const root = await page();
     expect(textOf(find(root, byTag("h1"))!)).toBe("Two-factor sign-in is on");
+    expect(find(root, byTag("h1"))?.attrs).not.toHaveProperty("tabindex");
+    expect(findAll(root, byTag("button")).map(textOf)).toEqual(actions);
+    expect(find(root, byTag("a"))?.attrs.href).toBe("/account");
     expect(find(root, byTag("form"))).toBeUndefined();
   });
 
@@ -74,11 +83,88 @@ describe("two-factor page", () => {
   });
 });
 
+const KEY = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const URI = `otpauth://totp/Gym:pat%40example.test?secret=${KEY}&issuer=Gym&digits=6&period=30`;
+const CODES = ["aB3dE-fG7hJ", "kL9mN-pQ2rS"];
+const noop = () => {};
+
+/** `enabled` is what the last server render said, which may be older or newer than the step on screen. */
+describe.each([true, false])("a step on screen, with enabled=%s from the server", (enabled) => {
+  type ScreenStep = ComponentProps<typeof TwoFactorScreen>["step"];
+  const screen = (step: ScreenStep) =>
+    renderMarkup(<TwoFactorScreen enabled={enabled} isAdmin pagePath="/account/two-factor" next="/admin/members" step={step} onStep={noop} />);
+  const title = (root: ReturnType<typeof screen>) => textOf(find(root, byTag("h1"))!);
+
+  it("keeps the new key while the app is changed, and says two-factor is off", () => {
+    const root = screen(stepAfterAppChange({ status: "app", totpURI: URI, recoveryCodes: CODES }));
+    expect(title(root)).toBe("Connect your new app");
+    expect(find(root, byTag("svg"))?.attrs["aria-label"]).toBe("QR code for your authenticator app");
+    expect(textOf(root)).toContain("two-factor sign-in is off until you finish this step");
+  });
+
+  it("says two-factor is off and offers the setup when the new one couldn't start", () => {
+    const root = screen(stepAfterAppChange({ status: "removed" }));
+    expect(title(root)).toBe("Set up two-factor sign-in");
+    expect(textOf(find(root, byAttr("role", "alert"))!)).toMatch(/^Two-factor sign-in is now off\. Your old app was removed/);
+    // Said outside the message as well, which the next error replaces.
+    expect(textOf(root)).toContain("Two-factor sign-in is off because your old app was removed.");
+    expect(find(root, byTag("form"))?.attrs.method).toBe("post");
+    expect(find(root, byAttr("name", "password"))).toBeDefined();
+  });
+
+  it.each([
+    { after: "setup", heading: "Save your recovery codes", oldOnes: false },
+    { after: "change-app", heading: "Save your new recovery codes", oldOnes: true },
+    { after: "new-codes", heading: "Save your new recovery codes", oldOnes: true },
+  ] as const)("keeps the recovery codes after $after", ({ after, heading, oldOnes }) => {
+    const root = screen({ name: "codes", recoveryCodes: CODES, after });
+    expect(title(root)).toBe(heading);
+    expect(findAll(root, byTag("li")).map(textOf)).toEqual(CODES);
+    expect(textOf(root).includes("Your old recovery codes no longer work.")).toBe(oldOnes);
+  });
+});
+
+describe("ChangeForm", () => {
+  const form = (confirm?: { title: string; description: string }) =>
+    renderMarkup(
+      <ChangeForm
+        title="Turn off two-factor sign-in"
+        description="Enter your password and a code to turn it off."
+        submitLabel="Turn off"
+        pendingLabel="Turning off…"
+        confirm={confirm}
+        action={async () => ({ status: "off" })}
+        onDone={noop}
+        onCancel={noop}
+        onReload={noop}
+      />,
+    );
+
+  it("asks for the password and the app's code, never through the address", () => {
+    const root = form();
+    const element = find(root, byTag("form"))!;
+    expect(element.attrs.method).toBe("post");
+    expect(find(element, byAttr("name", "password"))?.attrs).toMatchObject({ type: "password", autoComplete: "current-password" });
+    expect(find(element, byAttr("name", "code"))?.attrs).toMatchObject({ autoComplete: "one-time-code", inputMode: "numeric" });
+    expect(find(root, byTag("h1"))?.attrs.tabindex).toBe("-1");
+  });
+
+  it.each([
+    { confirm: undefined, type: "submit" },
+    { confirm: { title: "Turn off two-factor sign-in?", description: "Signing in will take only your password." }, type: "button" },
+  ])("sends the form with a $type button", ({ confirm, type }) => {
+    const buttons = findAll(form(confirm), byTag("button"));
+    expect(buttons.map((button) => [textOf(button), button.attrs.type])).toEqual([
+      ["Use a recovery code", "button"],
+      // With a dialog nothing on the page itself submits the form.
+      ["Turn off", type],
+      ["Cancel", "button"],
+    ]);
+  });
+});
+
 describe("app step", () => {
-  const KEY = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  const URI = `otpauth://totp/Gym:pat%40example.test?secret=${KEY}&issuer=Gym&digits=6&period=30`;
-  const noop = () => {};
-  const root = renderMarkup(<AppStep totpURI={URI} onConfirmed={noop} onRestart={noop} onReload={noop} />);
+  const root = renderMarkup(<AppStep totpURI={URI} replacing={false} onConfirmed={noop} onRestart={noop} onReload={noop} />);
 
   it("shows the code to scan, and the key in groups of four", () => {
     expect(find(root, byTag("svg"))?.attrs["aria-label"]).toBe("QR code for your authenticator app");

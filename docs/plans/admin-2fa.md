@@ -298,7 +298,9 @@ Setup only, so for **step 4**, not step 3:
 
 Our code treats an unmarked session of a user with 2FA as signed out, but Better Auth's endpoints don't
 check the mark. Such a session comes from a sign-in that overlapped setup, a sign-in during a rollback,
-or `/change-password` with `revokeOtherSessions`. Normal sign-in never leaves one.
+or `/change-password` with `revokeOtherSessions`. Normal sign-in never leaves one. The risk lasts only
+while two-factor stays on: turning it off or changing the app ends these sessions (step 5), so they
+never become usable that way.
 
 **It can:**
 - read the user's name, email, role and 2FA flag (`/get-session`), and the sign-in method
@@ -332,3 +334,28 @@ Written 2026-12-25. Differences from the plan. The hand checks of both steps are
 - **The QR code** is fixed black on white, not theme tokens: scanners need dark on light.
 - **The setup password form uses `method="post"`**, so a submit before the script loads can't put the
   password in the address. The sign-in, sign-up and reset forms still have that gap; a separate fix.
+
+## Notes from step 5
+
+Written 2026-12-25. The hand checks are still open.
+
+- **Page renders.** A cookie written in a server action makes Next render the page again, and reading a
+  session older than a day writes one. So the actions read it through `requireSession` (new in
+  `session.ts`) and pass `disableRefresh` to every `auth.api` call. Later actions that show a secret
+  must do the same.
+- **Dev log.** `next dev` prints an action's arguments. A `FormData` prints as `{}`, a plain object in
+  full, so these actions take only `FormData`.
+- **Before the limit** come only checks that reveal nothing about the password or code: two-factor is
+  on, the admin role for "change app", and the format of the fields.
+- **Unknown outcome.** After a dropped connection or a server error the screen says that we can't tell
+  whether the change was saved, instead of the generic error.
+- **New codes that can't be recorded** (decision 7): the message says that the old codes are gone and
+  asks for a code from the app.
+- **After new codes**, Done goes back to the manage view, not to `next`, which someone who lost the
+  admin role can't open. The account page link now reads "Manage two-factor sign-in".
+- **For step 6:** the turn-off text for admins should say that the admin pages close. During "change
+  app" the header can show the admin menu for up to 5 minutes, because it keeps the old user.
+- **Password-only sessions end** in the transaction that turns two-factor off, for "turn off" and
+  "change app" alike: unmarked sessions would become usable again once the mark no longer counts. The
+  current session and the user's other verified sessions stay.
+- **For step 8:** `requireSession` belongs in `CLAUDE.md`.

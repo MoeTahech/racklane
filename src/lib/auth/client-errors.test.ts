@@ -9,6 +9,7 @@ import {
   isRateLimited,
   RATE_LIMITED_MESSAGE,
   resetPasswordFailure,
+  twoFactorChangeFailure,
   twoFactorFailure,
   twoFactorSetupFailure,
 } from "./client-errors";
@@ -97,6 +98,48 @@ describe("twoFactorSetupFailure", () => {
     expect(twoFactorSetupFailure({ status: 429 })).toEqual({ kind: "form", message: RATE_LIMITED_MESSAGE });
     for (const error of [{ status: 403, code: "TWO_FACTOR_SETUP_REFUSED" }, { status: 500 }, {}, null]) {
       expect(twoFactorSetupFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });
+    }
+  });
+});
+
+describe("twoFactorChangeFailure", () => {
+  it.each([
+    [400, "INVALID_PASSWORD", { password: "Incorrect password." }],
+    [400, "PASSWORD_TOO_LONG", { password: "Incorrect password." }],
+    [401, "INVALID_CODE", { code: "That code isn't right. Enter the code your app shows now." }],
+    [401, "INVALID_BACKUP_CODE", { code: "That code isn't right or was already used. Upper and lower case matter." }],
+  ])("shows %i %s on its field", (status, code, fieldErrors) => {
+    expect(twoFactorChangeFailure({ status, code })).toEqual({ status: "error", fieldErrors });
+  });
+
+  it.each([
+    "NOT_ENABLED",
+    "TWO_FACTOR_NOT_ENABLED",
+    "TOTP_NOT_ENABLED",
+    "BACKUP_CODES_NOT_ENABLED",
+    "UNAUTHENTICATED",
+    "UNAUTHORIZED",
+    "SESSION_ENDED",
+    "INVALID_TWO_FACTOR_COOKIE",
+  ])("loads the page again for %s", (code) => {
+    expect(twoFactorChangeFailure({ code })).toEqual({ status: "reload" });
+  });
+
+  it("explains the limit, a lost race and a missing role", () => {
+    expect(twoFactorChangeFailure({ status: 429 })).toEqual({ status: "error", message: RATE_LIMITED_MESSAGE });
+    expect(twoFactorChangeFailure({ status: 409 })).toEqual({
+      status: "error",
+      message: expect.stringMatching(/recovery codes changed/) as string,
+    });
+    expect(twoFactorChangeFailure({ code: "NOT_ADMIN" })).toEqual({
+      status: "error",
+      message: "Only admins can change the authenticator app.",
+    });
+  });
+
+  it("knows no refusal in a server error", () => {
+    for (const error of [{ status: 500 }, { status: 400, code: "VALIDATION_ERROR" }, {}, null]) {
+      expect(twoFactorChangeFailure(error)).toBeNull();
     }
   });
 });

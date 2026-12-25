@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { resetDatabase } from "../../../tests/support/database";
 import { createSession, createUser } from "../../../tests/support/factories";
-import { completeTwoFactorSetup, recordRecoveryCodeSignIn } from "./two-factor";
+import { completeTwoFactorSetup, recordRecoveryCodeUsed, turnOffTwoFactor } from "./two-factor";
 
 const NOW = new Date("2026-12-24T08:00:00.000Z");
 
@@ -80,10 +80,92 @@ describe("completeTwoFactorSetup", () => {
   });
 });
 
-describe("recordRecoveryCodeSignIn", () => {
+describe("turnOffTwoFactor", () => {
+  type Reason = Parameters<typeof turnOffTwoFactor>[0]["reason"];
+
+  /** An admin with two-factor on, two verified sessions and a password-only one; it is turned off from `current`. */
+  async function readyToTurnOff() {
+    const ready = await readyToConfirm();
+    await db.twoFactor.update({ where: { userId: ready.user.id }, data: { verified: true } });
+    await db.user.update({ where: { id: ready.user.id }, data: { twoFactorEnabled: true } });
+    await db.session.updateMany({ where: { userId: ready.user.id }, data: { twoFactorVerified: true } });
+    return { ...ready, passwordOnly: await createSession(ready.user.id) };
+  }
+
+  function turnOff(userId: string, sessionId: string, reason: Reason = "turned_off") {
+    return turnOffTwoFactor({ userId, sessionId, reason, now: NOW, ipHash: "ip-hash" });
+  }
+
+  it.each(["turned_off", "change_app"] as const)("removes the secret and the password-only session, clears the flag and records %s", async (reason) => {
+    const bystander = await readyToTurnOff();
+    const { user, current, other } = await readyToTurnOff();
+
+    await turnOff(user.id, current.id, reason);
+
+    const sessionIds = [current.id, other.id].sort();
+    expect(await state(user.id)).toEqual({ enabled: false, verified: undefined, sessionIds, auditRows: 1 });
+    const others = [bystander.current.id, bystander.other.id, bystander.passwordOnly.id].sort();
+    expect(await state(bystander.user.id)).toMatchObject({ enabled: true, verified: true, sessionIds: others });
+    expect(await db.auditLog.findFirstOrThrow()).toMatchObject({
+      actorId: user.id,
+      action: "user.two_factor_disabled",
+      targetType: "user",
+      targetId: user.id,
+      details: { reason },
+      ipHash: "ip-hash",
+      createdAt: NOW,
+    });
+  });
+
+  it("works for someone who lost the admin role", async () => {
+    await createUser({ role: "ADMIN" });
+    const { user, current } = await readyToTurnOff();
+    await db.user.update({ where: { id: user.id }, data: { role: "MEMBER" } });
+    await turnOff(user.id, current.id);
+    expect(await state(user.id)).toMatchObject({ enabled: false, verified: undefined, auditRows: 1 });
+  });
+
+  const demote = (role: "MEMBER" | "TRAINER") => (userId: string) => db.user.update({ where: { id: userId }, data: { role } });
+  const endSession = (_userId: string, sessionId: string) => db.session.delete({ where: { id: sessionId } });
+  const alreadyOff = (userId: string) => db.user.update({ where: { id: userId }, data: { twoFactorEnabled: false } });
+
+  it.each<[Reason, string, string, (userId: string, sessionId: string) => Promise<unknown>]>([
+    ["turned_off", "it is off already", "NOT_ENABLED", alreadyOff],
+    ["turned_off", "the session ended meanwhile", "SESSION_ENDED", endSession],
+    ["change_app", "it is off already", "NOT_ENABLED", alreadyOff],
+    ["change_app", "the session ended meanwhile", "SESSION_ENDED", endSession],
+    ["change_app", "the user was demoted to member", "NOT_ADMIN", demote("MEMBER")],
+    ["change_app", "the user was demoted to trainer", "NOT_ADMIN", demote("TRAINER")],
+  ])("refuses %s and changes nothing when %s", async (reason, _label, code, arrange) => {
+    await createUser({ role: "ADMIN" });
+    const { user, current } = await readyToTurnOff();
+    await arrange(user.id, current.id);
+    const before = await state(user.id);
+
+    await expect(turnOff(user.id, current.id, reason)).rejects.toMatchObject({ name: "TwoFactorError", code });
+
+    expect(await state(user.id)).toEqual(before);
+  });
+
+  it("refuses a session of someone else", async () => {
+    const { current } = await readyToTurnOff();
+    const { user } = await readyToTurnOff();
+    await expect(turnOff(user.id, current.id)).rejects.toMatchObject({ code: "SESSION_ENDED" });
+    expect(await state(user.id)).toMatchObject({ enabled: true, verified: true, auditRows: 0 });
+  });
+
+  it("waits for a change that holds the user, then sees it", async () => {
+    const { user, current } = await readyToTurnOff();
+    const results = await Promise.allSettled([turnOff(user.id, current.id), turnOff(user.id, current.id)]);
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await state(user.id)).toMatchObject({ enabled: false, auditRows: 1 });
+  });
+});
+
+describe("recordRecoveryCodeUsed", () => {
   it("writes one row that says when the code was used", async () => {
     const user = await createUser({ role: "ADMIN" });
-    await recordRecoveryCodeSignIn({ userId: user.id, now: NOW, ipHash: null });
+    await recordRecoveryCodeUsed({ userId: user.id, during: "sign_in", now: NOW, ipHash: null });
     expect(await db.auditLog.findMany()).toEqual([
       expect.objectContaining({
         actorId: user.id,

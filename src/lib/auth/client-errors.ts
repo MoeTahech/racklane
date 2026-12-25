@@ -1,4 +1,4 @@
-type ClientError = { status?: number; code?: string } | null | undefined;
+export type ClientError = { status?: number; code?: string } | null | undefined;
 
 export const RATE_LIMITED_MESSAGE = "Too many attempts. Please wait a few minutes and try again.";
 export const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
@@ -46,14 +46,14 @@ export type TwoFactorFailure =
   | { kind: "signed-in" }
   | { kind: "form"; message: string };
 
+const WRONG_PASSWORD = "Incorrect password.";
+const WRONG_APP_CODE = "That code isn't right. Enter the code your app shows now.";
+const WRONG_RECOVERY_CODE = "That code isn't right or was already used. Upper and lower case matter.";
 const CODE_NOT_CHECKED = "We couldn't check your code. Enter your password to try again.";
 
 const TWO_FACTOR_FAILURES: Partial<Record<string, TwoFactorFailure>> = {
-  INVALID_CODE: { kind: "field", message: "That code isn't right. Enter the code your app shows now." },
-  INVALID_BACKUP_CODE: {
-    kind: "field",
-    message: "That code isn't right or was already used. Upper and lower case matter.",
-  },
+  INVALID_CODE: { kind: "field", message: WRONG_APP_CODE },
+  INVALID_BACKUP_CODE: { kind: "field", message: WRONG_RECOVERY_CODE },
   INVALID_TWO_FACTOR_COOKIE: { kind: "restart", message: "Your sign-in has expired. Enter your password again." },
   TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: {
     kind: "restart",
@@ -87,8 +87,8 @@ export type TwoFactorSetupFailure =
 const SETUP_STARTS_OVER = "This setup can't be finished. Enter your password to start again.";
 
 const TWO_FACTOR_SETUP_FAILURES: Partial<Record<string, TwoFactorSetupFailure>> = {
-  INVALID_PASSWORD: { kind: "field", message: "Incorrect password." },
-  INVALID_CODE: { kind: "field", message: "That code isn't right. Enter the code your app shows now." },
+  INVALID_PASSWORD: { kind: "field", message: WRONG_PASSWORD },
+  INVALID_CODE: { kind: "field", message: WRONG_APP_CODE },
   TOTP_NOT_ENABLED: { kind: "restart", message: SETUP_STARTS_OVER },
   SETUP_NOT_STARTED: { kind: "restart", message: SETUP_STARTS_OVER },
   ALREADY_ENABLED: { kind: "reload" },
@@ -104,6 +104,44 @@ const TWO_FACTOR_SETUP_FAILURES: Partial<Record<string, TwoFactorSetupFailure>> 
 export function twoFactorSetupFailure(error: ClientError): TwoFactorSetupFailure {
   const known = error?.code ? TWO_FACTOR_SETUP_FAILURES[error.code] : undefined;
   return known ?? { kind: "form", message: describeAuthError(error) };
+}
+
+/** Why turning two-factor off, new recovery codes or changing the app was refused. */
+export type TwoFactorChangeFailure =
+  | { status: "error"; fieldErrors: { password?: string; code?: string } }
+  | { status: "error"; message: string }
+  /** Two-factor is off already, or the session is over: load the page again and let the server decide. */
+  | { status: "reload" };
+
+/** For a dropped connection or a server error, after which the change may or may not have been saved. */
+export const CHANGE_UNKNOWN_MESSAGE = "We can't tell whether this change was saved. Reload the page to check before you try again.";
+
+const TWO_FACTOR_CHANGE_FAILURES: Partial<Record<string, TwoFactorChangeFailure>> = {
+  INVALID_PASSWORD: { status: "error", fieldErrors: { password: WRONG_PASSWORD } },
+  PASSWORD_TOO_LONG: { status: "error", fieldErrors: { password: WRONG_PASSWORD } },
+  INVALID_CODE: { status: "error", fieldErrors: { code: WRONG_APP_CODE } },
+  INVALID_BACKUP_CODE: { status: "error", fieldErrors: { code: WRONG_RECOVERY_CODE } },
+  NOT_ADMIN: { status: "error", message: "Only admins can change the authenticator app." },
+  NOT_ENABLED: { status: "reload" },
+  TWO_FACTOR_NOT_ENABLED: { status: "reload" },
+  TOTP_NOT_ENABLED: { status: "reload" },
+  BACKUP_CODES_NOT_ENABLED: { status: "reload" },
+  UNAUTHENTICATED: { status: "reload" },
+  UNAUTHORIZED: { status: "reload" },
+  SESSION_ENDED: { status: "reload" },
+  // The code check's answer once this browser's session is gone.
+  INVALID_TWO_FACTOR_COOKIE: { status: "reload" },
+};
+
+/** Where a refused two-factor change shows; null for an error that is no refusal. */
+export function twoFactorChangeFailure(error: ClientError): TwoFactorChangeFailure | null {
+  const known = error?.code ? TWO_FACTOR_CHANGE_FAILURES[error.code] : undefined;
+  if (known) return known;
+  if (isRateLimited(error)) return { status: "error", message: RATE_LIMITED_MESSAGE };
+  if (error?.status === 409) {
+    return { status: "error", message: "Your recovery codes changed while we checked this one. Nothing else was changed. Please try again." };
+  }
+  return null;
 }
 
 export type ResetPasswordFailure =

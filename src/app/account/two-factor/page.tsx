@@ -22,7 +22,7 @@ async function TwoFactor({ searchParams }: { searchParams: SearchParams }) {
   if (user.role !== "ADMIN" && !user.twoFactorEnabled) notFound();
   return (
     <ResetWhenHidden>
-      <TwoFactorSetup enabled={user.twoFactorEnabled} pagePath={pagePath} next={next} />
+      <TwoFactorSetup enabled={user.twoFactorEnabled} isAdmin={user.role === "ADMIN"} pagePath={pagePath} next={next} />
     </ResetWhenHidden>
   );
 }

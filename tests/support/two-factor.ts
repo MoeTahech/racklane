@@ -94,6 +94,11 @@ export async function currentCode(userId: string): Promise<string> {
   return (await auth.api.generateTOTP({ body: { secret: await appSecret(userId) } })).code;
 }
 
+/** Six digits the user's authenticator app doesn't show, for forms that check the format first. */
+export async function wrongAppCode(userId: string): Promise<string> {
+  return String((Number(await currentCode(userId)) + 500_000) % 1_000_000).padStart(6, "0");
+}
+
 /** The first half of setup: the secret and recovery codes exist, two-factor is still off. */
 export async function startSetup(browser: Browser): Promise<{ recoveryCodes: string[] }> {
   const response = await browser.post("/two-factor/enable", { password: TEST_PASSWORD });

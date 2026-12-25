@@ -1,9 +1,10 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import type { AppRole } from "@/lib/auth/constants";
 import { db } from "@/lib/db";
 import { audit } from "./audit";
 
-export type TwoFactorErrorCode = "NOT_ADMIN" | "ALREADY_ENABLED" | "SETUP_NOT_STARTED" | "SESSION_ENDED";
+export type TwoFactorErrorCode = "NOT_ADMIN" | "ALREADY_ENABLED" | "NOT_ENABLED" | "SETUP_NOT_STARTED" | "SESSION_ENDED";
 
 export class TwoFactorError extends Error {
   readonly code: TwoFactorErrorCode;
@@ -16,6 +17,18 @@ export class TwoFactorError extends Error {
 }
 
 type LockedUser = { role: AppRole; twoFactorEnabled: boolean; anonymizedAt: Date | null };
+
+async function lockUser(tx: Prisma.TransactionClient, userId: string): Promise<LockedUser | undefined> {
+  const [user] = await tx.$queryRaw<LockedUser[]>`
+    SELECT role::text AS role, two_factor_enabled AS "twoFactorEnabled", anonymized_at AS "anonymizedAt"
+    FROM users WHERE id = ${userId} FOR UPDATE
+  `;
+  return user;
+}
+
+async function requireLiveSession(tx: Prisma.TransactionClient, sessionId: string, userId: string): Promise<void> {
+  if ((await tx.session.count({ where: { id: sessionId, userId } })) === 0) throw new TwoFactorError("SESSION_ENDED");
+}
 
 /**
  * Turns two-factor sign-in on once a code from the new app was right: the flag, the verified mark
@@ -32,13 +45,10 @@ export async function completeTwoFactorSetup(input: {
 }): Promise<void> {
   const { userId, sessionId, now, ipHash } = input;
   await db.$transaction(async (tx) => {
-    const [user] = await tx.$queryRaw<LockedUser[]>`
-      SELECT role::text AS role, two_factor_enabled AS "twoFactorEnabled", anonymized_at AS "anonymizedAt"
-      FROM users WHERE id = ${userId} FOR UPDATE
-    `;
+    const user = await lockUser(tx, userId);
     if (!user || user.role !== "ADMIN" || user.anonymizedAt) throw new TwoFactorError("NOT_ADMIN");
     if (user.twoFactorEnabled) throw new TwoFactorError("ALREADY_ENABLED");
-    if ((await tx.session.count({ where: { id: sessionId, userId } })) === 0) throw new TwoFactorError("SESSION_ENDED");
+    await requireLiveSession(tx, sessionId, userId);
 
     const { count } = await tx.twoFactor.updateMany({ where: { userId, verified: false }, data: { verified: true } });
     if (count === 0) throw new TwoFactorError("SETUP_NOT_STARTED");
@@ -57,18 +67,81 @@ export async function completeTwoFactorSetup(input: {
 }
 
 /**
- * Records that a recovery code was spent to sign in. The plugin has already stored the shorter list
- * by then, so this can't share its transaction; it runs before the session is created, and a failure
- * must stop the sign-in: the code is lost, but nobody gets in unrecorded.
+ * Turns two-factor sign-in off once the password and a code were right: the secret and recovery
+ * codes, the flag, the password-only sessions and the audit row, all or nothing. Rechecks under the
+ * user lock: another request may have turned it off, replaced the app (which ends this session) or
+ * reset the password since. `change_app` also needs the admin role, because only an admin can set up
+ * the new app; anyone else would be left without two-factor.
+ *
+ * Sessions the code step did not make read as signed out only while two-factor is on, so they end
+ * here instead of coming back to life. The current session and other verified ones stay.
  */
-export async function recordRecoveryCodeSignIn(input: { userId: string; now: Date; ipHash: string | null }): Promise<void> {
-  const { userId, now, ipHash } = input;
+export async function turnOffTwoFactor(input: {
+  userId: string;
+  sessionId: string;
+  reason: "turned_off" | "change_app";
+  now: Date;
+  ipHash: string | null;
+}): Promise<void> {
+  const { userId, sessionId, reason, now, ipHash } = input;
+  await db.$transaction(async (tx) => {
+    const user = await lockUser(tx, userId);
+    if (!user?.twoFactorEnabled) throw new TwoFactorError("NOT_ENABLED");
+    if (reason === "change_app" && (user.role !== "ADMIN" || user.anonymizedAt)) throw new TwoFactorError("NOT_ADMIN");
+    await requireLiveSession(tx, sessionId, userId);
+
+    await tx.twoFactor.deleteMany({ where: { userId } });
+    await tx.user.update({ where: { id: userId }, data: { twoFactorEnabled: false, updatedAt: now } });
+    await tx.session.deleteMany({ where: { userId, twoFactorVerified: false, id: { not: sessionId } } });
+    await audit(tx, {
+      actorId: userId,
+      action: "user.two_factor_disabled",
+      targetType: "user",
+      targetId: userId,
+      details: { reason },
+      ipHash,
+      createdAt: now,
+    });
+  });
+}
+
+export type RecoveryCodeUse = "sign_in" | "turn_off" | "new_codes" | "change_app";
+
+/**
+ * Records that a recovery code was spent. The plugin has already stored the shorter list by then, so
+ * this can't share its transaction; it runs before the session or the change the code was for, and a
+ * failure must stop that: the code is lost, but nothing happens unrecorded.
+ */
+export async function recordRecoveryCodeUsed(input: {
+  userId: string;
+  during: RecoveryCodeUse;
+  now: Date;
+  ipHash: string | null;
+}): Promise<void> {
+  const { userId, during, now, ipHash } = input;
   await audit(db, {
     actorId: userId,
     action: "user.recovery_code_used",
     targetType: "user",
     targetId: userId,
-    details: { during: "sign_in" },
+    details: { during },
+    ipHash,
+    createdAt: now,
+  });
+}
+
+/** Records new recovery codes, which the plugin has already stored; if this fails they must not be shown. */
+export async function recordRecoveryCodesRegenerated(input: {
+  userId: string;
+  now: Date;
+  ipHash: string | null;
+}): Promise<void> {
+  const { userId, now, ipHash } = input;
+  await audit(db, {
+    actorId: userId,
+    action: "user.recovery_codes_regenerated",
+    targetType: "user",
+    targetId: userId,
     ipHash,
     createdAt: now,
   });

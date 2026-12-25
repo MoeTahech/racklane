@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CenteredCard } from "@/components/centered-card";
 import { AppCodeField } from "@/components/code-fields";
@@ -17,66 +16,118 @@ import { hardNavigate } from "@/lib/auth/navigation";
 import { appCodeSchema, currentPasswordSchema, fieldErrors } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 import { cn } from "@/lib/utils";
+import { ManageTwoFactor, type AppChange } from "./manage-two-factor";
 
 type Setup = { totpURI: string; recoveryCodes: string[] };
-type Step = { name: "password"; message?: string } | ({ name: "app" } & Setup) | { name: "codes"; recoveryCodes: string[] };
+
+/** `replacing`: the setup follows the removal of an old app, so two-factor is off until it is done. */
+type Step =
+  /** What the server said: manage two-factor when it is on, else set it up. */
+  | { name: "start"; returned?: boolean }
+  | { name: "password"; message: string; replacing: boolean }
+  | ({ name: "app"; replacing: boolean } & Setup)
+  | { name: "codes"; recoveryCodes: string[]; after: keyof typeof CODES_COPY };
+
+const CODES_KEPT = "If you lose your phone, one of these codes signs you in instead. Each code works once, and you won't see them here again.";
+
+const CODES_COPY = {
+  setup: { title: "Save your recovery codes", description: `Two-factor sign-in is on. ${CODES_KEPT}` },
+  "change-app": {
+    title: "Save your new recovery codes",
+    description: `Two-factor sign-in is on with your new app. Your old recovery codes no longer work. ${CODES_KEPT}`,
+  },
+  "new-codes": { title: "Save your new recovery codes", description: `Your old recovery codes no longer work. ${CODES_KEPT}` },
+} as const;
+
+const APP_REMOVED =
+  "Two-factor sign-in is now off. Your old app was removed, but we couldn't start the setup of the new one. Enter your password to try again.";
+
+/** Where "Change authenticator app" goes on: the QR step, or the password when the setup didn't start. */
+export function stepAfterAppChange(result: AppChange): Step {
+  if (result.status === "removed") return { name: "password", message: APP_REMOVED, replacing: true };
+  return { name: "app", totpURI: result.totpURI, recoveryCodes: result.recoveryCodes, replacing: true };
+}
+
+type SetupProps = { enabled: boolean; isAdmin: boolean; pagePath: string; next: string };
 
 /**
- * Password, then the authenticator app, then the recovery codes. The key and the codes live only in
- * this component's state. Two-factor is already on while the codes show, so that step comes before
- * `enabled`: a server render that arrives then must not replace the only copy of them.
+ * Sets two-factor up (password, authenticator app, recovery codes), or manages it when it is on. The
+ * key and the codes live only in this component's state.
  */
-export function TwoFactorSetup({ enabled, pagePath, next }: { enabled: boolean; pagePath: string; next: string }) {
-  const [step, setStep] = useState<Step>({ name: "password" });
+export function TwoFactorSetup(props: SetupProps) {
+  const [step, setStep] = useState<Step>({ name: "start" });
+  return <TwoFactorScreen {...props} step={step} onStep={setStep} />;
+}
 
+/**
+ * `enabled` counts only at the start. It is what the server said when it last rendered the page: still
+ * true while the app is being changed, and already true while the first recovery codes show. Neither
+ * may replace the only copy of a key or of codes.
+ */
+export function TwoFactorScreen({
+  enabled,
+  isAdmin,
+  pagePath,
+  next,
+  step,
+  onStep,
+}: SetupProps & { step: Step; onStep: (step: Step) => void }) {
   // The server decides again: two-factor may be on already, or the session over.
   const reload = () => hardNavigate(pagePath);
 
   if (step.name === "codes") {
     return (
-      <CenteredCard
-        title="Save your recovery codes"
-        description="Two-factor sign-in is on. If you lose your phone, one of these codes signs you in instead. Each code works once, and you won't see them here again."
-        focusTitle
-      >
-        <RecoveryCodes codes={step.recoveryCodes} onDone={() => hardNavigate(next)} />
+      <CenteredCard {...CODES_COPY[step.after]} focusTitle>
+        <RecoveryCodes
+          codes={step.recoveryCodes}
+          onDone={() => (step.after === "new-codes" ? onStep({ name: "start", returned: true }) : hardNavigate(next))}
+        />
       </CenteredCard>
     );
   }
-  if (enabled) return <TwoFactorOn />;
   if (step.name === "app") {
+    const { replacing, recoveryCodes } = step;
     return (
       <AppStep
         totpURI={step.totpURI}
-        onConfirmed={() => setStep({ name: "codes", recoveryCodes: step.recoveryCodes })}
-        onRestart={(message) => setStep({ name: "password", message })}
+        replacing={replacing}
+        onConfirmed={() => onStep({ name: "codes", recoveryCodes, after: replacing ? "change-app" : "setup" })}
+        onRestart={(message) => onStep({ name: "password", message, replacing })}
         onReload={reload}
       />
     );
   }
-  return <PasswordStep message={step.message} onStarted={(setup) => setStep({ name: "app", ...setup })} onReload={reload} />;
-}
-
-function TwoFactorOn() {
+  if (step.name === "start" && enabled) {
+    return (
+      <ManageTwoFactor
+        isAdmin={isAdmin}
+        returned={step.returned ?? false}
+        onRecoveryCodes={(recoveryCodes) => onStep({ name: "codes", recoveryCodes, after: "new-codes" })}
+        onAppChange={(result) => onStep(stepAfterAppChange(result))}
+        onReload={reload}
+      />
+    );
+  }
+  const { message, replacing } = step.name === "password" ? step : { message: undefined, replacing: false };
   return (
-    <CenteredCard
-      title="Two-factor sign-in is on"
-      description="When you sign in, you enter a code from your authenticator app after your password."
-    >
-      <Link href="/account" className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}>
-        Back to your account
-      </Link>
-    </CenteredCard>
+    <PasswordStep
+      message={message}
+      replacing={replacing}
+      onStarted={(setup) => onStep({ name: "app", replacing, ...setup })}
+      onReload={reload}
+    />
   );
 }
 
 /** `message` says why the setup came back to its start. */
 function PasswordStep({
   message,
+  replacing,
   onStarted,
   onReload,
 }: {
   message?: string;
+  replacing: boolean;
   onStarted: (setup: Setup) => void;
   onReload: () => void;
 }) {
@@ -123,7 +174,12 @@ function PasswordStep({
   return (
     <CenteredCard
       title="Set up two-factor sign-in"
-      description="Signing in will take your password and a code from an authenticator app on your phone. Enter your password to start."
+      // While an app is being replaced this stays when a later error takes the place of `message`.
+      description={
+        replacing
+          ? "Two-factor sign-in is off because your old app was removed. Enter your password to connect your new app."
+          : "Signing in will take your password and a code from an authenticator app on your phone. Enter your password to start."
+      }
     >
       <div ref={messageRef} tabIndex={-1} className={cn("outline-none", formError && "mb-4")}>
         <FormAlert tone="error">{formError}</FormAlert>
@@ -153,11 +209,13 @@ function keyOf(totpURI: string): { key: string; grouped: string } {
 
 export function AppStep({
   totpURI,
+  replacing,
   onConfirmed,
   onRestart,
   onReload,
 }: {
   totpURI: string;
+  replacing: boolean;
   onConfirmed: () => void;
   onRestart: (message: string) => void;
   onReload: () => void;
@@ -200,8 +258,12 @@ export function AppStep({
 
   return (
     <CenteredCard
-      title="Connect your app"
-      description="Scan this QR code with an authenticator app, such as Google Authenticator or 1Password. Then enter the code the app shows."
+      title={replacing ? "Connect your new app" : "Connect your app"}
+      description={
+        replacing
+          ? "Your old app was removed, and two-factor sign-in is off until you finish this step. Scan this QR code with your new app. Then enter the code it shows."
+          : "Scan this QR code with an authenticator app, such as Google Authenticator or 1Password. Then enter the code the app shows."
+      }
       focusTitle
     >
       <div className="flex flex-col gap-6">
