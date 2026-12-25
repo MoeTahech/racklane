@@ -10,6 +10,7 @@ import {
   RATE_LIMITED_MESSAGE,
   resetPasswordFailure,
   twoFactorFailure,
+  twoFactorSetupFailure,
 } from "./client-errors";
 
 describe("authResult", () => {
@@ -63,6 +64,40 @@ describe("twoFactorFailure", () => {
     { status: 500, code: "FAILED_TO_CREATE_SESSION" },
   ])("shows the generic error for %j", (error) => {
     expect(twoFactorFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });
+  });
+});
+
+describe("twoFactorSetupFailure", () => {
+  it.each([
+    [400, "INVALID_PASSWORD", "Incorrect password."],
+    [401, "INVALID_CODE", "That code isn't right. Enter the code your app shows now."],
+  ])("shows %i %s on the field", (status, code, message) => {
+    expect(twoFactorSetupFailure({ status, code })).toEqual({ kind: "field", message });
+  });
+
+  it.each(["TOTP_NOT_ENABLED", "SETUP_NOT_STARTED"])("starts again for %s", (code) => {
+    expect(twoFactorSetupFailure({ status: 400, code }).kind).toBe("restart");
+  });
+
+  it.each([
+    [400, "ALREADY_ENABLED"],
+    [403, "ALREADY_SIGNED_IN"],
+    [401, "INVALID_TWO_FACTOR_COOKIE"],
+    [401, "UNAUTHORIZED"],
+    [401, "SESSION_ENDED"],
+  ])("loads the page again for %i %s", (status, code) => {
+    expect(twoFactorSetupFailure({ status, code })).toEqual({ kind: "reload" });
+  });
+
+  it("shows everything else on the form", () => {
+    expect(twoFactorSetupFailure({ status: 403, code: "NOT_ADMIN" })).toEqual({
+      kind: "form",
+      message: "Only admins can set up two-factor sign-in.",
+    });
+    expect(twoFactorSetupFailure({ status: 429 })).toEqual({ kind: "form", message: RATE_LIMITED_MESSAGE });
+    for (const error of [{ status: 403, code: "TWO_FACTOR_SETUP_REFUSED" }, { status: 500 }, {}, null]) {
+      expect(twoFactorSetupFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });
+    }
   });
 });
 

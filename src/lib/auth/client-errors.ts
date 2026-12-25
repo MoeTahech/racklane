@@ -76,6 +76,36 @@ export function twoFactorFailure(error: ClientError): TwoFactorFailure {
   return { kind: "form", message: describeAuthError(error) };
 }
 
+export type TwoFactorSetupFailure =
+  | { kind: "field"; message: string }
+  /** The key on screen can't be confirmed any more: start again at the password. */
+  | { kind: "restart"; message: string }
+  /** Two-factor is on already, or the session is over: load the page again and let the server decide. */
+  | { kind: "reload" }
+  | { kind: "form"; message: string };
+
+const SETUP_STARTS_OVER = "This setup can't be finished. Enter your password to start again.";
+
+const TWO_FACTOR_SETUP_FAILURES: Partial<Record<string, TwoFactorSetupFailure>> = {
+  INVALID_PASSWORD: { kind: "field", message: "Incorrect password." },
+  INVALID_CODE: { kind: "field", message: "That code isn't right. Enter the code your app shows now." },
+  TOTP_NOT_ENABLED: { kind: "restart", message: SETUP_STARTS_OVER },
+  SETUP_NOT_STARTED: { kind: "restart", message: SETUP_STARTS_OVER },
+  ALREADY_ENABLED: { kind: "reload" },
+  // The confirm endpoint's answers once two-factor is on, and once this browser's session is gone.
+  ALREADY_SIGNED_IN: { kind: "reload" },
+  INVALID_TWO_FACTOR_COOKIE: { kind: "reload" },
+  UNAUTHORIZED: { kind: "reload" },
+  SESSION_ENDED: { kind: "reload" },
+  NOT_ADMIN: { kind: "form", message: "Only admins can set up two-factor sign-in." },
+};
+
+/** Where a refused step of the two-factor setup shows. */
+export function twoFactorSetupFailure(error: ClientError): TwoFactorSetupFailure {
+  const known = error?.code ? TWO_FACTOR_SETUP_FAILURES[error.code] : undefined;
+  return known ?? { kind: "form", message: describeAuthError(error) };
+}
+
 export type ResetPasswordFailure =
   | { kind: "breached" }
   | { kind: "link-invalid" }

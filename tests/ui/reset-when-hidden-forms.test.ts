@@ -3,9 +3,9 @@ import { join, resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "../..");
-const SCANNED = ["src/app/(auth)", "src/app/invite"];
+const SCANNED = ["src/app/(auth)", "src/app/invite", "src/app/account/two-factor"];
 
-/** Each auth and invite form, the file it is defined in, and the file that renders it inside `ResetWhenHidden`. */
+/** Each auth, invite and two-factor form, the file it is defined in, and the file that renders it inside `ResetWhenHidden`. */
 const FORMS = [
   { form: "SignInForm", source: "src/app/(auth)/sign-in/sign-in-form.tsx", renderedIn: "src/app/(auth)/sign-in/page.tsx" },
   { form: "SignUpForm", source: "src/app/(auth)/sign-up/sign-up-form.tsx", renderedIn: "src/app/(auth)/sign-up/page.tsx" },
@@ -33,6 +33,11 @@ const FORMS = [
     form: "AcceptInviteForm",
     source: "src/app/invite/trainer/[token]/accept-form.tsx",
     renderedIn: "src/app/invite/trainer/[token]/page.tsx",
+  },
+  {
+    form: "TwoFactorSetup",
+    source: "src/app/account/two-factor/two-factor-setup.tsx",
+    renderedIn: "src/app/account/two-factor/page.tsx",
   },
 ];
 
@@ -64,7 +69,7 @@ function wrapsForm(source: string, form: string): boolean {
   return new RegExp(`<ResetWhenHidden>\\s*<${form}\\b[\\s\\S]*?</ResetWhenHidden>`).test(source);
 }
 
-describe("auth and invite forms reset when their route is hidden", () => {
+describe("auth, invite and two-factor forms reset when their route is hidden", () => {
   it.each(FORMS)("$renderedIn wraps $form in ResetWhenHidden", ({ form, renderedIn }) => {
     const source = read(renderedIn);
     expect(source).toMatch(/from "@\/components\/reset-when-hidden"/);
@@ -75,7 +80,7 @@ describe("auth and invite forms reset when their route is hidden", () => {
     expect(read(source)).toMatch(new RegExp(`export function ${form}\\b`));
   });
 
-  it("covers every stateful or input-rendering client component in the auth and invite pages", () => {
+  it("covers every stateful or input-rendering client component in the scanned pages", () => {
     const covered = new Set([...FORMS.map((entry) => entry.source), ...NESTED]);
     const flagged = scannedFiles().filter((file) => needsReset(read(file)));
     expect(flagged.length).toBeGreaterThanOrEqual(FORMS.length);

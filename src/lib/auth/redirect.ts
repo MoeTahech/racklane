@@ -38,6 +38,13 @@ export function verificationCallbackURL(next: string): string {
   return `/verify-email?next=${encodeURIComponent(afterSignInPath(next))}`;
 }
 
+export const TWO_FACTOR_PATH = "/account/two-factor";
+
+/** The two-factor setup page, which goes on to `next` when the setup is done. */
+export function twoFactorPath(next: string): string {
+  return `${TWO_FACTOR_PATH}?${new URLSearchParams({ next })}`;
+}
+
 /** Link to the sign-in or sign-up page that returns to `next`. Carries nothing else, never an email address. */
 export function authPageHref(path: "/sign-in" | "/sign-up", next: string): string {
   return `${path}?${new URLSearchParams({ next })}`;

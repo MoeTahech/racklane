@@ -314,3 +314,21 @@ or `/change-password` with `revokeOtherSessions`. Normal sign-in never leaves on
 - open any page or run any action of ours that needs sign-in, so it has no admin or member access;
 - mark itself, change the role or email, or delete the account;
 - turn 2FA off or on, read the secret, get new recovery codes, or test codes (404, 400 or 403).
+
+## Notes from steps 3 and 4
+
+Written 2026-12-25. Differences from the plan. The hand checks of both steps are still open.
+
+- **Recovery codes screen.** It stays up even if the server renders the page again (`TwoFactorSetup`
+  shows the codes before it looks at `enabled`). The browser also asks before a reload or closing the
+  tab until "I saved these codes" is ticked. Following a link inside the app still loses the codes.
+- **More cases load the setup page again** than `ALREADY_ENABLED`: the session is over
+  (`UNAUTHORIZED`, `SESSION_ENDED`, `INVALID_TWO_FACTOR_COOKIE`), or the confirm step finds 2FA already
+  on, which `verify-totp` answers with `ALREADY_SIGNED_IN`.
+- **A dropped connection** shows the generic error on the new screens (`authResult` in
+  `client-errors.ts`). The older auth forms, including the password step of sign-in, still stay
+  pending. Not fixed here.
+- **Back at the password step** of sign-in, the email stays filled in.
+- **The QR code** is fixed black on white, not theme tokens: scanners need dark on light.
+- **The setup password form uses `method="post"`**, so a submit before the script loads can't put the
+  password in the address. The sign-in, sign-up and reset forms still have that gap; a separate fix.
