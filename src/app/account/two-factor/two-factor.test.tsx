@@ -5,7 +5,7 @@ import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMark
 import { sessionUser } from "../../../../tests/support/session-user";
 import { TwoFactorCard } from "../two-factor-card";
 import TwoFactorPage from "./page";
-import { ChangeForm } from "./manage-two-factor";
+import { ChangeForm, TurnOffForm, turnOffCopy } from "./manage-two-factor";
 import { AppStep, stepAfterAppChange, TwoFactorScreen } from "./two-factor-setup";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -160,6 +160,20 @@ describe("ChangeForm", () => {
       ["Turn off", type],
       ["Cancel", "button"],
     ]);
+  });
+});
+
+describe("turning off", () => {
+  const CLOSING = "The admin pages close until you set up two-factor sign-in again.";
+
+  it("warns an admin on the form and in the dialog that the admin pages close", () => {
+    expect(textOf(renderMarkup(<TurnOffForm isAdmin onCancel={noop} onReload={noop} />))).toContain(CLOSING);
+    expect(turnOffCopy(true).confirm.description).toContain(CLOSING);
+  });
+
+  it("says nothing about admin pages to anyone else", () => {
+    expect(textOf(renderMarkup(<TurnOffForm isAdmin={false} onCancel={noop} onReload={noop} />))).not.toMatch(/admin/i);
+    expect(JSON.stringify(turnOffCopy(false))).not.toMatch(/admin/i);
   });
 });
 

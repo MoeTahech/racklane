@@ -18,6 +18,7 @@ import {
 } from "../../../../tests/support/factories";
 import { expectMembershipError } from "../../../../tests/support/membership-errors";
 import {
+  authorizeOwnerOrAdmin,
   endMembership,
   endOverdueMemberships,
   getGymClock,
@@ -53,7 +54,19 @@ describe("lockUsers and actor checks", () => {
     const b = await createUser();
     const rows = await inTx((tx) => lockUsers(tx, [b.id, a.id, b.id, "missing"]));
     expect(rows.map((row) => row.id)).toEqual([a.id, b.id].sort());
-    expect(rows[0]).toMatchObject({ role: "MEMBER", emailVerified: true, anonymizedAt: null });
+    expect(rows[0]).toMatchObject({ role: "MEMBER", twoFactorEnabled: false, emailVerified: true, anonymizedAt: null });
+  });
+
+  it("returns whether two-factor is on, as the row says", async () => {
+    const on = await createUser({ role: "ADMIN" });
+    const off = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    const rows = await inTx((tx) => lockUsers(tx, [on.id, off.id]));
+    expect(new Map(rows.map((row) => [row.id, row.twoFactorEnabled]))).toEqual(
+      new Map([
+        [on.id, true],
+        [off.id, false],
+      ]),
+    );
   });
 
   it("returns each user's name, for notification recipients", async () => {
@@ -62,16 +75,29 @@ describe("lockUsers and actor checks", () => {
     expect(row).toMatchObject({ name: "Sam Rivera", email: user.email });
   });
 
-  it("accepts only an active admin as actor", async () => {
+  it("accepts only an active admin with two-factor as actor", async () => {
     const admin = await createUser({ role: "ADMIN" });
-    const trainer = await createUser({ role: "TRAINER" });
+    const trainer = await createUser({ role: "TRAINER", twoFactorEnabled: true });
     const gone = await createUser({ role: "ADMIN", anonymizedAt: new Date() });
-    const rows = await inTx((tx) => lockUsers(tx, [admin.id, trainer.id, gone.id]));
+    const withoutTwoFactor = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    const rows = await inTx((tx) => lockUsers(tx, [admin.id, trainer.id, gone.id, withoutTwoFactor.id]));
 
     expect(requireActiveAdmin(rows, admin.id).id).toBe(admin.id);
-    for (const id of [trainer.id, gone.id, "missing"]) {
+    for (const id of [trainer.id, gone.id, withoutTwoFactor.id, "missing"]) {
       expect(() => requireActiveAdmin(rows, id)).toThrow(expect.objectContaining({ code: "ACTOR_NOT_ADMIN" }));
     }
+  });
+
+  it("lets the owner or an admin with two-factor act on a membership", async () => {
+    const owner = await createUser();
+    const admin = await createUser({ role: "ADMIN" });
+    const adminOwner = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    const rows = await inTx((tx) => lockUsers(tx, [owner.id, admin.id, adminOwner.id]));
+
+    expect(authorizeOwnerOrAdmin(rows, owner.id, owner.id)).toBe("owner");
+    expect(authorizeOwnerOrAdmin(rows, owner.id, admin.id)).toBe("admin");
+    expect(authorizeOwnerOrAdmin(rows, adminOwner.id, adminOwner.id)).toBe("owner");
+    expect(() => authorizeOwnerOrAdmin(rows, owner.id, adminOwner.id)).toThrow(expect.objectContaining({ code: "NOT_OWNER" }));
   });
 
   it("rejects a missing or anonymized user", async () => {

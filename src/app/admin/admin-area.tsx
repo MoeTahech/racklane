@@ -6,9 +6,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requirePageUser } from "@/lib/auth/session";
 
 /**
- * The admin area, rendered only for admins: the sidebar and the page (`children`) exist only once
- * the role check has passed, so no admin markup reaches anyone else. Signed-out visitors go to
- * sign-in (a layout has no path, hence `ADMIN_HOME`); any other role gets `notFound()`.
+ * The admin area, rendered only with admin access: the sidebar and the page (`children`) exist only once
+ * the check has passed, so no admin markup reaches anyone else. Signed-out visitors go to sign-in and
+ * admins without two-factor to its setup (a layout has no path, hence `ADMIN_HOME`); any other role gets
+ * `notFound()`.
  */
 export async function AdminArea({ children }: { children: ReactNode }) {
   await requirePageUser(ADMIN_HOME, "ADMIN");

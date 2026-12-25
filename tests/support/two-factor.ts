@@ -18,10 +18,10 @@ export function randomIp(): string {
 
 let passwordHash: Promise<string> | undefined;
 
-/** A verified user who can sign in with `TEST_PASSWORD`. */
+/** A verified user who can sign in with `TEST_PASSWORD`. Two-factor is off, for an admin too. */
 export async function createUserWithPassword(overrides: { role?: Role; name?: string } = {}) {
   passwordHash ??= hashPasswordWithoutBreachCheck(TEST_PASSWORD);
-  const user = await createUser(overrides);
+  const user = await createUser({ ...overrides, twoFactorEnabled: false });
   await db.account.create({
     data: { id: randomUUID(), userId: user.id, providerId: "credential", accountId: user.id, password: await passwordHash },
   });

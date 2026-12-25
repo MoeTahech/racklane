@@ -67,6 +67,12 @@ describe("createTrainerInvite", () => {
     expect(await db.trainerInvite.count()).toBe(0);
   });
 
+  it("rejects an admin without two-factor", async () => {
+    const admin = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    await expectInviteError(createTrainerInvite({ actorId: admin.id, email: "x@example.test" }), "ACTOR_NOT_ADMIN");
+    expect(await db.trainerInvite.count()).toBe(0);
+  });
+
   it("revokes the previous pending invite for the same email", async () => {
     const { admin, invite: first } = await setup();
     const second = await createTrainerInvite({ actorId: admin.id, email: first.email });
@@ -121,6 +127,14 @@ describe("acceptTrainerInvite", () => {
       roleChanged: false,
     });
     expect(await db.auditLog.count({ where: { action: "user.role_changed" } })).toBe(0);
+  });
+
+  it("lets an admin without two-factor accept too, and keeps the role", async () => {
+    const { invite } = await setup();
+    const invited = await createUser({ role: "ADMIN", twoFactorEnabled: false, email: "invited-admin@example.test" });
+    await db.trainerInvite.update({ where: { id: invite.inviteId }, data: { email: invited.email } });
+    expect(await acceptTrainerInvite({ userId: invited.id, token: invite.token })).toEqual({ ok: true, role: "ADMIN", roleChanged: false });
+    expect((await db.user.findUniqueOrThrow({ where: { id: invited.id } })).role).toBe("ADMIN");
   });
 
   it("rejects and marks an expired invite", async () => {
@@ -220,6 +234,14 @@ describe("revoke and resend", () => {
     const trainer = await createUser({ role: "TRAINER" });
     await expectInviteError(revokeTrainerInvite({ actorId: trainer.id, inviteId: invite.inviteId }), "ACTOR_NOT_ADMIN");
     await expectInviteError(resendTrainerInvite({ actorId: trainer.id, inviteId: invite.inviteId }), "ACTOR_NOT_ADMIN");
+  });
+
+  it("rejects an admin without two-factor and leaves the invite pending", async () => {
+    const { invite } = await setup();
+    const admin = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    await expectInviteError(revokeTrainerInvite({ actorId: admin.id, inviteId: invite.inviteId }), "ACTOR_NOT_ADMIN");
+    await expectInviteError(resendTrainerInvite({ actorId: admin.id, inviteId: invite.inviteId }), "ACTOR_NOT_ADMIN");
+    expect(await db.trainerInvite.findMany()).toMatchObject([{ id: invite.inviteId, status: "PENDING" }]);
   });
 });
 

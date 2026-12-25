@@ -483,6 +483,7 @@ describe("approveFreeze", () => {
 
     await expectMembershipError(approve(member, freezeId), "ACTOR_NOT_ADMIN");
     await expectMembershipError(approve(trainer, freezeId), "ACTOR_NOT_ADMIN");
+    await expectMembershipError(approve(await createUser({ role: "ADMIN", twoFactorEnabled: false }), freezeId), "ACTOR_NOT_ADMIN");
     await expectMembershipError(approve(admin, MISSING_ID), "FREEZE_NOT_FOUND");
 
     vi.setSystemTime(DEC_10);
@@ -522,7 +523,9 @@ describe("rejectFreeze", () => {
     const { admin, member, membershipId } = await manualMembership();
     const first = await request(member, membershipId, "2026-12-10", "2026-12-16");
 
-    await expectMembershipError(rejectFreeze({ actorId: member.id, freezeId: first.freezeId, ipHash: "ip" }), "ACTOR_NOT_ADMIN");
+    for (const actor of [member, await createUser({ role: "ADMIN", twoFactorEnabled: false })]) {
+      await expectMembershipError(rejectFreeze({ actorId: actor.id, freezeId: first.freezeId, ipHash: "ip" }), "ACTOR_NOT_ADMIN");
+    }
     await rejectFreeze({ actorId: admin.id, freezeId: first.freezeId, reason: "  ", ipHash: "ip" });
     expect((await getFreeze(first.freezeId)).reason).toBeNull();
 
@@ -686,6 +689,7 @@ describe("cancelFreeze", () => {
 
     await expectMembershipError(cancel(partner), "NOT_OWNER");
     await expectMembershipError(cancel(trainer), "NOT_OWNER");
+    await expectMembershipError(cancel(await createUser({ role: "ADMIN", twoFactorEnabled: false })), "NOT_OWNER");
     await expectMembershipError(cancelFreeze({ actorId: admin.id, freezeId: MISSING_ID, ipHash: "ip" }), "FREEZE_NOT_FOUND");
 
     vi.setSystemTime(DEC_10);

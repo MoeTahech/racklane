@@ -13,7 +13,7 @@ beforeEach(async () => {
 
 /** An admin who scanned the QR code and has two sessions; the setup is confirmed from `current`. */
 async function readyToConfirm() {
-  const user = await createUser({ role: "ADMIN" });
+  const user = await createUser({ role: "ADMIN", twoFactorEnabled: false });
   await db.twoFactor.create({
     data: { id: randomUUID(), userId: user.id, secret: "encrypted-secret", backupCodes: "encrypted-codes" },
   });

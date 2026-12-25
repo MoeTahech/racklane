@@ -144,13 +144,14 @@ describe("receipt page", () => {
     expect(await digestOf(view(paymentId))).toContain(`/sign-in?next=${encodeURIComponent(`/receipts/${paymentId}`)}`);
   });
 
-  it("gives another member, the Couples partner, and a malformed or unknown id the same not-found page", async () => {
+  it("gives another member, the Couples partner, an admin without two-factor, and a malformed or unknown id the same not-found page", async () => {
     const partner = await createUser({ name: "Pat Partner" });
     const { paymentId, membershipId } = await paidMembership(await createCouplesPlan({ name: "Couples" }));
     await createSeat(membershipId, partner.id, { role: "PARTNER" });
     const cases: [User, string][] = [
       [await createUser({ name: "Someone Else" }), paymentId],
       [partner, paymentId],
+      [await createUser({ role: "ADMIN", twoFactorEnabled: false }), paymentId],
       [member, "not-a-uuid"],
       [member, MISSING_ID],
       [admin, "not-a-uuid"],

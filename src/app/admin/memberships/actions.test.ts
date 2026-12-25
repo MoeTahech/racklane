@@ -728,25 +728,40 @@ describe("audit details", () => {
   });
 });
 
-describe("every admin action, for a member or trainer", () => {
-  it.each<Role>(["MEMBER", "TRAINER"])("is refused for a %s, nothing changes, and no email is sent", async (role) => {
+describe("every admin action, for someone without admin access", () => {
+  const refused = (code: "FORBIDDEN" | "TWO_FACTOR_REQUIRED"): ActionResult => ({ status: "error", message: AUTH_ERROR_MESSAGES[code] });
+
+  it.each<{ who: string; user: Parameters<typeof createUser>[0]; answer: ActionResult; ownerOrAdmin?: ActionResult; stale?: boolean }>([
+    { who: "a member", user: { role: "MEMBER" }, answer: refused("FORBIDDEN") },
+    { who: "a trainer", user: { role: "TRAINER" }, answer: refused("FORBIDDEN") },
+    { who: "an admin without two-factor", user: { role: "ADMIN", twoFactorEnabled: false }, answer: refused("TWO_FACTOR_REQUIRED") },
+    {
+      // The session still says it is on, so only the services' own check of the locked row can refuse.
+      who: "an admin who has just lost two-factor",
+      user: { role: "ADMIN", twoFactorEnabled: false },
+      stale: true,
+      answer: membershipErrorResult({ code: "ACTOR_NOT_ADMIN" }, "admin"),
+      ownerOrAdmin: membershipErrorResult({ code: "NOT_OWNER" }, "admin"),
+    },
+  ])("is refused for $who, nothing changes, and no email is sent", async ({ user, answer, ownerOrAdmin = answer, stale = false }) => {
     const { owner, membershipId, paymentId, partner, freeze, seat, invite } = await recorded();
-    signInAs(await createUser({ role }));
+    const actor = await createUser(user);
+    signInAs(stale ? { ...actor, twoFactorEnabled: true } : actor);
     const before = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
     const auditRows = await db.auditLog.count();
 
-    const attempts: [string, Promise<ActionResult>][] = [
-      ["extend", extendMembershipAction(IDLE, form({ membershipId, method: "CASH" }))],
-      ["void", voidPaymentAction(IDLE, form({ paymentId, reason: "Recorded twice" }))],
-      ["refund", refundPaymentAction(IDLE, form({ paymentId, amount: "10", reason: "Goodwill" }))],
-      ["approve", approveFreezeAction(IDLE, form({ freezeId: freeze.id }))],
-      ["reject", rejectFreezeAction(IDLE, form({ freezeId: freeze.id, reason: "No" }))],
-      ["cancel", cancelFreezeAction(IDLE, form({ freezeId: freeze.id }))],
-      ["remove partner", adminRemovePartnerAction(IDLE, form({ seatId: seat.id }))],
-      ["revoke invite", adminRevokeInviteAction(IDLE, form({ inviteId: invite.id }))],
+    const attempts: [string, () => Promise<ActionResult>, ActionResult][] = [
+      ["extend", () => extendMembershipAction(IDLE, form({ membershipId, method: "CASH" })), answer],
+      ["void", () => voidPaymentAction(IDLE, form({ paymentId, reason: "Recorded twice" })), answer],
+      ["refund", () => refundPaymentAction(IDLE, form({ paymentId, amount: "10", reason: "Goodwill" })), answer],
+      ["approve", () => approveFreezeAction(IDLE, form({ freezeId: freeze.id })), answer],
+      ["reject", () => rejectFreezeAction(IDLE, form({ freezeId: freeze.id, reason: "No" })), answer],
+      ["cancel", () => cancelFreezeAction(IDLE, form({ freezeId: freeze.id })), ownerOrAdmin],
+      ["remove partner", () => adminRemovePartnerAction(IDLE, form({ seatId: seat.id })), ownerOrAdmin],
+      ["revoke invite", () => adminRevokeInviteAction(IDLE, form({ inviteId: invite.id })), ownerOrAdmin],
     ];
-    for (const [name, attempt] of attempts) {
-      expect([name, await attempt]).toEqual([name, { status: "error", message: AUTH_ERROR_MESSAGES.FORBIDDEN }]);
+    for (const [name, attempt, expected] of attempts) {
+      expect([name, await attempt()]).toEqual([name, expected]);
     }
 
     expect(await db.membership.findUniqueOrThrow({ where: { id: membershipId } })).toEqual(before);
@@ -756,7 +771,8 @@ describe("every admin action, for a member or trainer", () => {
     expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: null });
     expect(await db.membershipInvite.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({ status: "PENDING" });
     expect(await db.auditLog.count()).toBe(auditRows);
-    expect(cache.refresh).not.toHaveBeenCalled();
+    // A stale page is rendered again, which sends the admin to the setup.
+    if (!stale) expect(cache.refresh).not.toHaveBeenCalled();
     expect(await findMessages(owner.email)).toHaveLength(0);
     expect(await findMessages(partner.email)).toHaveLength(0);
   });

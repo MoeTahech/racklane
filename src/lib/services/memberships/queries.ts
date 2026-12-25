@@ -14,6 +14,7 @@ import type {
   Prisma,
   TrialKind,
 } from "@/generated/prisma/client";
+import { hasAdminAccess } from "@/lib/auth/admin-access";
 import type { AppRole } from "@/lib/auth/constants";
 import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -549,9 +550,9 @@ export type PaymentReceipt = ReceiptFields & {
 };
 
 /**
- * One payment's receipt, for the payer or an admin. Null for a malformed id, an unknown payment,
- * a pending or failed one, and someone else's payment (a Couples partner's view of the owner's
- * payment too), so a page can't tell them apart. Never selects the reference, the note, who
+ * One payment's receipt, for the payer or an admin with admin access. Null for a malformed id, an
+ * unknown payment, a pending or failed one, and someone else's payment (a Couples partner's view of the
+ * owner's payment too), so a page can't tell them apart. Never selects the reference, the note, who
  * recorded or corrected the payment, or why.
  */
 export async function getPaymentReceipt(paymentId: string): Promise<PaymentReceipt | null> {
@@ -565,7 +566,7 @@ export async function getPaymentReceipt(paymentId: string): Promise<PaymentRecei
         id: parsed.data,
         status: { in: [...RECEIPT_PAYMENT_STATUSES] },
         paidAt: { not: null },
-        ...(user.role === "ADMIN" ? {} : { userId: user.id }),
+        ...(hasAdminAccess(user) ? {} : { userId: user.id }),
       },
       select: {
         id: true,

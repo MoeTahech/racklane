@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
+import { TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/auth/admin-access";
 import { ROLES } from "@/lib/auth/constants";
 import { isAuthError, requireRole } from "@/lib/auth/session";
 import { getRequestIpHash } from "@/lib/request-ip";
@@ -25,7 +26,9 @@ export async function changeRoleAction(_previous: RoleFormState, formData: FormD
   try {
     adminId = (await requireRole("ADMIN")).id;
   } catch (error) {
-    if (isAuthError(error)) return { status: "error", message: MESSAGES.ACTOR_NOT_ADMIN };
+    if (isAuthError(error)) {
+      return { status: "error", message: error.code === "TWO_FACTOR_REQUIRED" ? TWO_FACTOR_REQUIRED_MESSAGE : MESSAGES.ACTOR_NOT_ADMIN };
+    }
     throw error;
   }
 

@@ -4,7 +4,7 @@ import { AuthError, type SessionUser } from "@/lib/auth/guards";
 import { resetDatabase } from "../../../tests/support/database";
 import { createUser } from "../../../tests/support/factories";
 import { sessionUser } from "../../../tests/support/session-user";
-import { listTrainers } from "./users";
+import { listTrainers, listUsers } from "./users";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
@@ -13,8 +13,8 @@ vi.mock("@/lib/auth/session", async () => {
   return createGuards(async () => session.user);
 });
 
-async function signInAs(role: Role) {
-  const user = await createUser({ role, name: `Signed-in ${role}` });
+async function signInAs(role: Role, overrides: { twoFactorEnabled?: boolean } = {}) {
+  const user = await createUser({ role, name: `Signed-in ${role}`, ...overrides });
   session.user = sessionUser(user);
   return user;
 }
@@ -69,5 +69,26 @@ describe("listTrainers", () => {
 
   it("is refused when signed out", async () => {
     await expect(listTrainers()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "UNAUTHENTICATED");
+  });
+
+  it("is refused for an admin without two-factor", async () => {
+    await signInAs("ADMIN", { twoFactorEnabled: false });
+    await expect(listTrainers()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "TWO_FACTOR_REQUIRED");
+  });
+});
+
+describe("listUsers", () => {
+  it("lists users for an admin", async () => {
+    const admin = await signInAs("ADMIN");
+    expect(await listUsers({})).toMatchObject({ total: 1, users: [{ id: admin.id }] });
+  });
+
+  it.each([
+    { who: "a member", role: "MEMBER", code: "FORBIDDEN" },
+    { who: "a trainer", role: "TRAINER", code: "FORBIDDEN" },
+    { who: "an admin without two-factor", role: "ADMIN", code: "TWO_FACTOR_REQUIRED" },
+  ] as const)("is refused for $who", async ({ role, code }) => {
+    await signInAs(role, { twoFactorEnabled: false });
+    await expect(listUsers({})).rejects.toSatisfy((error) => error instanceof AuthError && error.code === code);
   });
 });

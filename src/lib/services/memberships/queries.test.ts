@@ -31,6 +31,7 @@ import {
   getMembershipDetail,
   getMyMemberships,
   getMyTrialEligibility,
+  getPaymentCurrency,
   getPaymentReceipt,
   listJoinablePlans,
   listMembers,
@@ -122,6 +123,7 @@ describe("authorization", () => {
     countPendingFreezes: () => countPendingFreezes(),
     getMembershipDetail: () => getMembershipDetail(MISSING_ID),
     listPayments: () => listPayments({}),
+    getPaymentCurrency: () => getPaymentCurrency(MISSING_ID),
   };
   const memberQueries = {
     getMyMemberships: () => getMyMemberships(),
@@ -135,6 +137,16 @@ describe("authorization", () => {
       signInAs(await createUser({ role }));
       expect(await authErrorCode(query())).toBe("FORBIDDEN");
     }
+  });
+
+  it.each(Object.entries(adminQueries))("%s rejects an admin without two-factor", async (_name, query) => {
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    expect(await authErrorCode(query())).toBe("TWO_FACTOR_REQUIRED");
+  });
+
+  it.each(Object.entries(memberQueries))("%s still answers an admin without two-factor", async (_name, query) => {
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    await expect(query()).resolves.toBeDefined();
   });
 
   it.each(Object.entries({ ...adminQueries, ...memberQueries }))("%s rejects signed-out visitors", async (_name, query) => {
@@ -1043,6 +1055,16 @@ describe("getPaymentReceipt", () => {
       signInAs(viewer);
       expect(await getPaymentReceipt(paymentId)).toBeNull();
     }
+  });
+
+  it("gives an admin without two-factor their own receipt and nobody else's", async () => {
+    const { paymentId, member } = await paidMembership();
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    expect(await getPaymentReceipt(paymentId)).toBeNull();
+
+    const payer = await db.user.update({ where: { id: member.id }, data: { role: "ADMIN" } });
+    signInAs(payer);
+    expect(await getPaymentReceipt(paymentId)).toMatchObject({ receiptNumber: paymentId, viewerIsPayer: true });
   });
 
   it("gives nothing for a malformed or unknown id", async () => {

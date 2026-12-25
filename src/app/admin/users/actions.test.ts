@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Role } from "@/generated/prisma/client";
+import { TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/auth/admin-access";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { listTrainers } from "@/lib/services/users";
@@ -32,8 +33,8 @@ function roleForm(userId: string, role: Role): FormData {
   return formData;
 }
 
-async function signInAs(role: Role) {
-  const user = await createUser({ role, name: `Signed-in ${role}` });
+async function signInAs(role: Role, overrides: { twoFactorEnabled?: boolean } = {}) {
+  const user = await createUser({ role, name: `Signed-in ${role}`, ...overrides });
   session.user = sessionUser(user);
   return user;
 }
@@ -91,5 +92,28 @@ describe("changeRoleAction", () => {
     expect(await roleOf(member.id)).toBe("MEMBER");
     expect(cache.revalidatePath).not.toHaveBeenCalled();
     expect(cache.refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks an admin without two-factor to set it up, and changes nothing", async () => {
+    await signInAs("ADMIN", { twoFactorEnabled: false });
+    const member = await createUser();
+
+    expect(await changeRoleAction(IDLE, roleForm(member.id, "TRAINER"))).toEqual({
+      status: "error",
+      message: TWO_FACTOR_REQUIRED_MESSAGE,
+    });
+    expect(await roleOf(member.id)).toBe("MEMBER");
+    expect(cache.revalidatePath).not.toHaveBeenCalled();
+    expect(cache.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refuses an admin whose two-factor was turned off in the meantime", async () => {
+    const admin = await signInAs("ADMIN");
+    await db.user.update({ where: { id: admin.id }, data: { twoFactorEnabled: false } });
+    const member = await createUser();
+
+    expect(await changeRoleAction(IDLE, roleForm(member.id, "TRAINER"))).toMatchObject({ status: "error" });
+    expect(await roleOf(member.id)).toBe("MEMBER");
+    expect(await db.auditLog.count()).toBe(0);
   });
 });

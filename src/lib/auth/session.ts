@@ -37,7 +37,8 @@ export const getSessionUser = readSessionUser;
 
 /**
  * `requireUser`/`requireRole` for server actions, route handlers, and data access (throw
- * `AuthError`); `requirePageUser` for pages (sign-in redirect when signed out, 404 on a missing role).
+ * `AuthError`); `requirePageUser` for pages (sign-in redirect when signed out, two-factor setup for an
+ * admin without it, 404 on a missing role).
  */
 export const { requireUser, requireRole, requirePageUser } = createGuards(readSessionUser);
 

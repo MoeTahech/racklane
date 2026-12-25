@@ -539,4 +539,31 @@ describe("recordPaymentAction", () => {
     );
     expect(await db.payment.count()).toBe(0);
   });
+
+  it("refuses an admin without two-factor and records nothing", async () => {
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    const member = await createUser();
+    const basic = await createPlan();
+
+    await expect(recordPaymentAction(IDLE, form({ userId: member.id, planId: basic.id, method: "CASH" }))).resolves.toEqual({
+      status: "error",
+      message: AUTH_ERROR_MESSAGES.TWO_FACTOR_REQUIRED,
+    });
+    expect(await db.membership.count()).toBe(0);
+    expect(await db.payment.count()).toBe(0);
+    expect(cache.refresh).not.toHaveBeenCalled();
+    expect(await findMessages(member.email)).toHaveLength(0);
+  });
+
+  it("refuses an admin whose two-factor was turned off in the meantime", async () => {
+    const admin = await signedInAdmin();
+    await db.user.update({ where: { id: admin.id }, data: { twoFactorEnabled: false } });
+    const member = await createUser();
+    const basic = await createPlan();
+
+    await expect(recordPaymentAction(IDLE, form({ userId: member.id, planId: basic.id, method: "CASH" }))).resolves.toEqual(
+      membershipErrorResult({ code: "ACTOR_NOT_ADMIN" }, "admin"),
+    );
+    expect(await db.payment.count()).toBe(0);
+  });
 });

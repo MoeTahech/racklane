@@ -206,8 +206,9 @@ Only setup and showing the first recovery codes.
 ## Verification before the push
 
 Locally, end to end: create an admin, sign in, get sent from `/admin/members` to setup, scan, save the
-codes, land on `/admin/members`. In a second browser signed in earlier, check it is signed out. Sign in
-with an app code, then with a recovery code, then the same recovery code again (refused). Change the
+codes, land on `/admin/members`. Opening another admin page by its address, such as `/admin/payments`,
+also lands on `/admin/members` after setup (notes from step 6). In a second browser signed in earlier,
+check it is signed out. Sign in with an app code, then with a recovery code, then the same recovery code again (refused). Change the
 app, demote the user and turn it off, then run the reset script.
 
 ## Out of scope
@@ -359,3 +360,37 @@ Written 2026-12-25. The hand checks are still open.
   "change app" alike: unmarked sessions would become usable again once the mark no longer counts. The
   current session and the user's other verified sessions stay.
 - **For step 8:** `requireSession` belongs in `CLAUDE.md`.
+
+## Notes from step 6
+
+Written 2026-12-26. The hand checks are still open.
+
+- **`canActAs(user, role)`** is a second helper in `admin-access.ts`: for ADMIN it asks
+  `hasAdminAccess`, for any other role it compares the role. `requireRole` and the menus use it.
+- **Someone else's membership.** An admin without 2FA gets `NOT_OWNER` there, like any member, not
+  `ACTOR_NOT_ADMIN`.
+- **The flag comes from the locked row** in every service that locks the actor. An admin whose 2FA was
+  turned off after the session was read is refused there too.
+- **Where the admin lands after setup.** Checked on `next dev` with plain requests. On a full page load
+  the guard in `admin-area.tsx` comes first and only knows `ADMIN_HOME`, so `/admin/payments` goes to
+  setup with `next=/admin/members`. The page's own guard answers with the exact path, but second. A
+  link followed inside the app wasn't checked and may keep the exact path. No proxy header was added.
+- **`MobileNav` takes `access`** (role and 2FA flag) instead of `role`. The turn-off form is its own
+  component, `TurnOffForm`, so a test can read its text.
+- **The allowlist** is in `src/lib/auth/admin-access.test.ts`. It matches whole lines, so changing an
+  allowed line also fails the test. `requireRole("ADMIN")` and `requirePageUser(…, "ADMIN")` are the gate
+  and need no entry. Allowed:
+
+| Where | Why |
+|---|---|
+| `admin-access.ts` (2 lines) | The predicate, and `canActAs` passing ADMIN to it |
+| `constants.ts` | The list of roles |
+| `nav.ts` | Menu data, checked with `canActAs` |
+| Setup page (2), account card, `two-factor/actions.ts`, `auth/two-factor.ts`, `services/two-factor.ts` (2) | Who may set up or change 2FA, which has to work before it is on |
+| `role-confirm.ts` | The warning before an admin gives up their own role |
+| `roles.ts` (3 lines) | The last-admin rule, not gated on purpose |
+| `bootstrap-admin.ts` (3 lines) | The first admin, not gated on purpose |
+| `trainer-invites.ts` | An admin who accepts a trainer invite keeps the role |
+
+- **For step 8:** `CLAUDE.md` needs `hasAdminAccess`, `canActAs`, the allowlist test, `accessOf` in
+  `tests/support/session-user.ts`, and that `createUser` gives admins 2FA by default.

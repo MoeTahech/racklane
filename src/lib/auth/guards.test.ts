@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { AppRole } from "./constants";
 import { AuthError, createGuards, type SessionUser } from "./guards";
-import { sessionUser } from "../../../tests/support/session-user";
+import { accessOf, sessionUser } from "../../../tests/support/session-user";
 
-function userWith(role: AppRole): SessionUser {
+function userWith(role: AppRole, twoFactorEnabled?: boolean): SessionUser {
   return sessionUser({
     id: `user-${role}`,
     name: "Test",
     email: `${role.toLowerCase()}@example.test`,
-    role,
-    twoFactorEnabled: false,
+    ...accessOf(role, twoFactorEnabled),
   });
 }
 
@@ -36,6 +35,11 @@ describe("requireUser", () => {
   it("rejects when signed out", async () => {
     expect(await errorCode(guardsFor(null).requireUser())).toBe("UNAUTHENTICATED");
   });
+
+  it("returns an admin without two-factor, who keeps a member's access", async () => {
+    const user = userWith("ADMIN", false);
+    await expect(guardsFor(user).requireUser()).resolves.toEqual(user);
+  });
 });
 
 describe("requireRole", () => {
@@ -47,6 +51,7 @@ describe("requireRole", () => {
     ["TRAINER", ["TRAINER", "ADMIN"], true],
     ["ADMIN", ["TRAINER", "ADMIN"], true],
     ["MEMBER", ["MEMBER"], true],
+    ["ADMIN", ["TRAINER"], false],
   ];
 
   it.each(cases)("%s against %j allowed=%s", async (role, allowed, expected) => {
@@ -55,6 +60,25 @@ describe("requireRole", () => {
       await expect(result).resolves.toMatchObject({ role });
     } else {
       expect(await errorCode(result)).toBe("FORBIDDEN");
+    }
+  });
+
+  it.each([
+    { allowed: ["ADMIN"], code: "TWO_FACTOR_REQUIRED" },
+    { allowed: ["TRAINER", "ADMIN"], code: "TWO_FACTOR_REQUIRED" },
+    { allowed: ["TRAINER"], code: "FORBIDDEN" },
+    { allowed: ["MEMBER"], code: "FORBIDDEN" },
+  ] as { allowed: [AppRole, ...AppRole[]]; code: string }[])(
+    "refuses an admin without two-factor against $allowed with $code",
+    async ({ allowed, code }) => {
+      expect(await errorCode(guardsFor(userWith("ADMIN", false)).requireRole(...allowed))).toBe(code);
+    },
+  );
+
+  it("needs no two-factor from a member or trainer, and gives them no admin power for having it", async () => {
+    for (const role of ["MEMBER", "TRAINER"] as const) {
+      await expect(guardsFor(userWith(role, false)).requireRole(role)).resolves.toMatchObject({ role });
+      expect(await errorCode(guardsFor(userWith(role, true)).requireRole("ADMIN"))).toBe("FORBIDDEN");
     }
   });
 
@@ -114,6 +138,24 @@ describe("requirePageUser", () => {
   it.each(["MEMBER", "TRAINER"] as const)("404s for %s on an admin page", async (role) => {
     expect(await thrownDigest(guardsFor(userWith(role)).requirePageUser("/admin/members", "ADMIN"))).toBe(NOT_FOUND_DIGEST);
   });
+
+  it("sends an admin without two-factor from an admin page to the setup, with the way back", async () => {
+    const digest = await thrownDigest(guardsFor(userWith("ADMIN", false)).requirePageUser("/admin/members?q=ann&page=2", "ADMIN"));
+    expect(redirectTarget(digest)).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/members?q=ann&page=2")}`);
+  });
+
+  it("drops an unsafe return path on the way to the setup too", async () => {
+    const digest = await thrownDigest(guardsFor(userWith("ADMIN", false)).requirePageUser("//evil.example/x", "ADMIN"));
+    expect(redirectTarget(digest)).toBe(`/account/two-factor?next=${encodeURIComponent("/")}`);
+  });
+
+  it.each(["/account", "/account/membership", "/account/two-factor", "/receipts/1"])(
+    "never sends an admin without two-factor away from %s, so the redirect can't loop",
+    async (path) => {
+      const user = userWith("ADMIN", false);
+      await expect(guardsFor(user).requirePageUser(path)).resolves.toEqual(user);
+    },
+  );
 
   it("rethrows errors that are not auth errors", async () => {
     const failure = new Error("database down");

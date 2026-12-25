@@ -87,6 +87,12 @@ describe("bootstrapAdmin", () => {
     expect(pwned.requests()).toEqual([]);
   });
 
+  it("refuses when the only admin has no two-factor yet", async () => {
+    await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    expect(await codeOf(bootstrapAdmin({ name: "Owner", email: "owner@example.test", password: PASSWORD }))).toBe("ADMIN_EXISTS");
+    expect(await db.user.count()).toBe(1);
+  });
+
   it("refuses an email that is already registered, before the breach lookup", async () => {
     const member = await createUser();
     pwned.breached(PASSWORD);

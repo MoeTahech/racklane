@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/auth/admin-access";
 import { isAuthError, requireRole } from "@/lib/auth/session";
 import { getRequestIpHash } from "@/lib/request-ip";
 import {
@@ -22,14 +23,16 @@ const MESSAGES: Partial<Record<InviteErrorCode, string>> = {
   INVITE_NOT_PENDING: "This invite is no longer pending.",
 };
 
-const NO_PERMISSION: InviteFormState = { status: "error", message: MESSAGES.ACTOR_NOT_ADMIN };
+type Actor = { id: string; refused?: undefined } | { id?: undefined; refused: InviteFormState };
 
-async function currentAdminId(): Promise<string | null> {
+/** The signed-in admin's id, or what the action answers instead. */
+async function currentAdmin(): Promise<Actor> {
   try {
-    return (await requireRole("ADMIN")).id;
+    return { id: (await requireRole("ADMIN")).id };
   } catch (error) {
-    if (isAuthError(error)) return null;
-    throw error;
+    if (!isAuthError(error)) throw error;
+    const message = error.code === "TWO_FACTOR_REQUIRED" ? TWO_FACTOR_REQUIRED_MESSAGE : MESSAGES.ACTOR_NOT_ADMIN;
+    return { refused: { status: "error", message } };
   }
 }
 
@@ -50,8 +53,8 @@ const emailField = z.object({ email: z.string().max(254) });
 const inviteIdField = z.object({ inviteId: z.uuid() });
 
 export async function createInviteAction(_previous: InviteFormState, formData: FormData): Promise<InviteFormState> {
-  const actorId = await currentAdminId();
-  if (!actorId) return NO_PERMISSION;
+  const { id: actorId, refused } = await currentAdmin();
+  if (refused) return refused;
   const parsed = emailField.safeParse({ email: formData.get("email") });
   if (!parsed.success) return { status: "error", message: "Enter a valid email address." };
 
@@ -68,8 +71,8 @@ export async function createInviteAction(_previous: InviteFormState, formData: F
 }
 
 export async function revokeInviteAction(_previous: InviteFormState, formData: FormData): Promise<InviteFormState> {
-  const actorId = await currentAdminId();
-  if (!actorId) return NO_PERMISSION;
+  const { id: actorId, refused } = await currentAdmin();
+  if (refused) return refused;
   const parsed = inviteIdField.safeParse({ inviteId: formData.get("inviteId") });
   if (!parsed.success) return { status: "error", message: MESSAGES.INVITE_NOT_FOUND };
 
@@ -83,8 +86,8 @@ export async function revokeInviteAction(_previous: InviteFormState, formData: F
 }
 
 export async function resendInviteAction(_previous: InviteFormState, formData: FormData): Promise<InviteFormState> {
-  const actorId = await currentAdminId();
-  if (!actorId) return NO_PERMISSION;
+  const { id: actorId, refused } = await currentAdmin();
+  if (refused) return refused;
   const parsed = inviteIdField.safeParse({ inviteId: formData.get("inviteId") });
   if (!parsed.success) return { status: "error", message: MESSAGES.INVITE_NOT_FOUND };
 

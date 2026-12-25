@@ -18,8 +18,19 @@ import type {
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
+/**
+ * An admin has two-factor on by default, so they have admin access; `twoFactorEnabled: false` makes one
+ * without. Sets only the flag: `createAdminWithTwoFactor` goes through the real setup.
+ */
 export async function createUser(
-  overrides: { role?: Role; email?: string; name?: string; emailVerified?: boolean; anonymizedAt?: Date | null } = {},
+  overrides: {
+    role?: Role;
+    email?: string;
+    name?: string;
+    emailVerified?: boolean;
+    anonymizedAt?: Date | null;
+    twoFactorEnabled?: boolean;
+  } = {},
 ) {
   const id = randomUUID();
   return db.user.create({
@@ -30,6 +41,7 @@ export async function createUser(
       emailVerified: overrides.emailVerified ?? true,
       role: overrides.role ?? "MEMBER",
       anonymizedAt: overrides.anonymizedAt ?? null,
+      twoFactorEnabled: overrides.twoFactorEnabled ?? overrides.role === "ADMIN",
     },
   });
 }

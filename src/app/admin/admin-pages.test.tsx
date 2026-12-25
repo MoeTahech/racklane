@@ -4,8 +4,8 @@ import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { resetDatabase } from "../../../tests/support/database";
 import { createFreeze, createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
-import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
-import { sessionUser } from "../../../tests/support/session-user";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
+import { accessOf, sessionUser } from "../../../tests/support/session-user";
 import { MemberDetailView } from "./members/[userId]/member-detail";
 import { MembersList } from "./members/members-list";
 import { MembershipDetailView } from "./memberships/[id]/membership-detail";
@@ -13,6 +13,7 @@ import { MembershipsList } from "./memberships/memberships-list";
 import { PendingFreezes } from "./memberships/pending-freezes";
 import { PaymentsList } from "./payments/payments-list";
 import { TrainersOverview } from "./trainers/trainers-overview";
+import AdminUsersPage from "./users/page";
 
 vi.mock("next/navigation", async (importOriginal) => (await import("../../../tests/support/navigation")).withTestRouter(importOriginal));
 
@@ -85,13 +86,12 @@ async function digestOf(promise: Promise<unknown>): Promise<string | undefined> 
 
 let target: Target;
 
-function userWithRole(role: SessionUser["role"]): SessionUser {
+function userWithRole(role: SessionUser["role"], twoFactorEnabled?: boolean): SessionUser {
   return sessionUser({
     id: "00000000-0000-4000-8000-000000000000",
     name: `Test ${role}`,
     email: `${role}@example.test`,
-    role,
-    twoFactorEnabled: false,
+    ...accessOf(role, twoFactorEnabled),
   });
 }
 
@@ -284,6 +284,27 @@ describe("admin current trainers", () => {
   });
 });
 
+describe("pending freeze queue", () => {
+  it("sends an admin without two-factor to the setup, returning to the memberships list", async () => {
+    session.user = userWithRole("ADMIN", false);
+    expect((await digestOf(PendingFreezes()))?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/memberships")}`);
+  });
+});
+
+describe("admin users page", () => {
+  const visit = () => digestOf(renderServerMarkup(<AdminUsersPage params={Promise.resolve({})} searchParams={Promise.resolve({ q: "ann" })} />));
+
+  it.each(["MEMBER", "TRAINER"] as const)("is a 404 for a %s", async (role) => {
+    session.user = userWithRole(role);
+    expect(await visit()).toBe(NOT_FOUND_DIGEST);
+  });
+
+  it("sends an admin without two-factor to the setup, returning to the search", async () => {
+    session.user = userWithRole("ADMIN", false);
+    expect((await visit())?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/users?q=ann")}`);
+  });
+});
+
 describe.each(PAGES)("admin $name", (page) => {
   it.each(["MEMBER", "TRAINER"] as const)("is a 404 for a %s", async (role) => {
     session.user = userWithRole(role);
@@ -295,6 +316,12 @@ describe.each(PAGES)("admin $name", (page) => {
     const digest = await digestOf(page.render(target));
     expect(digest).toMatch(/^NEXT_REDIRECT;/);
     expect(digest).toContain(`/sign-in?next=${encodeURIComponent(page.path(target))}`);
+  });
+
+  it("sends an admin without two-factor to the setup, returning to the page", async () => {
+    session.user = userWithRole("ADMIN", false);
+    const digest = await digestOf(page.render(target));
+    expect(digest?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent(page.path(target))}`);
   });
 
   it("renders for an admin", async () => {

@@ -395,7 +395,12 @@ describe("voidPayment", () => {
 
   it("rejects a non-admin actor, an unknown payment, and a missing or personal reason", async () => {
     const { admin, member, second } = await extendedMembership();
-    for (const actor of [member, await createUser({ role: "TRAINER" }), await createUser({ role: "ADMIN", anonymizedAt: NOW })]) {
+    for (const actor of [
+      member,
+      await createUser({ role: "TRAINER" }),
+      await createUser({ role: "ADMIN", anonymizedAt: NOW }),
+      await createUser({ role: "ADMIN", twoFactorEnabled: false }),
+    ]) {
       await expectMembershipError(voidIt(actor, second), "ACTOR_NOT_ADMIN");
     }
     await expectMembershipError(voidIt(admin, MISSING_ID), "PAYMENT_NOT_FOUND");
@@ -508,7 +513,9 @@ describe("refundPayment", () => {
 
   it("rejects a non-admin actor", async () => {
     const { member, second } = await extendedMembership();
-    await expectMembershipError(refund(member, second, 100), "ACTOR_NOT_ADMIN");
+    for (const actor of [member, await createUser({ role: "ADMIN", twoFactorEnabled: false })]) {
+      await expectMembershipError(refund(actor, second, 100), "ACTOR_NOT_ADMIN");
+    }
     expect((await getPayment(second)).amountRefundedCents).toBe(0);
   });
 });

@@ -74,23 +74,7 @@ export function ManageTwoFactor({
     );
   }
   if (change === "turn-off") {
-    return (
-      <ChangeForm
-        title="Turn off two-factor sign-in"
-        description="Enter your password and a code to turn it off."
-        submitLabel="Turn off"
-        pendingLabel="Turning off…"
-        confirm={{
-          title: "Turn off two-factor sign-in?",
-          description: "Signing in will take only your password. Your authenticator app and recovery codes will stop working.",
-        }}
-        action={turnOffAction}
-        // The header keeps the old user in the browser cache, so the next page must be a full load.
-        onDone={() => hardNavigate("/account")}
-        onCancel={cancel}
-        onReload={onReload}
-      />
-    );
+    return <TurnOffForm isAdmin={isAdmin} onCancel={cancel} onReload={onReload} />;
   }
   return (
     <CenteredCard
@@ -115,6 +99,36 @@ export function ManageTwoFactor({
         </Link>
       </div>
     </CenteredCard>
+  );
+}
+
+const ADMIN_PAGES_CLOSE = "The admin pages close until you set up two-factor sign-in again.";
+
+/** Says what turning it off costs: an admin also loses the admin pages. */
+export function turnOffCopy(isAdmin: boolean) {
+  const closing = isAdmin ? ` ${ADMIN_PAGES_CLOSE}` : "";
+  return {
+    description: `Enter your password and a code to turn it off.${closing}`,
+    confirm: {
+      title: "Turn off two-factor sign-in?",
+      description: `Signing in will take only your password. Your authenticator app and recovery codes will stop working.${closing}`,
+    },
+  };
+}
+
+export function TurnOffForm({ isAdmin, onCancel, onReload }: { isAdmin: boolean; onCancel: () => void; onReload: () => void }) {
+  return (
+    <ChangeForm
+      title="Turn off two-factor sign-in"
+      {...turnOffCopy(isAdmin)}
+      submitLabel="Turn off"
+      pendingLabel="Turning off…"
+      action={turnOffAction}
+      // The header keeps the old user in the browser cache, so the next page must be a full load.
+      onDone={() => hardNavigate("/account")}
+      onCancel={onCancel}
+      onReload={onReload}
+    />
   );
 }
 

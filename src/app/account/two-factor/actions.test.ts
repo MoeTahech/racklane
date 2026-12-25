@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHANGE_UNKNOWN_MESSAGE, RATE_LIMITED_MESSAGE } from "@/lib/auth/client-errors";
 import { auth } from "@/lib/auth/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { getSessionUser, requireRole, requireUser } from "@/lib/auth/session";
 import type { CodeMethod } from "@/lib/auth/schemas";
 import { keyedHash } from "@/lib/crypto";
 import { db } from "@/lib/db";
@@ -409,6 +409,21 @@ describe("changing the app", () => {
     const next = await challengedBrowser(user.email);
     expect((await next.post("/two-factor/verify-backup-code", { code: recoveryCodes[0] })).status).toBe(401);
     expect((await next.post("/two-factor/verify-backup-code", { code: result.recoveryCodes[0] })).status).toBe(200);
+  });
+
+  it("takes the admin power away until the new app is confirmed, and keeps the account open", async () => {
+    const { user, browser } = await createAdminWithTwoFactor();
+    page.headers = browser.headers();
+    expect(await requireRole("ADMIN")).toMatchObject({ id: user.id });
+
+    expect(await submit(browser, changeAppAction, { code: await currentCode(user.id) })).toMatchObject({ status: "app" });
+    page.headers = browser.headers();
+    await expect(requireRole("ADMIN")).rejects.toMatchObject({ code: "TWO_FACTOR_REQUIRED" });
+    expect(await requireUser()).toMatchObject({ id: user.id, twoFactorEnabled: false });
+
+    expect((await browser.post("/two-factor/verify-totp", { code: await currentCode(user.id) })).status).toBe(200);
+    page.headers = browser.headers();
+    expect(await requireRole("ADMIN")).toMatchObject({ id: user.id });
   });
 
   it("says the old app is removed when the new setup can't start, and the setup can be started again", async () => {

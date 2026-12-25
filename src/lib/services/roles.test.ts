@@ -90,6 +90,17 @@ describe("changeUserRole", () => {
     expect(await db.auditLog.count()).toBe(0);
   });
 
+  it("rejects an admin without two-factor, for others and for themselves", async () => {
+    const admin = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    const member = await createUser();
+    await createUser({ role: "ADMIN" });
+
+    await expectRoleError(changeUserRole({ actorId: admin.id, targetUserId: member.id, newRole: "ADMIN" }), "ACTOR_NOT_ADMIN");
+    await expectRoleError(changeUserRole({ actorId: admin.id, targetUserId: admin.id, newRole: "MEMBER" }), "ACTOR_NOT_ADMIN");
+    expect([await roleOf(member.id), await roleOf(admin.id)]).toEqual(["MEMBER", "ADMIN"]);
+    expect(await db.auditLog.count()).toBe(0);
+  });
+
   it("rejects missing and anonymized targets", async () => {
     const admin = await createUser({ role: "ADMIN" });
     const anonymized = await createUser({ anonymizedAt: new Date() });
@@ -111,6 +122,13 @@ describe("changeUserRole", () => {
       await createUser({ role: "ADMIN", anonymizedAt: new Date() });
       await expectRoleError(changeUserRole({ actorId: admin.id, targetUserId: admin.id, newRole: "MEMBER" }), "LAST_ADMIN");
       expect(await roleOf(admin.id)).toBe("ADMIN");
+    });
+
+    it("counts an admin without two-factor, who can set it up and take over", async () => {
+      const admin = await createUser({ role: "ADMIN" });
+      const other = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+      await changeUserRole({ actorId: admin.id, targetUserId: admin.id, newRole: "MEMBER" });
+      expect([await roleOf(admin.id), await roleOf(other.id)]).toEqual(["MEMBER", "ADMIN"]);
     });
 
     it("allows demoting an admin while another remains", async () => {

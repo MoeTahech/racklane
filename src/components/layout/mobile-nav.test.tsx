@@ -10,6 +10,7 @@ import {
   textOf,
   type MarkupElement,
 } from "../../../tests/support/markup";
+import { accessOf } from "../../../tests/support/session-user";
 import { CountBadge } from "../count-badge";
 import { MobileNav, MobileNavAccount, MobileNavLinks } from "./mobile-nav";
 
@@ -32,9 +33,9 @@ function links(nav: MarkupElement | undefined) {
   }));
 }
 
-function menu(role: "MEMBER" | "TRAINER" | "ADMIN", pathname: string) {
+function menu(role: "MEMBER" | "TRAINER" | "ADMIN", pathname: string, access = accessOf(role)) {
   state.pathname = pathname;
-  const tree = renderMarkup(<MobileNavLinks role={role} />);
+  const tree = renderMarkup(<MobileNavLinks access={access} />);
   return {
     scroll: find(tree, byAttr("data-slot", "mobile-nav-scroll")),
     main: find(tree, byAttr("aria-label", "Main")),
@@ -67,6 +68,12 @@ describe("MobileNavLinks", () => {
   it("lists Membership for members, with no admin section and no Account item", () => {
     const { main, admin } = menu("MEMBER", "/account/membership");
     expect(links(main).map(({ text, current }) => [text, current])).toEqual([["Membership", "page"]]);
+    expect(admin).toBeUndefined();
+  });
+
+  it("lists only Membership for an admin without two-factor", () => {
+    const { main, admin } = menu("ADMIN", "/account/two-factor", accessOf("ADMIN", false));
+    expect(links(main).map(({ text }) => text)).toEqual(["Membership"]);
     expect(admin).toBeUndefined();
   });
 
@@ -106,7 +113,7 @@ describe("MobileNavLinks badges", () => {
 
   it("puts the admin badge in the Memberships link, after its icon and label", () => {
     state.pathname = "/admin/memberships";
-    const tree = renderMarkup(<MobileNavLinks role="ADMIN" adminBadges={badges} />);
+    const tree = renderMarkup(<MobileNavLinks access={accessOf("ADMIN")} adminBadges={badges} />);
     const admin = find(tree, byAttr("aria-labelledby", "mobile-nav-admin"))!;
     const memberships = find(admin, byAttr("href", "/admin/memberships"))!;
     expect(memberships.attrs["aria-current"]).toBe("page");
@@ -115,8 +122,11 @@ describe("MobileNavLinks badges", () => {
     expect(findAll(tree, byAttr("data-slot", "count-badge"))).toHaveLength(1);
   });
 
-  it("shows no badge to a member, who has no admin section", () => {
-    const tree = renderMarkup(<MobileNavLinks role="MEMBER" adminBadges={badges} />);
+  it.each([
+    { who: "a member", access: accessOf("MEMBER") },
+    { who: "an admin without two-factor", access: accessOf("ADMIN", false) },
+  ])("shows no badge to $who, who has no admin section", ({ access }) => {
+    const tree = renderMarkup(<MobileNavLinks access={access} adminBadges={badges} />);
     expect(find(tree, byAttr("data-slot", "count-badge"))).toBeUndefined();
     expect(textOf(tree)).not.toContain("freeze");
   });
@@ -164,7 +174,7 @@ describe("MobileNavAccount", () => {
 
 describe("MobileNav", () => {
   it("renders the trigger as the menu icon alone, named Open menu, with no visible text to contradict the name", () => {
-    const trigger = find(renderMarkup(<MobileNav userName="Sami Khan" role="MEMBER" />), byAttr("aria-label", "Open menu"));
+    const trigger = find(renderMarkup(<MobileNav userName="Sami Khan" access={accessOf("MEMBER")} />), byAttr("aria-label", "Open menu"));
     expect(trigger?.tag).toBe("button");
     const children = elements(trigger!);
     expect(children.map((child) => child.tag)).toEqual(["svg"]);

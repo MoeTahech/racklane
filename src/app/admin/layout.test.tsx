@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
-import { sessionUser } from "../../../tests/support/session-user";
+import { accessOf, sessionUser } from "../../../tests/support/session-user";
 import AdminLayout from "./layout";
 import AdminMemberPage from "./members/[userId]/page";
 import AdminMembersPage from "./members/page";
@@ -45,15 +45,20 @@ const PAGES: { name: string; page: ReactElement }[] = [
   { name: "trainers", page: <AdminTrainersPage /> },
 ];
 
-function userWithRole(role: SessionUser["role"]): SessionUser {
+function userWithRole(role: SessionUser["role"], twoFactorEnabled?: boolean): SessionUser {
   return sessionUser({
     id: "00000000-0000-4000-8000-000000000000",
     name: `Test ${role}`,
     email: `${role}@example.test`,
-    role,
-    twoFactorEnabled: false,
+    ...accessOf(role, twoFactorEnabled),
   });
 }
+
+const REFUSED = [
+  { who: "MEMBER", user: userWithRole("MEMBER") },
+  { who: "TRAINER", user: userWithRole("TRAINER") },
+  { who: "ADMIN without two-factor", user: userWithRole("ADMIN", false) },
+];
 
 function inLayout(children: ReactElement): ReactElement {
   return <AdminLayout params={noParams}>{children}</AdminLayout>;
@@ -74,9 +79,9 @@ afterEach(() => {
   session.user = null;
 });
 
-describe.each(["MEMBER", "TRAINER"] as const)("admin layout for a %s", (role) => {
+describe.each(REFUSED)("admin layout before the check, for a $who", ({ user }) => {
   it.each(PAGES)("keeps the $name page heading and the sidebar out of the pre-check shell", ({ page }) => {
-    session.user = userWithRole(role);
+    session.user = user;
     const shell = renderMarkup(inLayout(page));
     expect.soft(findAll(shell, (element) => /^h[1-6]$/.test(element.tag)).map(textOf), "headings").toEqual([]);
     expect.soft(find(shell, byAttr("aria-label", "Admin")), "admin sidebar").toBeUndefined();
@@ -84,7 +89,9 @@ describe.each(["MEMBER", "TRAINER"] as const)("admin layout for a %s", (role) =>
     expect.soft(find(shell, byTag("main")), "page main").toBeUndefined();
     expect.soft(textOf(shell).trim(), "text").toBe("");
   });
+});
 
+describe.each(["MEMBER", "TRAINER"] as const)("admin layout for a %s", (role) => {
   it("is a 404 and renders nothing of the admin area", async () => {
     session.user = userWithRole(role);
     expect(await digestOf(renderServerMarkup(inLayout(marker)))).toBe(NOT_FOUND_DIGEST);
@@ -96,6 +103,12 @@ describe("admin layout", () => {
     const digest = await digestOf(renderServerMarkup(inLayout(marker)));
     expect(digest).toMatch(/^NEXT_REDIRECT;/);
     expect(digest).toContain(`/sign-in?next=${encodeURIComponent("/admin/members")}`);
+  });
+
+  it("sends an admin without two-factor to the setup and back to the members list, whatever the page", async () => {
+    session.user = userWithRole("ADMIN", false);
+    const digest = await digestOf(renderServerMarkup(inLayout(marker)));
+    expect(digest?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/members")}`);
   });
 
   it("renders the sidebar and the page for an admin", async () => {

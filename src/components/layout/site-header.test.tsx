@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
-import { byAttr, byTag, classesOf, find, findAll, renderServerMarkup, textOf } from "../../../tests/support/markup";
-import { sessionUser } from "../../../tests/support/session-user";
+import { byAttr, byTag, classesOf, find, findAll, renderServerMarkup, textOf, type MarkupElement } from "../../../tests/support/markup";
+import { accessOf, sessionUser } from "../../../tests/support/session-user";
 import { SiteHeader } from "./site-header";
 
 const state = vi.hoisted(() => ({ pathname: "/", user: null as SessionUser | null }));
@@ -61,8 +61,9 @@ describe("SiteHeader signed out", () => {
 });
 
 describe("SiteHeader admin badges", () => {
-  const user = (role: SessionUser["role"]): SessionUser =>
-    sessionUser({ id: "u1", name: "Sami Khan", email: "sami@example.test", role, twoFactorEnabled: false });
+  const user = (role: SessionUser["role"], twoFactorEnabled?: boolean): SessionUser =>
+    sessionUser({ id: "u1", name: "Sami Khan", email: "sami@example.test", ...accessOf(role, twoFactorEnabled) });
+  const hrefs = (header: MarkupElement) => findAll(header, byTag("a")).map((link) => link.attrs.href);
 
   it.each(["MEMBER", "TRAINER"] as const)("never builds the freeze count for a %s", async (role) => {
     state.user = user(role);
@@ -74,7 +75,19 @@ describe("SiteHeader admin badges", () => {
 
   it("builds it for the phone menu of an admin", async () => {
     state.user = user("ADMIN");
-    await renderServerMarkup(<SiteHeader />);
+    const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
+    expect(hrefs(header)).toContain("/admin/users");
     expect(badges.adminNavBadges).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an admin without two-factor a member's header: no Admin link, no freeze count", async () => {
+    state.user = user("MEMBER");
+    const member = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
+    state.user = user("ADMIN", false);
+    const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
+    expect(hrefs(header)).toEqual(hrefs(member));
+    expect(hrefs(header).filter((href) => href.startsWith("/admin"))).toEqual([]);
+    expect(find(header, byAttr("aria-label", "Open menu"))).toBeDefined();
+    expect(badges.adminNavBadges).not.toHaveBeenCalled();
   });
 });
