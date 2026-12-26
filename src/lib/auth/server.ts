@@ -19,6 +19,7 @@ import {
   ROLES,
   VERIFICATION_TOKEN_TTL_SECONDS,
 } from "./constants";
+import { verificationLink } from "./redirect";
 import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, signUpSchema } from "./schemas";
 import { checkTwoFactorRequest, TWO_FACTOR_OPTIONS, twoFactorDatabaseHooks } from "./two-factor";
 
@@ -82,13 +83,18 @@ export const auth = betterAuth({
   emailVerification: {
     sendOnSignUp: true,
     sendOnSignIn: true,
-    autoSignInAfterVerification: true,
+    // Whoever signed up first may not own the address, so the link confirms it and the password still has to match.
+    autoSignInAfterVerification: false,
     expiresIn: VERIFICATION_TOKEN_TTL_SECONDS,
     async sendVerificationEmail({ user, url }) {
       if (!(await withinRecipientBudget(user.email))) return;
       await sendEmail({
         to: user.email,
-        ...verificationEmail({ name: user.name, url, expiresInMinutes: VERIFICATION_TOKEN_TTL_SECONDS / 60 }),
+        ...verificationEmail({
+          name: user.name,
+          url: verificationLink(url),
+          expiresInMinutes: VERIFICATION_TOKEN_TTL_SECONDS / 60,
+        }),
       });
     },
   },

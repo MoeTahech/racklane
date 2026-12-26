@@ -364,7 +364,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `hashPasswordWithoutBreachCheck` from `server.ts` (the configured hasher; never import
   `hashPassword` from `better-auth/crypto`).
 - Links in auth emails: never pass Better Auth's `url` through, since the request can steer where it
-  goes on to. `sendResetPassword` builds `/reset-password?token=…` from the token. Any path taken
+  goes on to. `sendResetPassword` builds `/reset-password?token=…` from the token, and
+  `verificationLink` makes every verification link come back to `/verify-email?verified=1&next=…`
+  (`verified` tells the "Email verified" view from a visit without a link; an added `error` wins).
+  Confirming an email never creates a session (`autoSignInAfterVerification: false`). Any path taken
   from a request goes through `safeRedirectPath` (`src/lib/auth/redirect.ts`) before a redirect.
 - Two-factor sign-in (plan `docs/plans/admin-2fa.md`; plugin checks and hooks in
   `src/lib/auth/two-factor.ts`, writes and audit rows in `src/lib/services/two-factor.ts`):

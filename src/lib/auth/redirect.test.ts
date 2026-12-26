@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { afterSignInPath, authPageHref, GUEST_ONLY_PATHS, safeRedirectPath, verificationCallbackURL } from "./redirect";
+import {
+  afterSignInPath,
+  authPageHref,
+  GUEST_ONLY_PATHS,
+  safeRedirectPath,
+  verificationCallbackURL,
+  verificationLink,
+} from "./redirect";
 
 describe("safeRedirectPath", () => {
   it.each([
@@ -86,12 +93,34 @@ describe("afterSignInPath", () => {
 
 describe("verificationCallbackURL", () => {
   it("carries a normal next", () => {
-    expect(verificationCallbackURL("/invite/membership/abc")).toBe("/verify-email?next=%2Finvite%2Fmembership%2Fabc");
+    expect(verificationCallbackURL("/invite/membership/abc")).toBe(
+      "/verify-email?verified=1&next=%2Finvite%2Fmembership%2Fabc",
+    );
   });
 
-  it("falls back to /account for an unsafe or guest-only next", () => {
-    expect(verificationCallbackURL("https://evil.example")).toBe("/verify-email?next=%2Faccount");
-    expect(verificationCallbackURL("/sign-in")).toBe("/verify-email?next=%2Faccount");
+  it("falls back to /account for an unsafe, guest-only or missing next", () => {
+    for (const next of ["https://evil.example", "/sign-in", null]) {
+      expect(verificationCallbackURL(next)).toBe("/verify-email?verified=1&next=%2Faccount");
+    }
+  });
+});
+
+describe("verificationLink", () => {
+  const betterAuthUrl = (callbackURL: string) =>
+    `https://gym.example/api/auth/verify-email?token=a.b-c_d&callbackURL=${encodeURIComponent(callbackURL)}`;
+
+  it.each([
+    [verificationCallbackURL("/invite/membership/abc?x=1&y=2"), "/invite/membership/abc?x=1&y=2"],
+    ["/", "/account"],
+    ["/account/membership", "/account"],
+    ["https://evil.example/verify-email?next=/admin", "/account"],
+    ["/verify-email?next=//evil.example", "/account"],
+    ["http://[", "/account"],
+  ])("comes back to /verify-email from the callback %s", (callbackURL, next) => {
+    const link = new URL(verificationLink(betterAuthUrl(callbackURL)));
+    expect(link.origin + link.pathname).toBe("https://gym.example/api/auth/verify-email");
+    expect(link.searchParams.get("token")).toBe("a.b-c_d");
+    expect(link.searchParams.get("callbackURL")).toBe(verificationCallbackURL(next));
   });
 });
 

@@ -532,21 +532,19 @@ describe("sessions the code step did not make", () => {
     expect(await userIn(browser)).toBeNull();
   });
 
-  it("come from confirming an email, which signs in only a user without two-factor", async () => {
+  it("aren't made by confirming an email, with or without two-factor", async () => {
     const { user } = await createAdminWithTwoFactor();
     const member = await createUser();
     await db.session.deleteMany();
     await db.user.updateMany({ data: { emailVerified: false } });
 
-    for (const { id, email, reads } of [
-      { ...user, reads: null },
-      { ...member, reads: expect.objectContaining({ id: member.id }) as unknown },
-    ]) {
+    for (const { id, email } of [user, member]) {
       const token = await createEmailVerificationToken(env.BETTER_AUTH_SECRET, email, undefined, 3600, { userId: id });
       const browser = new Browser();
       expect((await browser.get(`/verify-email?token=${token}`)).status).toBe(200);
-      expect(await sessionsOf(id)).toEqual([expect.objectContaining({ twoFactorVerified: false })]);
-      expect(await userIn(browser)).toEqual(reads);
+      expect((await db.user.findUniqueOrThrow({ where: { id } })).emailVerified).toBe(true);
+      expect(browser.hasCookie(SESSION_COOKIE)).toBe(false);
+      expect(await sessionsOf(id)).toEqual([]);
     }
   });
 

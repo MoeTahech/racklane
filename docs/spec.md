@@ -136,6 +136,9 @@ Prices are placeholders in USD, editable by the admin; not final.
   (1 hour) signs the user out everywhere. When an address has used up its reset emails,
   the form says that a link sent in the last hour still works if there is an account,
   whether or not there is one.
+- Confirming an email doesn't sign anyone in. `/verify-email` then shows "Email verified"
+  with a button to sign in (keeping the page they were headed to) and a link to reset the
+  password if it doesn't work: someone else may have signed up with that address first.
 - Signing up with an existing email returns the same response and emails the
   owner instead (no account-existence leak).
 - Sessions: database-backed, 7 days, refreshed daily, `HttpOnly`, `SameSite=Lax`,
