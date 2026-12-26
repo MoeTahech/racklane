@@ -320,7 +320,7 @@ never become usable that way.
 
 ## Notes from steps 3 and 4
 
-Written 2026-12-25. Differences from the plan. The hand checks of both steps are still open.
+Written 2026-12-25. Differences from the plan. Hand checks of both steps: done on 2026-12-26.
 
 - **Recovery codes screen.** It stays up even if the server renders the page again (`TwoFactorSetup`
   shows the codes before it looks at `enabled`). The browser also asks before a reload or closing the
@@ -338,7 +338,7 @@ Written 2026-12-25. Differences from the plan. The hand checks of both steps are
 
 ## Notes from step 5
 
-Written 2026-12-25. The hand checks are still open.
+Written 2026-12-25. Hand checks: done on 2026-12-26.
 
 - **Page renders.** A cookie written in a server action makes Next render the page again, and reading a
   session older than a day writes one. So the actions read it through `requireSession` (new in
@@ -363,7 +363,7 @@ Written 2026-12-25. The hand checks are still open.
 
 ## Notes from step 6
 
-Written 2026-12-26. The hand checks are still open.
+Written 2026-12-26. Hand checks: done on 2026-12-26.
 
 - **`canActAs(user, role)`** is a second helper in `admin-access.ts`: for ADMIN it asks
   `hasAdminAccess`, for any other role it compares the role. `requireRole` and the menus use it.

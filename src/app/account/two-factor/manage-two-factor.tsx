@@ -52,7 +52,7 @@ export function ManageTwoFactor({
     return (
       <ChangeForm
         title="Change authenticator app"
-        description="Have your new app ready. When you continue, your old app and recovery codes stop working, and two-factor sign-in is off until you connect the new app."
+        description="Use this for a new phone or a different app, and have it ready. When you continue, your old app and recovery codes stop working, and two-factor sign-in is off until you connect the new one."
         submitLabel="Continue"
         pendingLabel="Checking…"
         action={changeAppAction}
