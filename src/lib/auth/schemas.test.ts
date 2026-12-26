@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { patternsTestedOn } from "../../../tests/support/tested-patterns";
 import { appCodeSchema, fieldErrors, nameSchema, recoveryCodeSchema, signUpSchema, twoFactorProofSchemas } from "./schemas";
 
 function errorFor(schema: typeof appCodeSchema | typeof recoveryCodeSchema, code: string): string | undefined {
@@ -24,6 +25,8 @@ describe("nameSchema", () => {
     "J. R. Haddad",
     "J.R. Haddad",
     "J.R.Haddad",
+    "J.-P. Haddad",
+    "J.-P.Haddad",
     "Dr. Haddad",
     "Mary-Ann O'Neil",
     "Élodie Haddad",
@@ -59,6 +62,8 @@ describe("nameSchema", () => {
     "xn--abc.example",
     "evil.xn--p1ai",
     "42.example",
+    "win-a.xyz",
+    "free-gift-4.shop",
     "пример.рф",
     "موقع.شبكة",
     "Sam/Lee",
@@ -76,6 +81,20 @@ describe("nameSchema", () => {
     expect(nameError("   ")).toBe("Enter your name");
     expect(nameError("x".repeat(100))).toBeUndefined();
     expect(nameError("x".repeat(101))).toBe("Use at most 100 characters");
+  });
+
+  it("stops at the length, so the link checks never run on a name that is too long", () => {
+    const link = " evil.com/win";
+    const longest = "x".repeat(100 - link.length) + link;
+    const tooLong = `x${longest}`;
+    // `hasNoContactData` starts with its email pattern, and `LINK_IN_NAME` with a slash or backslash.
+    const linkChecks = (name: string) =>
+      patternsTestedOn(name, () => nameSchema.safeParse(name)).filter((source) => source.includes("@") || source.startsWith("[/\\\\]"));
+
+    expect(nameSchema.safeParse(tooLong).error?.issues.map((issue) => issue.message)).toEqual(["Use at most 100 characters"]);
+    expect(linkChecks(tooLong)).toEqual([]);
+    // One character less and both run, so the line above would notice them.
+    expect(linkChecks(longest)).toHaveLength(2);
   });
 });
 
