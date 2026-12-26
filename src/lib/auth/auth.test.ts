@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { auth } from "./server";
 import { resetDatabase } from "../../../tests/support/database";
-import { deleteMessages, readMessageText, waitForMessages } from "../../../tests/support/mailpit";
+import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../tests/support/mailpit";
 import { pwned } from "../../../tests/support/outbound-fetch";
 
 const PASSWORD = "correct horse battery";
@@ -115,6 +115,26 @@ describe("sign-up", () => {
       expect((await post("/sign-up/email", { name, email, password: PASSWORD })).status).toBe(400);
       expect(await db.user.findUnique({ where: { email } })).toBeNull();
     }
+  });
+
+  it("refuses a link in the name, for a new and an existing email, and sends no email", async () => {
+    const existing = uniqueEmail();
+    await signUpVerified(existing);
+    await waitForMessages(existing, 1);
+    const fresh = uniqueEmail();
+
+    for (const email of [fresh, existing]) {
+      const refused = await post("/sign-up/email", { name: "Claim your prize https://evil.example/win", email, password: PASSWORD });
+      expect(refused.status).toBe(400);
+    }
+    expect(await db.user.findUnique({ where: { email: fresh } })).toBeNull();
+
+    // An accepted sign-up afterwards: once its email is there, one from the refused tries would be too.
+    const marker = uniqueEmail();
+    expect((await post("/sign-up/email", { name: "Sam", email: marker, password: PASSWORD })).status).toBe(200);
+    expect(await waitForMessages(marker, 1)).toHaveLength(1);
+    expect(await findMessages(fresh)).toEqual([]);
+    expect((await findMessages(existing)).map((m) => m.Subject)).toEqual([expect.stringMatching(/verify/i)]);
   });
 
   it("rejects passwords shorter than 10 characters", async () => {

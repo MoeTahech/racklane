@@ -29,7 +29,8 @@ export function hasNoContactData(text: string): boolean {
 const freeText = z
   .string()
   .trim()
-  .max(FREE_TEXT_MAX_LENGTH, `Use at most ${FREE_TEXT_MAX_LENGTH} characters`)
+  // `abort`: Zod runs the later checks even after a failed one, and their patterns take minutes on a very long text.
+  .max(FREE_TEXT_MAX_LENGTH, { error: `Use at most ${FREE_TEXT_MAX_LENGTH} characters`, abort: true })
   .refine(hasNoContactData, CONTACT_DATA_MESSAGE);
 
 /** A required reason (void, refund, freeze rejection): trimmed, 1 to 500 characters, no personal data. */

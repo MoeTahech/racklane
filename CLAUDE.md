@@ -255,6 +255,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   the one notification that doesn't link to `/account/membership`). The member read model reports
   `freezeRequest` (`available` with `daysLeft`, a lower bound, and `capDays`; `not_on_plan`; `no_days_left`), `partnerAvailableFrom` (null when the
   cooldown outlasts the period: `partnerCooldownOutlastsPeriod`) and `canInvite`; a freeze's `category` is null for a partner.
+  `getMyMemberships().past` is its own narrow type, `PastMembership`, with only what the table shows:
+  a partner whose seat ended before the membership did gets `LEFT` with the day they joined and the
+  day they left, never the membership's dates, so nothing that happens to it later reaches them.
+  `partnerLeftAt` tells such a seat from one that ended with the membership by the exact end
+  `endMembership` writes, not by "earlier than" (a voided extension can end a membership before the
+  day a partner left). `pastPeriodText` (`display.ts`) shows the period.
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
   `stat-tiles.tsx` and `manage-card.tsx`; tiles stack below `sm`; `FreezeRequestDisclosure` in
   `membership-actions.tsx` opens the freeze form) and admin `/admin/members[/[userId]]`,
@@ -341,7 +347,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   elsewhere, where the cron route answers 401 while it is unset; Vercel reads it at build time, so a change needs a redeploy.
 - Auth (`src/lib/auth/`): `server.ts` is the Better Auth instance, `client.ts`
   the browser client (forms call it over HTTP so every attempt is rate limited),
-  `session.ts` the guards, `schemas.ts` shared Zod schemas.
+  `session.ts` the guards, `schemas.ts` shared Zod schemas. Names go into our emails, so every name a
+  user enters goes through `nameSchema` (no links, email addresses or control characters; its own
+  rule refuses any domain or slash, so "Dr.Haddad" needs a space, while notes and reasons use only
+  `hasNoContactData`).
   `src/app/api/auth/[...all]/route.ts` mounts it. `breached-password.ts` wraps Better Auth's
   `haveIBeenPwned` plugin (`breachedPasswordCheck().plugin`, first in `plugins` so it captures the
   configured hasher, `nextCookies()` stays last) for `BREACHED_PASSWORD_PATHS` (sign-up, reset,
@@ -365,7 +374,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     session of a user with two-factor reads as signed out; Better Auth's own endpoints don't
     check it (`docs/security.md`).
   - `databaseHooks` must throw to refuse; returning `false` still lets the plugin create a
-    session. Over HTTP the before hook answers 404 for the paths in `REFUSED_OVER_HTTP`,
+    session. Over HTTP the before hook answers 404 for the paths in `REFUSED_OVER_HTTP` (the
+    two-factor endpoints that need only a password, codes by email, `/verify-password`, and
+    `/update-user`, which would change a name without `nameSchema`; `auth.api` still reaches them),
     refuses the verify endpoints to a signed-in user (except to confirm setup), and refuses
     `trustDevice`/`disableSession`.
   - Limits: `AUTH_IP_RULES` per IP; `twoFactorChange` per user, which our actions must spend

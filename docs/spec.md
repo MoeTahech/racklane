@@ -369,7 +369,9 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     while the member holds no current base membership. With no current membership at all,
     the page tells them to start a trial (if one is offered) or visit the front desk.
   - Payments (date, plan, amount and refunded amount, method, status, period covered) and
-    past memberships (status, including "Left", end date, period). Members never see
+    past memberships (status, including "Left", end date, period). A partner who left or was
+    removed sees "Left", the day they left and the days they were on it, whatever happens to
+    the membership afterwards. Members never see
     who recorded a payment, its reference or note, or void and refund reasons.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
   membership. A member's page shows their profile, a record-payment form (only when a
@@ -673,7 +675,8 @@ In this order:
 8. **Security before production** (baseline in `docs/plans/security-baseline.md`, gaps in
    `docs/security.md`): admin two-factor authentication (own PR; code done, plan in
    `docs/plans/admin-2fa.md`; the rollout on staging is in `docs/deploy.md` section 12), a
-   manual IDOR pass over the actions and read models, and a `/security-review` of the branch.
+   manual access check (IDOR) of the actions, read models, pages and routes (done 2026-12-26), and
+   a `/security-review` of the branch.
 9. **Logo and landing page**, then the **production deployment** on the real domain. Before
    the launch, run the accessibility checks deferred from step 6: NVDA and TalkBack runs,
    Windows High Contrast by hand, invite accept with JavaScript off, submitting an invalid

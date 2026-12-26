@@ -1,10 +1,102 @@
 import { describe, expect, it } from "vitest";
-import { appCodeSchema, fieldErrors, recoveryCodeSchema, twoFactorProofSchemas } from "./schemas";
+import { patternsTestedOn } from "../../../tests/support/tested-patterns";
+import { appCodeSchema, fieldErrors, nameSchema, recoveryCodeSchema, signUpSchema, twoFactorProofSchemas } from "./schemas";
 
 function errorFor(schema: typeof appCodeSchema | typeof recoveryCodeSchema, code: string): string | undefined {
   const parsed = schema.safeParse({ code });
   return parsed.success ? undefined : fieldErrors(parsed.error).code;
 }
+
+describe("nameSchema", () => {
+  function nameError(name: string): string | undefined {
+    const parsed = signUpSchema.safeParse({ name, email: "sam@example.test", password: "correct horse battery" });
+    return parsed.success ? undefined : fieldErrors(parsed.error).name;
+  }
+
+  it.each([
+    "Sam",
+    "José Núñez",
+    "Zoë Müller-Lüdenscheidt",
+    "محمد طه",
+    "عبد الرحمن الحاج",
+    "Siobhán O'Connor",
+    "Siobhán O’Connor",
+    "Anne-Marie El-Khoury",
+    "J. R. Haddad",
+    "J.R. Haddad",
+    "J.R.Haddad",
+    "J.-P. Haddad",
+    "J.-P.Haddad",
+    "Dr. Haddad",
+    "Mary-Ann O'Neil",
+    "Élodie Haddad",
+    // The accent as a separate mark: still one letter before the dot.
+    "E\u0301.Haddad",
+    "St. John Smith Jr.",
+    "李小龍",
+  ])("accepts %j", (name) => {
+    expect(nameError(name)).toBeUndefined();
+    expect(nameSchema.parse(name)).toBe(name);
+  });
+
+  it("trims spaces around the name", () => {
+    expect(nameSchema.parse("  Sam Lee ")).toBe("Sam Lee");
+  });
+
+  it.each([
+    "https://evil.example/win",
+    "Sam http://evil.example",
+    "Visit www.evil.example",
+    "Free prize at evil.com/claim",
+    "bit.ly/abc",
+    "sam@example.com",
+    "Write to sam@example.test now",
+  ])("refuses the link or email address in %j", (name) => {
+    expect(nameError(name)).toBe("Enter your name without links or email addresses");
+  });
+
+  it.each([
+    "evil.xyz",
+    "evil.xyz/win",
+    "Claim at evil.xyz now",
+    "xn--abc.example",
+    "evil.xn--p1ai",
+    "42.example",
+    "win-a.xyz",
+    "free-gift-4.shop",
+    "пример.рф",
+    "موقع.شبكة",
+    "Sam/Lee",
+    "Sam\\Lee",
+    "Dr.Haddad",
+  ])("refuses the domain, slash or missing space in %j and says what to do", (name) => {
+    expect(nameError(name)).toBe("Enter your name without links. Put a space after a dot.");
+  });
+
+  it.each(["Sam\nLee", "Sam\r\nBcc: x", "Sam\tLee", "Sam\u0000", "Sam\u007f", "\nSam", "Sam\n"])("refuses the control character in %j", (name) => {
+    expect(nameError(name)).toBe("Enter your name on one line, without tabs or other control characters");
+  });
+
+  it("asks for a name when there is none, and caps it at 100 characters", () => {
+    expect(nameError("   ")).toBe("Enter your name");
+    expect(nameError("x".repeat(100))).toBeUndefined();
+    expect(nameError("x".repeat(101))).toBe("Use at most 100 characters");
+  });
+
+  it("stops at the length, so the link checks never run on a name that is too long", () => {
+    const link = " evil.com/win";
+    const longest = "x".repeat(100 - link.length) + link;
+    const tooLong = `x${longest}`;
+    // `hasNoContactData` starts with its email pattern, and `LINK_IN_NAME` with a slash or backslash.
+    const linkChecks = (name: string) =>
+      patternsTestedOn(name, () => nameSchema.safeParse(name)).filter((source) => source.includes("@") || source.startsWith("[/\\\\]"));
+
+    expect(nameSchema.safeParse(tooLong).error?.issues.map((issue) => issue.message)).toEqual(["Use at most 100 characters"]);
+    expect(linkChecks(tooLong)).toEqual([]);
+    // One character less and both run, so the line above would notice them.
+    expect(linkChecks(longest)).toHaveLength(2);
+  });
+});
 
 describe("appCodeSchema", () => {
   it.each(["123456", "123 456", " 123456\n", "1 2 3 4 5 6", "123\u00a0456"])("reads %j as the six digits", (code) => {

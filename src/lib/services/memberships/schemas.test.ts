@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { patternsTestedOn } from "../../../../tests/support/tested-patterns";
 import { hasNoContactData, localDateSchema, noteSchema, reasonSchema, referenceSchema } from "./schemas";
 
 describe("hasNoContactData", () => {
@@ -46,6 +47,25 @@ describe("reasonSchema", () => {
     expect(reasonSchema.safeParse("   ").success).toBe(false);
     expect(reasonSchema.safeParse("x".repeat(501)).success).toBe(false);
     expect(reasonSchema.safeParse("Asked via someone@example.com").success).toBe(false);
+  });
+});
+
+describe.each([
+  ["noteSchema", noteSchema],
+  ["reasonSchema", reasonSchema],
+])("%s on text that is too long", (_name, schema) => {
+  it("stops at the length, so the contact data check never runs", () => {
+    const link = " https://evil.example/win";
+    const longest = "x".repeat(500 - link.length) + link;
+    const tooLong = `x${longest}`;
+    // `hasNoContactData` starts with its email pattern.
+    const contactChecks = (text: string) =>
+      patternsTestedOn(text, () => schema.safeParse(text)).filter((source) => source.includes("@"));
+
+    expect(schema.safeParse(tooLong).error?.issues.map((issue) => issue.message)).toEqual(["Use at most 500 characters"]);
+    expect(contactChecks(tooLong)).toEqual([]);
+    // One character less and it does run, so the line above would notice it.
+    expect(contactChecks(longest)).toHaveLength(1);
   });
 });
 

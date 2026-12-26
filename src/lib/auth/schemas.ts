@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasNoContactData } from "@/lib/services/memberships/schemas";
 
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
@@ -18,11 +19,28 @@ export const passwordSchema = z
   .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`)
   .max(PASSWORD_MAX_LENGTH, `Use at most ${PASSWORD_MAX_LENGTH} characters`);
 
+/**
+ * What a link needs and a name doesn't: a slash, or a dot with two letters or digits right before it
+ * (hyphens may stand between them, "win-a.xyz") and two letters right after it, in any alphabet
+ * (accents may be separate marks). Initials pass ("J.R.Haddad", "J.-P.Haddad"); "Dr.Haddad" needs a
+ * space. Stricter than `hasNoContactData`, which free text shares.
+ */
+const LINK_IN_NAME = /[/\\]|[\p{L}\p{N}]\p{M}*-*[\p{L}\p{N}]\p{M}*\.\p{L}\p{M}*\p{L}/u;
+
+/**
+ * Names go into our emails, also to addresses nobody has verified yet, so they hold no link, email
+ * address or control character. Control characters are checked before trimming, which would hide a
+ * line break at either end: the sign-up hook only validates, and Better Auth stores the name as sent.
+ */
 export const nameSchema = z
   .string()
+  .regex(/^[^\p{Cc}]*$/u, "Enter your name on one line, without tabs or other control characters")
   .trim()
   .min(1, "Enter your name")
-  .max(NAME_MAX_LENGTH, `Use at most ${NAME_MAX_LENGTH} characters`);
+  // `abort`: Zod runs the later checks even after a failed one, and their patterns take minutes on a very long text.
+  .max(NAME_MAX_LENGTH, { error: `Use at most ${NAME_MAX_LENGTH} characters`, abort: true })
+  .refine(hasNoContactData, "Enter your name without links or email addresses")
+  .refine((name) => !LINK_IN_NAME.test(name), "Enter your name without links. Put a space after a dot.");
 
 export const signUpSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema });
 

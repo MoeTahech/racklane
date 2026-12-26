@@ -7,6 +7,7 @@ import type {
   MyMembership,
   MyPayment,
   OpenBaseView,
+  PastMembership,
   RecordablePlan,
 } from "@/lib/services/memberships/queries";
 import { freezeDisplayStatus, freezeLocalDays, periodLastDay, type FreezeWindow } from "@/lib/services/memberships/rules";
@@ -277,14 +278,10 @@ export function changePlanOptions(
 
 // ─── Past memberships ────────────────────────────────────────────────────────
 
-export type PastEntry = { status: MembershipStatus | "LEFT"; endedAt: Date | null };
-
-/**
- * What the Past list shows for a membership: its status and end when it has ended, else the
- * person's seat on a running membership has ended (they left, or the owner removed them).
- */
-export function pastEntry(m: { status: MembershipStatus; endedAt: Date | null; seat: { endedAt: Date | null } }): PastEntry {
-  return isEndedStatus(m.status) ? { status: m.status, endedAt: m.endedAt } : { status: "LEFT", endedAt: m.seat.endedAt };
+/** A former partner's own days ("26 Nov to 10 Dec 2026"), or the ended membership's period (`periodText`). */
+export function pastPeriodText(entry: PastMembership, timeZone: string, now: Date): string {
+  if (entry.status === "LEFT") return localDateRangeText(localDateOf(entry.joinedAt, timeZone), localDateOf(entry.endedAt, timeZone));
+  return periodText(entry, timeZone, now);
 }
 
 // ─── Payment periods ─────────────────────────────────────────────────────────

@@ -2,13 +2,13 @@ import { DataTable } from "@/components/data-table";
 import { SectionHeader } from "@/components/page-header";
 import { ReceiptLink } from "@/components/receipt-link";
 import { MembershipStatusBadge, PaymentStatusBadge, StatusBadge } from "@/components/status-badge";
-import { formatDay, pastEntry, paymentCoversText, periodText, receiptLinkContext, type PastEntry } from "@/lib/memberships-ui/display";
+import { formatDay, pastPeriodText, paymentCoversText, receiptLinkContext } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
-import type { MyMembership, MyPayment } from "@/lib/services/memberships/queries";
+import type { MyPayment, PastMembership } from "@/lib/services/memberships/queries";
 import { hasReceipt } from "@/lib/services/memberships/rules";
 
-function PastStatusBadge({ status }: { status: PastEntry["status"] }) {
+function PastStatusBadge({ status }: { status: PastMembership["status"] }) {
   return status === "LEFT" ? <StatusBadge tone="cancelled">Left</StatusBadge> : <MembershipStatusBadge status={status} />;
 }
 
@@ -69,7 +69,7 @@ export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPa
   );
 }
 
-export function PastMemberships({ memberships, timeZone, now }: { memberships: readonly MyMembership[]; timeZone: string; now: Date }) {
+export function PastMemberships({ memberships, timeZone, now }: { memberships: readonly PastMembership[]; timeZone: string; now: Date }) {
   if (memberships.length === 0) return null;
   return (
     <section>
@@ -83,18 +83,15 @@ export function PastMemberships({ memberships, timeZone, now }: { memberships: r
             id: "plan",
             header: "Plan",
             grow: true,
-            cell: (membership) => <p className="font-medium">{membership.plan.name}</p>,
+            cell: (membership) => <p className="font-medium">{membership.planName}</p>,
           },
-          { id: "status", header: "Status", cell: (membership) => <PastStatusBadge status={pastEntry(membership).status} /> },
+          { id: "status", header: "Status", cell: (membership) => <PastStatusBadge status={membership.status} /> },
           {
             id: "ended",
             header: "Ended",
-            cell: (membership) => {
-              const { endedAt } = pastEntry(membership);
-              return endedAt ? formatDay(endedAt, timeZone) : "—";
-            },
+            cell: (membership) => (membership.endedAt ? formatDay(membership.endedAt, timeZone) : "—"),
           },
-          { id: "period", header: "Period", cell: (membership) => periodText(membership, timeZone, now) },
+          { id: "period", header: "Period", cell: (membership) => pastPeriodText(membership, timeZone, now) },
         ]}
       />
     </section>

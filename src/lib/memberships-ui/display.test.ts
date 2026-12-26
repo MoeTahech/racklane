@@ -22,7 +22,7 @@ import {
   formatPeriodEnd,
   formatPeriodEndDay,
   lastPaymentFor,
-  pastEntry,
+  pastPeriodText,
   paymentCoversText,
   periodEndParts,
   periodProgress,
@@ -912,15 +912,24 @@ describe("primaryMemberAction", () => {
   });
 });
 
-describe("pastEntry", () => {
-  const endedAt = at(-3 * DAY);
-  const seatEndedAt = at(-1 * DAY);
+describe("pastPeriodText", () => {
+  const entry = { id: "m1", planName: "Couples" };
 
-  it.each(["CANCELLED", "EXPIRED"] as const)("an %s membership shows its status and end date", (status) => {
-    expect(pastEntry({ status, endedAt, seat: { endedAt: seatEndedAt } })).toEqual({ status, endedAt });
+  it("shows a former partner's days from joining to leaving, in local days and without a time", () => {
+    const left = { ...entry, status: "LEFT", joinedAt: new Date("2026-11-25T22:30:00.000Z"), endedAt: new Date("2026-12-10T08:00:00.000Z") } as const;
+    expect(pastPeriodText(left, TZ, NOW)).toBe("26 Nov to 10 Dec 2026");
   });
 
-  it.each(["ACTIVE", "FROZEN", "PAST_DUE"] as const)("a %s membership the person left shows Left and their seat's end", (status) => {
-    expect(pastEntry({ status, endedAt: null, seat: { endedAt: seatEndedAt } })).toEqual({ status: "LEFT", endedAt: seatEndedAt });
+  it("counts the day a partner left at local midnight, and shows one day once", () => {
+    const midnight = new Date("2026-12-09T22:00:00.000Z");
+    expect(pastPeriodText({ ...entry, status: "LEFT", joinedAt: NOW, endedAt: midnight }, TZ, NOW)).toBe("2 to 10 Dec 2026");
+    expect(pastPeriodText({ ...entry, status: "LEFT", joinedAt: NOW, endedAt: at(HOUR) }, TZ, NOW)).toBe("2 Dec 2026");
+  });
+
+  it("shows an ended membership's period like periodText", () => {
+    const period = { currentPeriodStart: at(-31 * DAY), currentPeriodEnd: new Date("2026-12-01T20:00:00.000Z"), endsAtClosing: false };
+    expect(pastPeriodText({ ...entry, status: "EXPIRED", endedAt: period.currentPeriodEnd, ...period }, TZ, NOW)).toBe(
+      periodText(period, TZ, NOW),
+    );
   });
 });
