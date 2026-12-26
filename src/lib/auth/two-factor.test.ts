@@ -326,7 +326,10 @@ describe("turning the flag on anywhere else", () => {
   it("is refused through /update-user", async () => {
     const admin = await createUserWithPassword({ role: "ADMIN" });
     const browser = await signedInBrowser(admin.email);
-    expect((await browser.post("/update-user", { twoFactorEnabled: true })).status).toBe(400);
+    const body = { twoFactorEnabled: true };
+    expect((await browser.post("/update-user", body)).status).toBe(404);
+    // Past the 404, the plugin still takes no such field from a caller.
+    await expect(auth.api.updateUser({ headers: browser.headers(), body })).rejects.toMatchObject({ statusCode: 400 });
     expect(await isEnabled(admin.id)).toBe(false);
   });
 });
@@ -583,6 +586,22 @@ describe("endpoints refused over HTTP", () => {
     }
     expect(await isEnabled(user.id)).toBe(true);
     expect(await db.twoFactor.findUniqueOrThrow({ where: { userId: user.id } })).toEqual(before);
+  });
+
+  it("answers 404 on /update-user with a live session and changes nothing, while auth.api still works", async () => {
+    const { id, email } = await createUserWithPassword();
+    const browser = await signedInBrowser(email);
+    const readUser = () => db.user.findUniqueOrThrow({ where: { id } });
+    const before = await readUser();
+
+    for (const body of [{ name: "Win at https://evil.example" }, { name: "Plain Name" }, { image: "https://evil.example/x.png" }]) {
+      expect((await browser.post("/update-user", body)).status).toBe(404);
+    }
+    expect(await readUser()).toEqual(before);
+    expect(await userIn(browser)).toMatchObject({ id });
+
+    await expect(auth.api.updateUser({ headers: browser.headers(), body: { name: "Plain Name" } })).resolves.toEqual({ status: true });
+    expect((await readUser()).name).toBe("Plain Name");
   });
 
   it("still work through auth.api, and so do the verify endpoints for a signed-in user", async () => {

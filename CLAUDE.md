@@ -347,7 +347,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   elsewhere, where the cron route answers 401 while it is unset; Vercel reads it at build time, so a change needs a redeploy.
 - Auth (`src/lib/auth/`): `server.ts` is the Better Auth instance, `client.ts`
   the browser client (forms call it over HTTP so every attempt is rate limited),
-  `session.ts` the guards, `schemas.ts` shared Zod schemas.
+  `session.ts` the guards, `schemas.ts` shared Zod schemas. Names go into our emails, so every name a
+  user enters goes through `nameSchema` (no links, email addresses or control characters).
   `src/app/api/auth/[...all]/route.ts` mounts it. `breached-password.ts` wraps Better Auth's
   `haveIBeenPwned` plugin (`breachedPasswordCheck().plugin`, first in `plugins` so it captures the
   configured hasher, `nextCookies()` stays last) for `BREACHED_PASSWORD_PATHS` (sign-up, reset,
@@ -371,7 +372,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     session of a user with two-factor reads as signed out; Better Auth's own endpoints don't
     check it (`docs/security.md`).
   - `databaseHooks` must throw to refuse; returning `false` still lets the plugin create a
-    session. Over HTTP the before hook answers 404 for the paths in `REFUSED_OVER_HTTP`,
+    session. Over HTTP the before hook answers 404 for the paths in `REFUSED_OVER_HTTP` (the
+    two-factor endpoints that need only a password, codes by email, `/verify-password`, and
+    `/update-user`, which would change a name without `nameSchema`; `auth.api` still reaches them),
     refuses the verify endpoints to a signed-in user (except to confirm setup), and refuses
     `trustDevice`/`disableSession`.
   - Limits: `AUTH_IP_RULES` per IP; `twoFactorChange` per user, which our actions must spend

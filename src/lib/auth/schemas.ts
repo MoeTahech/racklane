@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasNoContactData } from "@/lib/services/memberships/schemas";
 
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
@@ -18,11 +19,18 @@ export const passwordSchema = z
   .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`)
   .max(PASSWORD_MAX_LENGTH, `Use at most ${PASSWORD_MAX_LENGTH} characters`);
 
+/**
+ * Names go into our emails, also to addresses nobody has verified yet, so they hold no link, email
+ * address or control character. Control characters are checked before trimming, which would hide a
+ * line break at either end: the sign-up hook only validates, and Better Auth stores the name as sent.
+ */
 export const nameSchema = z
   .string()
+  .regex(/^[^\p{Cc}]*$/u, "Enter your name on one line, without tabs or other control characters")
   .trim()
   .min(1, "Enter your name")
-  .max(NAME_MAX_LENGTH, `Use at most ${NAME_MAX_LENGTH} characters`);
+  .max(NAME_MAX_LENGTH, `Use at most ${NAME_MAX_LENGTH} characters`)
+  .refine(hasNoContactData, "Enter your name without links or email addresses");
 
 export const signUpSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema });
 
