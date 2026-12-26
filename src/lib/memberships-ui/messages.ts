@@ -33,6 +33,7 @@ const MEMBER_MESSAGES: Readonly<Record<MembershipErrorCode, string>> = {
   CLOSED_FOR_TODAY: "The gym is closed for the rest of today. Try again on a day it's open, before closing time.",
   MEMBERSHIP_ENDED: "This membership has ended.",
   NOT_EXTENDABLE: "This membership can't be extended. Please contact the front desk.",
+  PERIOD_CHANGED: `This membership's end date has changed. ${RELOAD}`,
   HAS_ACTIVE_BASE: "You already have a gym membership running, so you can't start this now.",
   SAME_PLAN: "You already have this plan.",
   DUPLICATE_REFERENCE: "This payment has already been recorded.",
@@ -82,6 +83,8 @@ const ADMIN_MESSAGES: Readonly<Record<MembershipErrorCode, string>> = {
   CLOSED_FOR_TODAY: "The gym is closed for the rest of today, so this pass can't start now.",
   MEMBERSHIP_ENDED: "This membership has ended, so it can't be changed.",
   NOT_EXTENDABLE: "Only running front-desk memberships on recurring plans can be extended.",
+  PERIOD_CHANGED:
+    "This membership's end date has changed since you opened this page, so nothing was recorded. Check the new date before you try again.",
   HAS_ACTIVE_BASE: "They already have a gym membership running.",
   SAME_PLAN: "They already have this plan. Use Extend on that membership instead.",
   DUPLICATE_REFERENCE: "This reference is already recorded for this payment method.",

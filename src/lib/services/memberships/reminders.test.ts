@@ -17,9 +17,9 @@ import {
   createUser,
 } from "../../../../tests/support/factories";
 import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
+import { extendFromCurrentEnd } from "../../../../tests/support/memberships";
 import { voidPayment } from "./corrections";
 import { approveFreeze } from "./freezes";
-import { extendManualMembership } from "./manual";
 import {
   claimReminder,
   findReminderCandidates,
@@ -237,7 +237,7 @@ describe("changes to the period end", () => {
   }
 
   function extend(adminId: string, membershipId: string) {
-    return extendManualMembership({ actorId: adminId, membershipId, method: "CASH", ipHash: "ip" });
+    return extendFromCurrentEnd({ actorId: adminId, membershipId, method: "CASH", ipHash: "ip" });
   }
 
   it("sends nothing for the old end after an extension, and reminds near the new end", async () => {
@@ -390,7 +390,7 @@ describe("a run in parallel with an extension", () => {
       const { membership } = await membershipEnding(closingOn(2));
       await createManualPayment(membership, admin.id);
       const log = vi.spyOn(console, "error");
-      const extend = () => extendManualMembership({ actorId: admin.id, membershipId: membership.id, method: "CASH", ipHash: "ip" });
+      const extend = () => extendFromCurrentEnd({ actorId: admin.id, membershipId: membership.id, method: "CASH", ipHash: "ip" });
 
       const gate = await membershipGate(membership.id);
       const firstSide = first === "reminder" ? run() : extend();

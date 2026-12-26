@@ -33,17 +33,23 @@ function correctionMessage(done: string, effect: CorrectionEffect): string {
   return `${done} ${membership}`;
 }
 
-/** Records a front-desk payment that extends a running membership by one billing period. */
+/**
+ * Records a front-desk payment that extends a running membership by one billing period. When the
+ * period end is no longer the one the form was rendered with, nothing is recorded and the page is
+ * refreshed to show the new end.
+ */
 export async function extendMembershipAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   return runMembershipAction({
     audience: "admin",
     formData,
     schema: extendFormSchema,
     visibleFields: ["method", "reference", "note"],
+    refreshOnError: (error) => error.code === "PERIOD_CHANGED",
     perform: async (data, { user, ipHash }) => {
       const { notices } = await extendManualMembership({
         actorId: user.id,
         membershipId: data.membershipId,
+        shownEnd: data.shownEnd,
         method: data.method,
         reference: data.reference,
         note: data.note,

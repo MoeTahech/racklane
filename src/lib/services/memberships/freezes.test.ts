@@ -18,8 +18,9 @@ import {
   createYearlyPlan,
 } from "../../../../tests/support/factories";
 import { expectMembershipError } from "../../../../tests/support/membership-errors";
+import { extendFromCurrentEnd } from "../../../../tests/support/memberships";
 import { approveFreeze, cancelFreeze, rejectFreeze, requestFreeze, type RequestFreezeInput } from "./freezes";
-import { createManualMembership, extendManualMembership } from "./manual";
+import { createManualMembership } from "./manual";
 import { effectiveStatus, isUsableAt } from "./rules";
 
 const TZ = "Asia/Beirut";
@@ -71,7 +72,7 @@ async function manualMembership(extensions = 0, plan?: { id: string }) {
   const created = await createManualMembership({ actorId: admin.id, userId: member.id, planId, method: "CASH" });
   const paymentIds = [created.paymentId];
   for (let i = 0; i < extensions; i++) {
-    const extension = await extendManualMembership({ actorId: admin.id, membershipId: created.membershipId, method: "CASH" });
+    const extension = await extendFromCurrentEnd({ actorId: admin.id, membershipId: created.membershipId, method: "CASH" });
     paymentIds.push(extension.paymentId);
   }
   return { admin, member, membershipId: created.membershipId, paymentIds };
@@ -654,7 +655,7 @@ describe("cancelFreeze", () => {
     const { admin, member, membershipId } = await manualMembership(1);
     const { freezeId } = await request(member, membershipId, "2026-12-10", "2026-12-16");
     await approve(admin, freezeId);
-    await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     expect((await getMembership(membershipId)).currentPeriodEnd).toEqual(NINE_MONTHS_LATER_PLUS_7);
 
     const result = await cancelFreeze({ actorId: admin.id, freezeId, ipHash: "ip" });

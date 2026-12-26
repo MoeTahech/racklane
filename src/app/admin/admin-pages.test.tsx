@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { resetDatabase } from "../../../tests/support/database";
 import { createFreeze, createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
+import { extendFromCurrentEnd } from "../../../tests/support/memberships";
 import { accessOf, sessionUser } from "../../../tests/support/session-user";
 import { MemberDetailView } from "./members/[userId]/member-detail";
 import { MembersList } from "./members/members-list";
@@ -158,6 +159,23 @@ describe("admin member detail payments", () => {
     expect(classesOf(cell)).toContain("wrap-anywhere");
     expect(textOf(cell!)).toContain("Recorded by Gina Guarded");
     expect(findAll(table!, byTag("th")).map(textOf)).not.toContain("Recorded by");
+  });
+});
+
+describe("admin extend form", () => {
+  it.each([
+    { name: "member page", render: () => MemberDetailView({ params: Promise.resolve({ userId: target.memberId }) }) },
+    { name: "membership page", render: () => membershipDetail(target.membershipId) },
+  ])("carries the stored period end on the $name, and the new one after an extension", async ({ render }) => {
+    const admin = await createUser({ role: "ADMIN" });
+    session.user = sessionUser(admin);
+    const shownEnd = async () => find(renderMarkup(await render()), byAttr("name", "shownEnd"))?.attrs;
+    const stored = await db.membership.findUniqueOrThrow({ where: { id: target.membershipId } });
+    expect(await shownEnd()).toMatchObject({ type: "hidden", value: stored.currentPeriodEnd.toISOString() });
+
+    const { newEnd } = await extendFromCurrentEnd({ actorId: admin.id, membershipId: target.membershipId, method: "CASH" });
+
+    expect(await shownEnd()).toMatchObject({ type: "hidden", value: newEnd.toISOString() });
   });
 });
 

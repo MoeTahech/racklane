@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import type { ActionResult } from "@/lib/memberships-ui/forms";
 import { AUTH_ERROR_MESSAGES, membershipErrorResult } from "@/lib/memberships-ui/messages";
 import { formatMoney } from "@/lib/money";
-import { createManualMembership, extendManualMembership } from "@/lib/services/memberships/manual";
+import { createManualMembership } from "@/lib/services/memberships/manual";
 import { resetDatabase } from "../../../../tests/support/database";
 import { deleteMessages, findMessages, readMessageHtml, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
 import {
@@ -19,6 +19,7 @@ import {
   createSeat,
   createUser,
 } from "../../../../tests/support/factories";
+import { extendFromCurrentEnd } from "../../../../tests/support/memberships";
 import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import {
   adminRemovePartnerAction,
@@ -117,6 +118,11 @@ async function basic(overrides: { currentPeriodEnd?: Date } = {}) {
   return { owner, plan, membership };
 }
 
+/** The extend form as the page rendered it for `membership`: its hidden end is that row's period end. */
+function extendForm(membership: { id: string; currentPeriodEnd: Date }, fields: Record<string, string> = {}): FormData {
+  return form({ membershipId: membership.id, shownEnd: membership.currentPeriodEnd.toISOString(), method: "CASH", ...fields });
+}
+
 describe("extendMembershipAction", () => {
   it("records the plan's price for the next period and moves the end by one month", async () => {
     const admin = await signedInAdmin();
@@ -124,7 +130,7 @@ describe("extendMembershipAction", () => {
 
     const result = await extendMembershipAction(
       IDLE,
-      form({ membershipId: membership.id, method: "OMT", reference: "OMT-7", note: "" }),
+      extendForm(membership, { method: "OMT", reference: "OMT-7", note: "" }),
     );
 
     expect(result).toEqual({ status: "success", message: expect.stringContaining("extended") });
@@ -149,7 +155,7 @@ describe("extendMembershipAction", () => {
 
     await extendMembershipAction(
       IDLE,
-      form({ membershipId: membership.id, method: "OMT", reference: "REF-SECRET-7", note: "Desk note text" }),
+      extendForm(membership, { method: "OMT", reference: "REF-SECRET-7", note: "Desk note text" }),
     );
 
     const payment = await db.payment.findFirstOrThrow({ where: { membershipId: membership.id } });
@@ -177,7 +183,7 @@ describe("extendMembershipAction", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     transport.failure = () => Promise.reject(Object.assign(new Error(`Recipient ${owner.email} refused`), { code: "EENVELOPE", responseCode: 550 }));
 
-    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
+    await expect(extendMembershipAction(IDLE, extendForm(membership))).resolves.toEqual({
       status: "success",
       message: "Payment recorded. The membership is extended by one billing period. The receipt email to the member could not be sent.",
     });
@@ -199,7 +205,7 @@ describe("extendMembershipAction", () => {
     const { owner, membership } = await basic();
     await db.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
 
-    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
+    await expect(extendMembershipAction(IDLE, extendForm(membership))).resolves.toEqual({
       status: "success",
       message: "Payment recorded. The membership is extended by one billing period.",
     });
@@ -211,7 +217,7 @@ describe("extendMembershipAction", () => {
     await signedInAdmin();
     const { membership } = await basic({ currentPeriodEnd: at(-DAY) });
 
-    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual(
+    await expect(extendMembershipAction(IDLE, extendForm(membership))).resolves.toEqual(
       membershipErrorResult({ code: "MEMBERSHIP_ENDED" }, "admin"),
     );
     expect(await db.payment.count()).toBe(0);
@@ -224,7 +230,7 @@ describe("extendMembershipAction", () => {
     const pack = await createClassPackPlan();
     const membership = await createOwnedMembership(owner, pack, { startsAt: at(-DAY), currentPeriodEnd: at(59 * DAY) });
 
-    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual(
+    await expect(extendMembershipAction(IDLE, extendForm(membership))).resolves.toEqual(
       membershipErrorResult({ code: "NOT_EXTENDABLE" }, "admin"),
     );
   });
@@ -233,17 +239,71 @@ describe("extendMembershipAction", () => {
     await signedInAdmin();
     const { membership } = await basic();
 
-    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "" }))).resolves.toEqual({
+    await expect(extendMembershipAction(IDLE, extendForm(membership, { method: "" }))).resolves.toEqual({
       status: "error",
       fieldErrors: { method: "Choose a payment method" },
     });
+  });
+
+  it("refuses a retry of the same form: no second payment, audit row or email, and the page is refreshed", async () => {
+    await signedInAdmin();
+    const { owner, membership } = await basic();
+    await expect(extendMembershipAction(IDLE, extendForm(membership))).resolves.toMatchObject({ status: "success" });
+    const auditRows = await db.auditLog.count();
+    cache.refresh.mockClear();
+
+    await expect(extendMembershipAction(IDLE, extendForm(membership))).resolves.toEqual({
+      status: "error",
+      message:
+        "This membership's end date has changed since you opened this page, so nothing was recorded. Check the new date before you try again.",
+    });
+
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ currentPeriodEnd: NEXT_END });
+    expect(await db.payment.count()).toBe(1);
+    expect(await db.auditLog.count()).toBe(auditRows);
+    vi.useRealTimers();
+    expect(await waitForMessages(owner.email)).toHaveLength(1);
+    await deleteMessages(owner.email);
+  });
+
+  it("records a second extension from the refreshed form", async () => {
+    await signedInAdmin();
+    const { owner, membership } = await basic();
+    await extendMembershipAction(IDLE, extendForm(membership));
+
+    const refreshed = await db.membership.findUniqueOrThrow({ where: { id: membership.id } });
+    await expect(extendMembershipAction(IDLE, extendForm(refreshed))).resolves.toMatchObject({ status: "success" });
+
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({
+      currentPeriodEnd: new Date("2027-02-27T20:00:00.000Z"),
+    });
+    expect(await db.payment.count()).toBe(2);
+    vi.useRealTimers();
+    await deleteMessages(owner.email);
+  });
+
+  it.each([undefined, "", "not-a-date"])("asks to reload when the shown end is %j, and records nothing", async (shownEnd) => {
+    await signedInAdmin();
+    const { membership } = await basic();
+    const data = extendForm(membership);
+    if (shownEnd === undefined) data.delete("shownEnd");
+    else data.set("shownEnd", shownEnd);
+
+    await expect(extendMembershipAction(IDLE, data)).resolves.toEqual({
+      status: "error",
+      message: expect.stringContaining("Reload the page"),
+    });
+
+    expect(await db.membership.findUniqueOrThrow({ where: { id: membership.id } })).toMatchObject({ currentPeriodEnd: CURRENT_END });
+    expect(await db.payment.count()).toBe(0);
   });
 
   it.each<Role>(["MEMBER", "TRAINER"])("refuses a %s and leaves the membership as it is", async (role) => {
     signInAs(await createUser({ role }));
     const { owner, membership } = await basic();
 
-    await expect(extendMembershipAction(IDLE, form({ membershipId: membership.id, method: "CASH" }))).resolves.toEqual({
+    await expect(extendMembershipAction(IDLE, extendForm(membership))).resolves.toEqual({
       status: "error",
       message: AUTH_ERROR_MESSAGES.FORBIDDEN,
     });
@@ -331,7 +391,7 @@ describe("voidPaymentAction", () => {
 
   it("rolls the end back when voiding an extension", async () => {
     const { admin, membershipId } = await recorded();
-    const { paymentId: extensionId } = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const { paymentId: extensionId } = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
 
     const result = await voidPaymentAction(IDLE, form({ paymentId: extensionId, reason: "Wrong member" }));
 
@@ -344,7 +404,7 @@ describe("voidPaymentAction", () => {
 
   it("refuses a payment that isn't the membership's latest, and refreshes the page", async () => {
     const { admin, membershipId, paymentId } = await recorded();
-    await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
 
     await expect(voidPaymentAction(IDLE, form({ paymentId, reason: "Recorded twice" }))).resolves.toEqual(
       adminError("NOT_LATEST_PAYMENT"),
@@ -708,7 +768,7 @@ describe("audit details", () => {
   it("never hold reasons, notes, references, or emails", async () => {
     const { admin, membershipId, paymentId, freeze, invite, seat } = await recorded();
     await refundPaymentAction(IDLE, form({ paymentId, amount: "5", reason: "Refund reason text" }));
-    const { paymentId: extensionId } = await extendManualMembership({
+    const { paymentId: extensionId } = await extendFromCurrentEnd({
       actorId: admin.id,
       membershipId,
       method: "WHISH",
@@ -751,7 +811,7 @@ describe("every admin action, for someone without admin access", () => {
     const auditRows = await db.auditLog.count();
 
     const attempts: [string, () => Promise<ActionResult>, ActionResult][] = [
-      ["extend", () => extendMembershipAction(IDLE, form({ membershipId, method: "CASH" })), answer],
+      ["extend", () => extendMembershipAction(IDLE, extendForm(before)), answer],
       ["void", () => voidPaymentAction(IDLE, form({ paymentId, reason: "Recorded twice" })), answer],
       ["refund", () => refundPaymentAction(IDLE, form({ paymentId, amount: "10", reason: "Goodwill" })), answer],
       ["approve", () => approveFreezeAction(IDLE, form({ freezeId: freeze.id })), answer],

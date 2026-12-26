@@ -26,6 +26,7 @@ const ALL_CODES: Record<MembershipErrorCode, true> = {
   CLOSED_FOR_TODAY: true,
   MEMBERSHIP_ENDED: true,
   NOT_EXTENDABLE: true,
+  PERIOD_CHANGED: true,
   HAS_ACTIVE_BASE: true,
   SAME_PLAN: true,
   DUPLICATE_REFERENCE: true,

@@ -31,7 +31,7 @@ export function ExtendCard({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <ExtendForm membershipId={membershipId} />
+        <ExtendForm membershipId={membershipId} currentEnd={extension.currentEnd.toISOString()} />
       </CardContent>
     </Card>
   );
