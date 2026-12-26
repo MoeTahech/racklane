@@ -20,7 +20,8 @@ export type MessageAudience = "member" | "admin";
 export type MembershipErrorLike = { code: MembershipErrorCode; details?: MembershipErrorDetails };
 
 const RELOAD = "Reload the page and try again.";
-const RATE_LIMITED = "Too many attempts. Please wait a few minutes and try again.";
+/** Every membership limit (trial starts, couples invites, freeze requests) is per day; a shorter one needs its own text. */
+const RATE_LIMITED = "Too many attempts today. Please try again tomorrow.";
 const PARTNER_COOLDOWN_FALLBACK = "This membership can't take a new partner yet, because its partner changed recently.";
 
 const MEMBER_MESSAGES: Readonly<Record<MembershipErrorCode, string>> = {

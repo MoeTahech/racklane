@@ -5,13 +5,14 @@ import { DataTable } from "@/components/data-table";
 import { DetailList, type DetailItem } from "@/components/detail-list";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader, SectionHeader } from "@/components/page-header";
+import { Pagination } from "@/components/pagination";
 import { FreezeStatusBadge, InviteStatusBadge, MembershipStatusBadge, membershipStatusLabel } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
 import { Card, CardContent } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/session";
 import { canCancelFreeze, formatDay, freezeDayCount, freezeDaysText, periodText, pluralDays } from "@/lib/memberships-ui/display";
 import { CREDIT_REASON_LABELS, FREEZE_CATEGORY_LABELS, MEMBER_ROLE_LABELS, MEMBERSHIP_SOURCE_LABELS } from "@/lib/memberships-ui/labels";
-import { getMembershipDetail, type MembershipDetail, type MembershipDetailInvite } from "@/lib/services/memberships/queries";
+import { getMembershipDetail, parseListPage, type MembershipDetail, type MembershipDetailInvite } from "@/lib/services/memberships/queries";
 import { formatLocal } from "@/lib/time";
 import { ExtendCard } from "../extend-card";
 import { ApproveFreezeButton, CancelFreezeButton, RejectFreezeButton, RemovePartnerButton, RevokeInviteButton } from "../row-actions";
@@ -21,6 +22,12 @@ type Membership = MembershipDetail["membership"];
 
 function memberHref(userId: string): string {
   return `/admin/members/${userId}`;
+}
+
+/** This page's URL, on the given page of the audit trail. */
+function membershipHref(membershipId: string, auditPage: number): string {
+  const path = `/admin/memberships/${encodeURIComponent(membershipId)}`;
+  return auditPage > 1 ? `${path}?auditPage=${auditPage}` : path;
 }
 
 function Lines({ children }: { children: ReactNode }) {
@@ -255,16 +262,18 @@ function Credits({ detail }: { detail: MembershipDetail }) {
 }
 
 function AuditTrail({ detail }: { detail: MembershipDetail }) {
-  const { audit, timeZone } = detail;
+  const { audit, membership, timeZone } = detail;
+  // Named after the membership: another membership's page may still be mounted, hidden.
+  const sectionId = `audit-${membership.id}`;
   return (
-    <section>
+    <section id={sectionId}>
       <SectionHeader title="Audit trail" description="The membership and its payments, freezes, and invites, newest first." />
-      {audit.length === 0 ? (
+      {audit.entries.length === 0 ? (
         <EmptyState title="No audit entries" />
       ) : (
         <DataTable
           label="Audit trail"
-          rows={audit}
+          rows={audit.entries}
           rowKey={(entry) => entry.id}
           columns={[
             {
@@ -287,15 +296,22 @@ function AuditTrail({ detail }: { detail: MembershipDetail }) {
           ]}
         />
       )}
+      <Pagination
+        page={audit.page}
+        pageCount={audit.pageCount}
+        hrefFor={(target) => `${membershipHref(membership.id, target)}#${sectionId}`}
+      />
     </section>
   );
 }
 
+type MembershipDetailProps = Pick<PageProps<"/admin/memberships/[id]">, "params" | "searchParams">;
+
 /** One membership for the admin: summary, extend, seats, invites, payments with corrections, freezes, credits, audit. */
-export async function MembershipDetailView({ params }: { params: PageProps<"/admin/memberships/[id]">["params"] }) {
-  const { id } = await params;
-  await requirePageUser(`/admin/memberships/${encodeURIComponent(id)}`, "ADMIN");
-  const detail = await getMembershipDetail(id);
+export async function MembershipDetailView({ params, searchParams }: MembershipDetailProps) {
+  const [{ id }, { auditPage }] = await Promise.all([params, searchParams]);
+  await requirePageUser(membershipHref(id, parseListPage(auditPage)), "ADMIN");
+  const detail = await getMembershipDetail(id, { auditPage });
   if (!detail) notFound();
   const now = new Date();
   const { membership, timeZone } = detail;

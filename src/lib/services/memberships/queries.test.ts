@@ -920,7 +920,9 @@ describe("getMembershipDetail", () => {
     expect(detail?.freezes).toEqual([
       expect.objectContaining({ id: freeze.freezeId, status: "CANCELLED", category: "WORK", requestedByName: "Member" }),
     ]);
-    const trail = detail!.audit.map((row) => `${row.action}:${row.targetType}`);
+    const { entries, page, pageCount } = detail!.audit;
+    expect({ page, pageCount }).toEqual({ page: 1, pageCount: 1 });
+    const trail = entries.map((row) => `${row.action}:${row.targetType}`);
     expect(trail).toEqual(
       expect.arrayContaining([
         "membership.created:membership",
@@ -929,10 +931,37 @@ describe("getMembershipDetail", () => {
         "membership.extended:membership",
       ]),
     );
-    expect(detail!.audit.find((row) => row.targetId === paymentId)?.actorName).toBe("Test User");
-    expect(detail!.audit.map((row) => row.createdAt.getTime())).toEqual(
-      [...detail!.audit.map((row) => row.createdAt.getTime())].sort((a, b) => b - a),
-    );
+    expect(entries.find((row) => row.targetId === paymentId)?.actorName).toBe("Test User");
+    expect(entries.map((row) => row.createdAt.getTime())).toEqual([...entries.map((row) => row.createdAt.getTime())].sort((a, b) => b - a));
+  });
+
+  it("pages the audit trail by 50 in a stable order, down to the oldest entry", async () => {
+    const { admin, membershipId } = await manualMembership();
+    // The same instant for every row, so only the id decides the order.
+    await db.auditLog.createMany({
+      data: Array.from({ length: 118 }, (_, i) => ({
+        action: `event.${i}`,
+        targetType: "membership",
+        targetId: membershipId,
+        createdAt: at(HOUR),
+      })),
+    });
+    const oldest = await db.auditLog.create({
+      data: { action: "event.oldest", targetType: "membership", targetId: membershipId, createdAt: at(-DAY) },
+    });
+    const total = await db.auditLog.count();
+    signInAs(admin);
+
+    const pages = [];
+    for (const auditPage of [undefined, "2", "3"]) pages.push((await getMembershipDetail(membershipId, { auditPage }))!.audit);
+
+    expect(pages.map(({ page, pageCount }) => ({ page, pageCount }))).toEqual([1, 2, 3].map((page) => ({ page, pageCount: 3 })));
+    expect(pages.map(({ entries }) => entries.length)).toEqual([50, 50, total - 100]);
+    const ids = pages.flatMap(({ entries }) => entries.map((entry) => entry.id));
+    expect(new Set(ids).size).toBe(total);
+    expect(ids.at(-1)).toBe(oldest.id);
+    const tied = pages.flatMap(({ entries }) => entries).filter((entry) => entry.createdAt.getTime() === at(HOUR).getTime());
+    expect(tied.map((entry) => entry.id)).toEqual(tied.map((entry) => entry.id).sort().reverse());
   });
 
   it("shows the credit balance and ledger of a credit plan", async () => {

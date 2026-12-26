@@ -8,6 +8,7 @@ import {
   createUser,
 } from "../../../tests/support/factories";
 import { changeUserRole, RoleChangeError, type RoleChangeErrorCode } from "./roles";
+import { acceptTrainerInvite, createTrainerInvite } from "./trainer-invites";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -71,6 +72,63 @@ describe("changeUserRole", () => {
     expect(await roleOf(otherAdmin.id)).toBe("TRAINER");
     expect(await db.session.count({ where: { userId: otherAdmin.id } })).toBe(0);
     expect((await db.auditLog.findFirstOrThrow()).details).toEqual({ from: "ADMIN", to: "TRAINER" });
+  });
+
+  it("kills an unused trainer invite, so it can't undo a later demotion", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const member = await createUser();
+    const invite = await createTrainerInvite({ actorId: admin.id, email: member.email });
+
+    await changeUserRole({ actorId: admin.id, targetUserId: member.id, newRole: "TRAINER" });
+    await changeUserRole({ actorId: admin.id, targetUserId: member.id, newRole: "MEMBER" });
+
+    expect(await acceptTrainerInvite({ userId: member.id, token: invite.token })).toEqual({ ok: false, code: "INVITE_REVOKED" });
+    expect(await roleOf(member.id)).toBe("MEMBER");
+    expect(await db.auditLog.count({ where: { action: "trainer_invite.revoked" } })).toBe(1);
+  });
+
+  it.each([
+    ["MEMBER", "TRAINER"],
+    ["MEMBER", "ADMIN"],
+    ["TRAINER", "ADMIN"],
+    ["TRAINER", "MEMBER"],
+    ["ADMIN", "TRAINER"],
+    ["ADMIN", "MEMBER"],
+  ] as const)("revokes only the target's pending invites, with an audit row each, on %s to %s", async (from, to) => {
+    const admin = await createUser({ role: "ADMIN" });
+    const target = await createUser();
+    const invite = await createTrainerInvite({ actorId: admin.id, email: target.email });
+    const other = await createTrainerInvite({ actorId: admin.id, email: "someone-else@example.test" });
+    await db.user.update({ where: { id: target.id }, data: { role: from } });
+
+    await changeUserRole({ actorId: admin.id, targetUserId: target.id, newRole: to, ipHash: "iphash" });
+
+    expect(await db.trainerInvite.findUniqueOrThrow({ where: { id: invite.inviteId } })).toMatchObject({
+      status: "REVOKED",
+      revokedById: admin.id,
+      revokedAt: expect.any(Date),
+    });
+    expect((await db.trainerInvite.findUniqueOrThrow({ where: { id: other.inviteId } })).status).toBe("PENDING");
+    expect(await db.auditLog.findMany({ where: { action: "trainer_invite.revoked" } })).toEqual([
+      expect.objectContaining({
+        actorId: admin.id,
+        targetType: "trainer_invite",
+        targetId: invite.inviteId,
+        details: { reason: "role_changed" },
+        ipHash: "iphash",
+      }),
+    ]);
+  });
+
+  it("keeps the invite when the role change is refused or changes nothing", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const member = await createUser();
+    const invite = await createTrainerInvite({ actorId: admin.id, email: member.email });
+
+    await changeUserRole({ actorId: admin.id, targetUserId: member.id, newRole: "MEMBER" });
+    await expectRoleError(changeUserRole({ actorId: member.id, targetUserId: member.id, newRole: "TRAINER" }), "ACTOR_NOT_ADMIN");
+
+    expect((await db.trainerInvite.findUniqueOrThrow({ where: { id: invite.inviteId } })).status).toBe("PENDING");
   });
 
   it("rejects actors who are not active admins", async () => {

@@ -6,7 +6,7 @@ import type { AppRole } from "@/lib/auth/constants";
 import type { NotificationRecipient } from "@/lib/notifications";
 import { rateLimit, type RateLimitPolicy } from "@/lib/rate-limit";
 import { audit } from "@/lib/services/audit";
-import { MembershipError, type OpenBaseConflictDetails } from "./errors";
+import { MembershipError, type OpenBaseConflictDetails, type RateLimitDetails } from "./errors";
 import { isOverdue, openBaseReplacement, overdueEndStatus, remainingUsableDays, type FreezeWindow, type GymClock } from "./rules";
 
 export type Tx = Prisma.TransactionClient;
@@ -91,10 +91,12 @@ export function notificationRecipient(user: RecipientRow): NotificationRecipient
 
 // ─── Rate limits ─────────────────────────────────────────────────────────────
 
-/** Counts the attempt toward the policy; over the limit fails with `RATE_LIMITED` and `retryAfterSeconds`. */
+/** Counts the attempt toward the policy; over the limit fails with `RATE_LIMITED` and `RateLimitDetails`. */
 export async function consumeRateLimit(policy: RateLimitPolicy, identifier: string): Promise<void> {
   const decision = await rateLimit(policy, identifier);
-  if (!decision.success) throw new MembershipError("RATE_LIMITED", { retryAfterSeconds: decision.retryAfterSeconds });
+  if (decision.success) return;
+  const details: RateLimitDetails = { policy, retryAfterSeconds: decision.retryAfterSeconds };
+  throw new MembershipError("RATE_LIMITED", details);
 }
 
 export type LockedMembership = Membership & { plan: Plan };

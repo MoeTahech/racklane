@@ -221,13 +221,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `freezeCapWindowStart`, `freezeDaysInWindow`, `freezeDaysLeft`. `partnerAvailableFrom` and
   `PARTNER_CHANGE_COOLDOWN_DAYS` (15) give the partner cooldown. `internal.ts` shared transaction helpers for the membership services only
   (`lockUsers`/`lockMembership`, `requireActiveAdmin`, `authorizeOwnerOrAdmin`, `getGymClock`,
-  overdue cleanup and `endIfOverdue`, `endMembership`, `resolveOpenBase`, `consumeRateLimit`); `errors.ts` `MembershipError(code, details?)` and
+  overdue cleanup and `endIfOverdue`, `endMembership`, `resolveOpenBase`, `consumeRateLimit`, whose `RATE_LIMITED`
+  copy in `messages.ts` says "try again tomorrow" because every membership limit is per day); `errors.ts` `MembershipError(code, details?)` and
   `toMembershipError`, which maps backstop unique-index violations to domain codes;
   `schemas.ts` shared Zod schemas (`noteSchema`/`reasonSchema`: trimmed, max 500, no email
   or URL; `referenceSchema`, `manualPaymentMethodSchema`); `manual.ts` manual create/extend;
   `corrections.ts` void and manual refund of manual payments (`correctionOptions` reports which
   corrections a payment accepts); `freezes.ts` request, approve,
-  reject, cancel (a request needs a `category`, never stored in audit details; the plan's
+  reject, cancel (a request spends the `freezeRequest` limit, 10 a day per user, before its
+  transaction, and needs a `category`, never stored in audit details; the plan's
   `maxFreezeDaysPerYear` is the cap: 0 is `FREEZE_NOT_ON_PLAN`, and approved plus completed freeze
   days in the 12 months ending on the new freeze's last day plus the new ones over it is
   `FREEZE_LIMIT_REACHED { daysLeft, capDays }`, both checked at request and again at approval;
@@ -243,7 +245,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `queries.ts` read models for pages: member (`getMyMemberships`, `getMyTrialEligibility`,
   `listJoinablePlans`) and admin (`listMembers`, `getMemberDetail`, `listMemberships`,
   `listPendingFreezes` and `countPendingFreezes`, which share `pendingFreezesWhere`, so the menu's
-  count and the queue never disagree; `getMembershipDetail`, `listPayments`). Each calls `requireUser`/
+  count and the queue never disagree; `getMembershipDetail(id, { auditPage })`, whose audit trail is
+  paged by `AUDIT_PAGE_SIZE` (50; `?auditPage=` on the page) and never cut off; `listPayments`). Each calls `requireUser`/
   `requireRole("ADMIN")` first, works out display status from stored dates via the rules (SQL
   status filters mirror `effectiveStatus`), never writes, and returns the gym `timeZone`.
   `getPaymentCurrency(paymentId)` (admin) gives the refund action a payment's currency; the form
@@ -289,7 +292,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Role changes: `changeRoleAction` (`src/app/admin/users/actions.ts`) calls
   `revalidatePath("/admin/trainers")` before `refresh()`, so the trainers list (`listTrainers` in
   `src/lib/services/users.ts`) is current on the next visit; another page that lists users by role
-  needs the same.
+  needs the same. `changeUserRole` also revokes the target's pending trainer invites
+  (`revokeInvitesOnRoleChange`, audit reason `role_changed`).
+- Trainer invites (`src/lib/services/trainer-invites.ts`): the lock order is user rows, then the
+  email's advisory lock (`lockInviteEmail`), then invite rows. Code that has only an invite id reads
+  the email without a lock first and checks the status again under both locks.
 - `src/lib/memberships-ui/` (client-safe): `labels.ts` (incl. `FREEZE_CATEGORY_LABELS`); `display.ts`
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hasAdminAccess } from "@/lib/auth/admin-access";
 import { ROLES, type AppRole } from "@/lib/auth/constants";
 import { db } from "@/lib/db";
+import { revokeInvitesOnRoleChange } from "@/lib/services/trainer-invites";
 
 export const changeUserRoleInput = z.object({
   actorId: z.string().min(1).max(64),
@@ -34,7 +35,7 @@ export type RoleChangeResult = { changed: boolean; from: AppRole; to: AppRole };
 
 const RANK: Record<AppRole, number> = { MEMBER: 0, TRAINER: 1, ADMIN: 2 };
 
-type LockedUser = { id: string; role: AppRole; twoFactorEnabled: boolean; anonymizedAt: Date | null };
+type LockedUser = { id: string; email: string; role: AppRole; twoFactorEnabled: boolean; anonymizedAt: Date | null };
 
 export async function changeUserRole(input: ChangeUserRoleInput): Promise<RoleChangeResult> {
   const { actorId, targetUserId, newRole, ipHash } = changeUserRoleInput.parse(input);
@@ -43,7 +44,7 @@ export async function changeUserRole(input: ChangeUserRoleInput): Promise<RoleCh
     return await db.$transaction(async (tx) => {
       // Lock the actor, the target, and every admin in id order so concurrent role changes serialize.
       const rows = await tx.$queryRaw<LockedUser[]>`
-        SELECT id, role::text AS role, two_factor_enabled AS "twoFactorEnabled", anonymized_at AS "anonymizedAt"
+        SELECT id, email, role::text AS role, two_factor_enabled AS "twoFactorEnabled", anonymized_at AS "anonymizedAt"
         FROM users
         WHERE role = 'ADMIN' OR id IN (${actorId}, ${targetUserId})
         ORDER BY id
@@ -91,6 +92,7 @@ export async function changeUserRole(input: ChangeUserRoleInput): Promise<RoleCh
           ipHash: ipHash ?? null,
         },
       });
+      await revokeInvitesOnRoleChange(tx, { actorId: actor.id, email: target.email, ipHash });
 
       return { changed: true, from, to: newRole };
     });

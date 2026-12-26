@@ -104,8 +104,17 @@ describe("membershipErrorResult", () => {
     const member = shownText(membershipErrorResult({ code: "RATE_LIMITED" }, "member"));
     const admin = shownText(membershipErrorResult({ code: "RATE_LIMITED" }, "admin"));
     expect(member).toBe(admin);
-    expect(member).toMatch(/too many attempts/i);
+    expect(member).toBe("Too many attempts today. Please try again tomorrow.");
     expect(member).not.toMatch(/account|email|exist|user/i);
+  });
+
+  it.each(["trialStartUser", "trialStartIp", "membershipInvite", "freezeRequest"])("gives the %s limit the same text", (policy) => {
+    for (const audience of AUDIENCES) {
+      expect(membershipErrorResult({ code: "RATE_LIMITED", details: { policy, retryAfterSeconds: 60 } }, audience)).toEqual({
+        status: "error",
+        message: "Too many attempts today. Please try again tomorrow.",
+      });
+    }
   });
 
   it("puts field errors on the field they belong to", () => {

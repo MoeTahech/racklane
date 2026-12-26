@@ -77,31 +77,54 @@ async function expirePending(tx: Tx, where: { email?: string } = {}): Promise<vo
   });
 }
 
-/** Revokes pending invites for the email and issues a new one. Caller holds the admin row lock. */
-async function issueInvite(tx: Tx, actorId: string, email: string, ipHash: string | null | undefined): Promise<IssuedInvite> {
+/**
+ * Serializes issuing and revoking the invites of one email until the transaction ends. The lock
+ * order is user rows, then this lock, then invite rows: taking an invite row first can deadlock.
+ */
+export async function lockInviteEmail(tx: Tx, email: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`trainer-invite:${email}`}, 0))`;
+}
 
-  const existing = await tx.user.findUnique({ where: { email }, select: { role: true, anonymizedAt: true } });
-  if (existing && !existing.anonymizedAt && existing.role !== "MEMBER") throw new TrainerInviteError("ALREADY_TRAINER");
+type InviteChange = { actorId: string; email: string; ipHash: string | null | undefined };
 
+/** Revokes the email's pending invites, with one audit row each. The caller holds the actor's row and `lockInviteEmail`. */
+async function revokePending(tx: Tx, { actorId, email, ipHash }: InviteChange, reason: "superseded" | "role_changed"): Promise<void> {
   await expirePending(tx, { email });
-  const superseded = await tx.trainerInvite.findMany({ where: { email, status: "PENDING" }, select: { id: true } });
+  const pending = await tx.trainerInvite.findMany({ where: { email, status: "PENDING" }, select: { id: true } });
   const now = new Date();
-  for (const { id } of superseded) {
+  for (const { id } of pending) {
     await tx.trainerInvite.update({ where: { id }, data: { status: "REVOKED", revokedAt: now, revokedById: actorId } });
     await audit(tx, {
       actorId,
       action: "trainer_invite.revoked",
       targetType: "trainer_invite",
       targetId: id,
-      details: { reason: "superseded" },
+      details: { reason },
       ipHash,
     });
   }
+}
+
+/**
+ * Part of a role change: an unused invite must not make the user a trainer again after a later
+ * demotion. The caller has locked the actor's and the user's rows.
+ */
+export async function revokeInvitesOnRoleChange(tx: Tx, change: InviteChange): Promise<void> {
+  await lockInviteEmail(tx, change.email);
+  await revokePending(tx, change, "role_changed");
+}
+
+/** Revokes pending invites for the email and issues a new one. The caller holds the admin row lock and `lockInviteEmail`. */
+async function issueInvite(tx: Tx, change: InviteChange): Promise<IssuedInvite> {
+  const { actorId, email, ipHash } = change;
+  const existing = await tx.user.findUnique({ where: { email }, select: { role: true, anonymizedAt: true } });
+  if (existing && !existing.anonymizedAt && existing.role !== "MEMBER") throw new TrainerInviteError("ALREADY_TRAINER");
+
+  await revokePending(tx, change, "superseded");
 
   const token = generateToken();
   const invite = await tx.trainerInvite.create({
-    data: { email, tokenHash: sha256(token), invitedById: actorId, expiresAt: new Date(now.getTime() + TRAINER_INVITE_TTL_MS) },
+    data: { email, tokenHash: sha256(token), invitedById: actorId, expiresAt: new Date(Date.now() + TRAINER_INVITE_TTL_MS) },
   });
   await audit(tx, { actorId, action: "trainer_invite.created", targetType: "trainer_invite", targetId: invite.id, ipHash });
 
@@ -112,7 +135,8 @@ export async function createTrainerInvite(input: z.input<typeof createInput>): P
   const { actorId, email, ipHash } = createInput.parse(input);
   return db.$transaction(async (tx) => {
     await lockActiveAdmin(tx, actorId);
-    return issueInvite(tx, actorId, email, ipHash);
+    await lockInviteEmail(tx, email);
+    return issueInvite(tx, { actorId, email, ipHash });
   });
 }
 
@@ -132,15 +156,22 @@ export async function revokeTrainerInvite(input: z.input<typeof inviteActionInpu
   });
 }
 
-/** Resend = revoke the invite (if still pending) and issue a new one for the same email. */
+/**
+ * Resend = revoke the invite (if still pending) and issue a new one for the same email. The email
+ * is read without a lock (it never changes), since its lock comes before the invite's row; the
+ * status is checked only under both.
+ */
 export async function resendTrainerInvite(input: z.input<typeof inviteActionInput>): Promise<IssuedInvite> {
   const { actorId, inviteId, ipHash } = inviteActionInput.parse(input);
   return db.$transaction(async (tx) => {
     await lockActiveAdmin(tx, actorId);
+    const target = await tx.trainerInvite.findUnique({ where: { id: inviteId }, select: { email: true } });
+    if (!target) throw new TrainerInviteError("INVITE_NOT_FOUND");
+    await lockInviteEmail(tx, target.email);
     const invite = await lockInviteById(tx, inviteId);
     if (!invite) throw new TrainerInviteError("INVITE_NOT_FOUND");
     if (invite.status !== "PENDING" && invite.status !== "EXPIRED") throw new TrainerInviteError("INVITE_NOT_PENDING");
-    return issueInvite(tx, actorId, invite.email, ipHash);
+    return issueInvite(tx, { actorId, email: invite.email, ipHash });
   });
 }
 

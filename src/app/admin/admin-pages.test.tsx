@@ -36,6 +36,10 @@ type PageCase = {
   marker: (root: ReturnType<typeof renderMarkup>, target: Target) => boolean;
 };
 
+function membershipDetail(id: string, searchParams: Record<string, string | string[]> = {}): Promise<ReactElement> {
+  return MembershipDetailView({ params: Promise.resolve({ id }), searchParams: Promise.resolve(searchParams) });
+}
+
 const PAGES: PageCase[] = [
   {
     name: "members list",
@@ -58,7 +62,7 @@ const PAGES: PageCase[] = [
   {
     name: "membership detail",
     path: ({ membershipId }) => `/admin/memberships/${membershipId}`,
-    render: ({ membershipId }) => MembershipDetailView({ params: Promise.resolve({ id: membershipId }) }),
+    render: ({ membershipId }) => membershipDetail(membershipId),
     marker: (root) => textOf(root).includes("Gina Guarded"),
   },
   {
@@ -128,6 +132,11 @@ describe.each([
     render: () => PaymentsList({ searchParams: Promise.resolve({ method: "CASH", page: "3" }) }),
     next: "/admin/payments?method=CASH&page=3",
   },
+  {
+    name: "membership detail",
+    render: () => membershipDetail("0190f2a0-0000-7000-8000-000000000000", { auditPage: "3" }),
+    next: "/admin/memberships/0190f2a0-0000-7000-8000-000000000000?auditPage=3",
+  },
 ])("admin $name sign-in return path", ({ render, next }) => {
   it("keeps the filters and the page", async () => {
     session.user = null;
@@ -177,10 +186,82 @@ describe("admin membership receipt links", () => {
     session.user = userWithRole("ADMIN");
     const [payment] = await db.payment.findMany({ where: { membershipId: target.membershipId } });
 
-    const root = renderMarkup(await MembershipDetailView({ params: Promise.resolve({ id: target.membershipId }) }));
+    const root = renderMarkup(await membershipDetail(target.membershipId));
     const table = find(root, byAttr("aria-label", "Payments"));
     const link = find(table!, (element) => element.tag === "a" && element.attrs.href === `/receipts/${payment.id}`);
     expect(textOf(link!)).toMatch(/^Receipt for US\$30\.00, paid /);
+  });
+});
+
+describe("admin membership audit trail", () => {
+  const base = () => `/admin/memberships/${target.membershipId}`;
+  const hash = () => `#audit-${target.membershipId}`;
+
+  /** 120 rows, `event.0` the oldest: three pages of 50. */
+  async function auditRows() {
+    const start = Date.parse("2026-12-01T08:00:00.000Z");
+    await db.auditLog.createMany({
+      data: Array.from({ length: 120 }, (_, i) => ({
+        action: `event.${i}`,
+        targetType: "membership",
+        targetId: target.membershipId,
+        createdAt: new Date(start + i * 1000),
+      })),
+    });
+  }
+
+  async function visit(searchParams: Record<string, string | string[]> = {}) {
+    const root = renderMarkup(await membershipDetail(target.membershipId, searchParams));
+    const table = find(root, byAttr("aria-label", "Audit trail"));
+    const nav = find(root, byAttr("aria-label", "Pagination"));
+    return {
+      root,
+      actions: table ? findAll(table, byTag("p")).map(textOf).filter((text) => text.startsWith("event.")) : [],
+      links: nav ? findAll(nav, byTag("a")).map((link) => [textOf(link), link.attrs.href]) : [],
+      position: nav ? textOf(nav) : "",
+    };
+  }
+
+  it("reaches the oldest entry on the last page, with links that lead back to the section", async () => {
+    session.user = userWithRole("ADMIN");
+    await auditRows();
+
+    const first = await visit();
+    expect(first.actions).toHaveLength(50);
+    expect(first.actions[0]).toBe("event.119");
+    expect(first.position).toContain("Page 1 of 3");
+    expect(first.links).toEqual([["Next", `${base()}?auditPage=2${hash()}`]]);
+    expect(find(first.root, byAttr("id", hash().slice(1)))?.tag).toBe("section");
+
+    const middle = await visit({ auditPage: "2" });
+    expect(middle.links).toEqual([
+      ["Previous", `${base()}${hash()}`],
+      ["Next", `${base()}?auditPage=3${hash()}`],
+    ]);
+
+    const last = await visit({ auditPage: "3" });
+    expect(last.actions).toHaveLength(20);
+    expect(last.actions.at(-1)).toBe("event.0");
+    expect(last.links).toEqual([["Previous", `${base()}?auditPage=2${hash()}`]]);
+  });
+
+  it("treats a bad page number like the other lists: page 1, or an empty page past the end", async () => {
+    session.user = userWithRole("ADMIN");
+    await auditRows();
+
+    for (const auditPage of ["x", "0", "-1", "1.5", "10001", ["2", "3"]]) {
+      expect((await visit({ auditPage })).position, String(auditPage)).toContain("Page 1 of 3");
+    }
+
+    const past = await visit({ auditPage: "9" });
+    expect(past.actions).toEqual([]);
+    expect(textOf(past.root)).toContain("No audit entries");
+    expect(past.position).toContain("Page 9 of 3");
+  });
+
+  it("shows no page links while everything fits on one page", async () => {
+    session.user = userWithRole("ADMIN");
+    expect((await visit()).links).toEqual([]);
   });
 });
 
@@ -232,7 +313,7 @@ describe("admin freeze reasons", () => {
     const rejected = await freezeFor({ status: "REJECTED", category: "WORK" });
     await db.membershipFreeze.update({ where: { id: rejected.id }, data: { reason: "Peak season" } });
 
-    const root = renderMarkup(await MembershipDetailView({ params: Promise.resolve({ id: target.membershipId }) }));
+    const root = renderMarkup(await membershipDetail(target.membershipId));
     const table = find(root, byAttr("aria-label", "Freezes"));
     expect(table).toBeDefined();
     const text = textOf(table!);

@@ -10,6 +10,7 @@ import { MembershipError, toMembershipError, type FreezeDatesDetails, type Freez
 import {
   approvedFreezes,
   authorizeOwnerOrAdmin,
+  consumeRateLimit,
   getGymClock,
   lockMembership,
   lockUsers,
@@ -241,10 +242,12 @@ function shiftDetails(periodShift: PeriodShift | null) {
  * The owner requests a freeze of whole local days `firstDay` to `lastDay` (inclusive) on a running
  * manual membership on a recurring base plan whose cap isn't 0, with a reason category (not
  * audited). It must last 1 to 30 days, start no earlier than the day after tomorrow and before the
- * period end, no other freeze may be open, and it must fit the plan's cap.
+ * period end, no other freeze may be open, and it must fit the plan's cap. Every attempt counts
+ * toward `freezeRequest`, checked before the transaction.
  */
 export async function requestFreeze(input: RequestFreezeInput): Promise<FreezeResult> {
   const { userId, membershipId, firstDay, lastDay, category, ipHash } = requestInput.parse(input);
+  await consumeRateLimit("freezeRequest", userId);
   const now = new Date();
 
   try {

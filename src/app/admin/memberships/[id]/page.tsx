@@ -16,11 +16,11 @@ function MembershipDetailSkeleton() {
   );
 }
 
-export default function AdminMembershipPage({ params }: PageProps<"/admin/memberships/[id]">) {
+export default function AdminMembershipPage({ params, searchParams }: PageProps<"/admin/memberships/[id]">) {
   return (
     <Main>
       <Suspense fallback={<MembershipDetailSkeleton />}>
-        <MembershipDetailView params={params} />
+        <MembershipDetailView params={params} searchParams={searchParams} />
       </Suspense>
     </Main>
   );

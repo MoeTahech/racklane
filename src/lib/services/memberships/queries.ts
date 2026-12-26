@@ -51,7 +51,7 @@ import { trialEligibility, type TrialEligibility } from "./trials";
 export const LIST_PAGE_SIZE = 25;
 const MEMBER_PAYMENTS_LIMIT = 200;
 const PENDING_FREEZES_LIMIT = 100;
-const AUDIT_TRAIL_LIMIT = 200;
+export const AUDIT_PAGE_SIZE = 50;
 const EXPIRING_WINDOW_MS = 7 * 86_400_000;
 
 export const MEMBERSHIP_STATUSES = ["ACTIVE", "PAST_DUE", "FROZEN", "CANCELLED", "EXPIRED"] as const satisfies readonly MembershipStatus[];
@@ -79,8 +79,8 @@ export function parseListPage(value: unknown): number {
   return pageSchema.parse(value);
 }
 
-function pageCount(total: number): number {
-  return Math.max(1, Math.ceil(total / LIST_PAGE_SIZE));
+function pageCount(total: number, pageSize = LIST_PAGE_SIZE): number {
+  return Math.max(1, Math.ceil(total / pageSize));
 }
 
 // ─── Shared shapes ───────────────────────────────────────────────────────────
@@ -1168,12 +1168,15 @@ export type MembershipDetail = {
   freezes: MembershipDetailFreeze[];
   /** Null unless the plan uses credits or the ledger has entries. */
   credits: { balance: number; entries: CreditEntry[] } | null;
-  /** Rows on the membership and its payments, freezes, and invites; newest first. */
-  audit: AuditEntryView[];
+  /** One page of the rows on the membership and its payments, freezes, and invites; newest first. */
+  audit: { entries: AuditEntryView[]; page: number; pageCount: number };
 };
 
-/** An admin's view of one membership, with its seats, invites, payments (and allowed corrections), freezes, credits, and audit trail. */
-export async function getMembershipDetail(membershipId: string): Promise<MembershipDetail | null> {
+/**
+ * An admin's view of one membership, with its seats, invites, payments (and allowed corrections),
+ * freezes, credits, and the `auditPage` page of its audit trail.
+ */
+export async function getMembershipDetail(membershipId: string, { auditPage }: { auditPage?: unknown } = {}): Promise<MembershipDetail | null> {
   await requireRole("ADMIN");
   const parsed = z.uuid().safeParse(membershipId);
   if (!parsed.success) return null;
@@ -1252,19 +1255,25 @@ export async function getMembershipDetail(membershipId: string): Promise<Members
     },
   });
 
-  const audit = await db.auditLog.findMany({
-    where: {
-      OR: [
-        { targetType: "membership", targetId: id },
-        { targetType: "payment", targetId: { in: m.payments.map((p) => p.id) } },
-        { targetType: "membership_freeze", targetId: { in: freezes.map((f) => f.id) } },
-        { targetType: "membership_invite", targetId: { in: m.invites.map((i) => i.id) } },
-      ],
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: AUDIT_TRAIL_LIMIT,
-    select: { id: true, action: true, targetType: true, targetId: true, details: true, createdAt: true, actor: { select: { name: true } } },
-  });
+  const page = parseListPage(auditPage);
+  const auditWhere: Prisma.AuditLogWhereInput = {
+    OR: [
+      { targetType: "membership", targetId: id },
+      { targetType: "payment", targetId: { in: m.payments.map((p) => p.id) } },
+      { targetType: "membership_freeze", targetId: { in: freezes.map((f) => f.id) } },
+      { targetType: "membership_invite", targetId: { in: m.invites.map((i) => i.id) } },
+    ],
+  };
+  const [auditRows, auditTotal] = await Promise.all([
+    db.auditLog.findMany({
+      where: auditWhere,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * AUDIT_PAGE_SIZE,
+      take: AUDIT_PAGE_SIZE,
+      select: { id: true, action: true, targetType: true, targetId: true, details: true, createdAt: true, actor: { select: { name: true } } },
+    }),
+    db.auditLog.count({ where: auditWhere }),
+  ]);
 
   const credits =
     m.plan.classAccess === "CREDITS" || m.creditEntries.length > 0
@@ -1318,7 +1327,11 @@ export async function getMembershipDetail(membershipId: string): Promise<Members
       decidedByName: decidedBy?.name ?? null,
     })),
     credits,
-    audit: audit.map(({ actor, ...entry }) => ({ ...entry, actorName: actor?.name ?? null })),
+    audit: {
+      entries: auditRows.map(({ actor, ...entry }) => ({ ...entry, actorName: actor?.name ?? null })),
+      page,
+      pageCount: pageCount(auditTotal, AUDIT_PAGE_SIZE),
+    },
   };
 }
 

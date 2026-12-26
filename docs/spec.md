@@ -152,6 +152,8 @@ Prices are placeholders in USD, editable by the admin; not final.
 - Admin can invite trainers by email (`/admin/trainers`): the link is valid
   7 days and single use. The invitee signs in or signs up with that email and
   accepts; an admin who accepts stays admin. Invites can be revoked or resent.
+  Changing someone's role revokes their pending invite, so an unused one can't
+  make them a trainer again after a demotion.
 - `/admin/trainers` lists the current trainers above the invite form: every
   user with the trainer role, however they got it (invite or Users page),
   anonymized accounts left out, sorted by name (case-insensitive), with name
@@ -216,6 +218,8 @@ Stripe webhooks.
 - Freezes cover whole local days, start at least 2 days ahead (the day after tomorrow
   or later), last 1 to 30 days, and must start before the period end. One open freeze
   per membership. Each request has a reason category (see Freeze reason category).
+  A member can send 10 requests a day, refused ones included; after that the form says to
+  try again tomorrow.
 - An admin approves or rejects the request before its start date. A request whose
   start passes undecided lapses (`CANCELLED`).
 - Approval re-checks the plan and its freeze cap. It leaves the stored status `ACTIVE`
@@ -391,7 +395,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   membership, filterable by status, plan, source, and "ending in the next 7 days". A
   membership's page shows its summary, extend card, seats, invites, payments with their
   full history and the void or refund each still accepts, freezes with their reason
-  category (approve, reject, or cancel an approved one), credits for credit plans, and its audit trail.
+  category (approve, reject, or cancel an approved one), credits for credit plans, and its whole
+  audit trail (newest first, 50 per page).
   The admin menu (sidebar and phone menu) shows the number of waiting freeze requests next to
   Memberships, by the same rule as the queue and without its limit: nothing at 0, "99+" above 99,
   read out as "Memberships, 3 freeze requests waiting". It updates after any admin action and
@@ -614,10 +619,10 @@ indexes live as raw SQL in the migrations.
   5 / 15 min per IP + email and 20 / 15 min per IP; sign-up 5 / hour per IP;
   reset request 3 / hour per email and 10 / hour per IP; reset 10 / 15 min per IP;
   sign-up emails 3 / hour per address; trial start 3 / day per user and 10 / day
-  per IP; couples invites (sends and resends together) 10 / day per user; two-factor per
-  IP and 15 min: app code 20, recovery code 20, starting the setup 10; change password
-  10 / 15 min per IP; two-factor changes that ask for the password (setup, turn off, new
-  codes, change app) 5 / 15 min per user. A sign-in challenge lasts 10 minutes and takes
+  per IP; couples invites (sends and resends together) 10 / day per user; freeze requests
+  10 / day per user; two-factor per IP and 15 min: app code 20, recovery code 20, starting
+  the setup 10; change password 10 / 15 min per IP; two-factor changes that ask for the
+  password (setup, turn off, new codes, change app) 5 / 15 min per user. A sign-in challenge lasts 10 minutes and takes
   5 tries; 10 wrong codes in a row lock the code step for 15 minutes.
   Limited requests get 429 with `Retry-After`. Rate-limit keys hold only
   HMAC-hashed identifiers.
