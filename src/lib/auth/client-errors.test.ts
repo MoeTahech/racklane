@@ -206,6 +206,11 @@ describe("describeAuthError", () => {
     expect(describeAuthError({ status: 400 })).toBe(GENERIC_ERROR_MESSAGE);
   });
 
+  it.each([500, 503])("never uses the fallback for a %i", (status) => {
+    expect(describeAuthError({ status }, "custom")).toBe(GENERIC_ERROR_MESSAGE);
+    expect(describeAuthError({ status, code: "INTERNAL_SERVER_ERROR" }, "custom")).toBe(GENERIC_ERROR_MESSAGE);
+  });
+
   it("never uses the fallback for an error with no status or code", () => {
     expect(describeAuthError({}, "custom")).toBe(GENERIC_ERROR_MESSAGE);
   });
