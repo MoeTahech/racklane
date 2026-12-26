@@ -303,7 +303,7 @@ describe("requestFreezeAction", () => {
 
     await expect(submit(membership.id, "2026-12-04", "2026-12-10")).resolves.toEqual({
       status: "error",
-      message: "You've sent too many freeze requests today. Please try again tomorrow.",
+      message: "Too many attempts today. Please try again tomorrow.",
     });
     expect(await db.membershipFreeze.count()).toBe(0);
   });

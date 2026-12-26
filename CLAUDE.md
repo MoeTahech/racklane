@@ -222,7 +222,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `PARTNER_CHANGE_COOLDOWN_DAYS` (15) give the partner cooldown. `internal.ts` shared transaction helpers for the membership services only
   (`lockUsers`/`lockMembership`, `requireActiveAdmin`, `authorizeOwnerOrAdmin`, `getGymClock`,
   overdue cleanup and `endIfOverdue`, `endMembership`, `resolveOpenBase`, `consumeRateLimit`, whose `RATE_LIMITED`
-  details name the `policy`, so `messages.ts` can say when to try again); `errors.ts` `MembershipError(code, details?)` and
+  copy in `messages.ts` says "try again tomorrow" because every membership limit is per day); `errors.ts` `MembershipError(code, details?)` and
   `toMembershipError`, which maps backstop unique-index violations to domain codes;
   `schemas.ts` shared Zod schemas (`noteSchema`/`reasonSchema`: trimmed, max 500, no email
   or URL; `referenceSchema`, `manualPaymentMethodSchema`); `manual.ts` manual create/extend;

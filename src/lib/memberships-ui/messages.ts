@@ -9,7 +9,6 @@ import type {
   OpenBaseConflictDetails,
   OpenBaseConflictReason,
   PartnerCooldownDetails,
-  RateLimitDetails,
 } from "@/lib/services/memberships/errors";
 import { localDateSchema, MAX_FREEZE_DAYS } from "@/lib/services/memberships/schemas";
 import { formatLocalDate, type LocalDate } from "@/lib/time";
@@ -21,8 +20,8 @@ export type MessageAudience = "member" | "admin";
 export type MembershipErrorLike = { code: MembershipErrorCode; details?: MembershipErrorDetails };
 
 const RELOAD = "Reload the page and try again.";
-const RATE_LIMITED = "Too many attempts. Please wait a few minutes and try again.";
-const FREEZE_REQUESTS_LIMITED = "You've sent too many freeze requests today. Please try again tomorrow.";
+/** Every membership limit (trial starts, couples invites, freeze requests) is per day; a shorter one needs its own text. */
+const RATE_LIMITED = "Too many attempts today. Please try again tomorrow.";
 const PARTNER_COOLDOWN_FALLBACK = "This membership can't take a new partner yet, because its partner changed recently.";
 
 const MEMBER_MESSAGES: Readonly<Record<MembershipErrorCode, string>> = {
@@ -220,13 +219,6 @@ function partnerCooldownMessage(details: MembershipErrorDetails | undefined): st
   return `This membership can take a new partner from ${formatLocalDate(parsed.data.availableFrom)}.`;
 }
 
-const freezeRequestLimitSchema = z.object({ policy: z.literal("freezeRequest" satisfies RateLimitDetails["policy"]) });
-
-/** The freeze request limit is per day, so "a few minutes" would be wrong. */
-function rateLimitMessage(details: MembershipErrorDetails | undefined): string | null {
-  return freezeRequestLimitSchema.safeParse(details).success ? FREEZE_REQUESTS_LIMITED : null;
-}
-
 /** Copy built from the error's details, when they parse; null falls back to the code's copy. */
 function detailedMessage(error: MembershipErrorLike, audience: MessageAudience): string | null {
   switch (error.code) {
@@ -236,8 +228,6 @@ function detailedMessage(error: MembershipErrorLike, audience: MessageAudience):
       return freezeLimitMessage(error.details, audience);
     case "PARTNER_COOLDOWN":
       return partnerCooldownMessage(error.details);
-    case "RATE_LIMITED":
-      return rateLimitMessage(error.details);
     default:
       return null;
   }

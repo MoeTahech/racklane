@@ -92,7 +92,7 @@ export type FreezeLimitDetails = { daysLeft: number; capDays: number };
  */
 export type PartnerCooldownDetails = { availableFrom: string };
 
-/** Which limit refused the attempt (`RATE_LIMITED` details), so its message can say when to try again. */
+/** Which limit refused the attempt and when the next one is allowed (`RATE_LIMITED` details); never shown to users. */
 export type RateLimitDetails = { policy: RateLimitPolicy; retryAfterSeconds: number };
 
 export class MembershipError extends Error {
