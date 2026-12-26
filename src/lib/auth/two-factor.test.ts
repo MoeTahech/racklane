@@ -516,13 +516,15 @@ describe("sessions the code step did not make", () => {
   it("can't mark themselves through /update-session", async () => {
     const { user } = await createAdminWithTwoFactor();
     const { browser, session } = await browserWithUnmarkedSession(user.id);
-    expect((await browser.post("/update-session", { twoFactorVerified: true })).status).toBe(400);
+    expect((await browser.post("/update-session", { twoFactorVerified: true })).status).toBe(404);
+    // Past the 404, the field still can't come from a caller.
+    expect((await browser.postToBetterAuth("/update-session", { twoFactorVerified: true })).status).toBe(400);
     expect((await db.session.findUniqueOrThrow({ where: { id: session.id } })).twoFactorVerified).toBe(false);
   });
 
   it("come from a password change that ends the other sessions", async () => {
     const { user, browser } = await createAdminWithTwoFactor();
-    const changed = await browser.post("/change-password", {
+    const changed = await browser.postToBetterAuth("/change-password", {
       currentPassword: TEST_PASSWORD,
       newPassword: `${TEST_PASSWORD} renewed`,
       revokeOtherSessions: true,
@@ -680,15 +682,16 @@ describe("limits", () => {
     const ip = randomIp();
     const guess = (currentPassword: string) => ({ currentPassword, newPassword: `${TEST_PASSWORD} renewed` });
     // Signed out, so the first nine cost no password hashing.
-    const signedOut = await statuses(9, () => new Browser().post("/change-password", guess("not the password"), ip));
+    const signedOut = await statuses(9, () => new Browser().postToBetterAuth("/change-password", guess("not the password"), ip));
     expect(signedOut.statuses).toEqual(Array<number>(9).fill(401));
-    const tenth = await browser.post("/change-password", guess("not the password"), ip);
+    const tenth = await browser.postToBetterAuth("/change-password", guess("not the password"), ip);
     expect([tenth.status, await codeOf(tenth)]).toEqual([400, "INVALID_PASSWORD"]);
 
-    const limited = await browser.post("/change-password", guess(TEST_PASSWORD), ip);
+    const limited = await browser.postToBetterAuth("/change-password", guess(TEST_PASSWORD), ip);
 
     expect(limited.status).toBe(429);
-    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(10);
+    // The route handler, not used here, would add the standard header.
+    expect(Number(limited.headers.get("X-Retry-After"))).toBeGreaterThan(10);
   });
 
   it("allows starting the setup 5 times per user from any IP, right or wrong password", async () => {

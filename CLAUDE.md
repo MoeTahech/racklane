@@ -177,7 +177,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - `createUser` gives an ADMIN two-factor by default (`twoFactorEnabled: false` for one without).
   Build session users with `sessionUser(row)` and role/flag pairs with `accessOf`
   (`tests/support/session-user.ts`). `tests/support/two-factor.ts` goes through the real setup
-  and sign-in (`createAdminWithTwoFactor`, `currentCode`, `Browser`).
+  and sign-in (`createAdminWithTwoFactor`, `currentCode`, `Browser`; `browser.postToBetterAuth` goes
+  past the route handler to endpoints outside `AUTH_HTTP_ENDPOINTS`).
 - Server action tests (`actions.test.ts` beside `actions.ts`) call the real action on the test
   database. Same session mock, but spread the guards module too (`{ ...guards,
   ...guards.createGuards(...) }`) so `isAuthError` stays; mock `next/cache` (`refresh: vi.fn()`)
@@ -351,7 +352,13 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   user enters goes through `nameSchema` (no links, email addresses or control characters; its own
   rule refuses any domain or slash, so "Dr.Haddad" needs a space, while notes and reasons use only
   `hasNoContactData`).
-  `src/app/api/auth/[...all]/route.ts` mounts it. `breached-password.ts` wraps Better Auth's
+  `src/app/api/auth/[...all]/route.ts` mounts it and, before Better Auth and its rate limiter run,
+  answers 404 for every method and path outside `AUTH_HTTP_ENDPOINTS` (`http-endpoints.ts`) and 413
+  for a body over 16 KB. `auth.api` still reaches every endpoint. A page that calls a new
+  `authClient` method adds its endpoint to that list (`http-endpoints.test.ts` fails otherwise)
+  after checking what it lets a session holder do; `/change-password` waits for its page
+  (`docs/security.md`). Sign-up over HTTP accepts exactly `signUpRequestSchema`, so a new sign-up
+  field goes there too. `breached-password.ts` wraps Better Auth's
   `haveIBeenPwned` plugin (`breachedPasswordCheck().plugin`, first in `plugins` so it captures the
   configured hasher, `nextCookies()` stays last) for `BREACHED_PASSWORD_PATHS` (sign-up, reset,
   change password; a new path that sets a password goes into that list). The plugin fails closed,
@@ -367,7 +374,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   goes on to. `sendResetPassword` builds `/reset-password?token=…` from the token, and
   `verificationLink` makes every verification link come back to `/verify-email?verified=1&next=…`
   (`verified` tells the "Email verified" view from a visit without a link; an added `error` wins).
-  Confirming an email never creates a session (`autoSignInAfterVerification: false`). Any path taken
+  Confirming an email never creates a session (`autoSignInAfterVerification: false`). Auth emails are
+  sent in `after()`; `sendVerificationEmail` calls `runInBackground` itself, because
+  `/send-verification-email` awaits it and a failure would show that the account exists. Any path taken
   from a request goes through `safeRedirectPath` (`src/lib/auth/redirect.ts`) before a redirect.
 - Two-factor sign-in (plan `docs/plans/admin-2fa.md`; plugin checks and hooks in
   `src/lib/auth/two-factor.ts`, writes and audit rows in `src/lib/services/two-factor.ts`):
@@ -380,10 +389,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     session of a user with two-factor reads as signed out; Better Auth's own endpoints don't
     check it (`docs/security.md`).
   - `databaseHooks` must throw to refuse; returning `false` still lets the plugin create a
-    session. Over HTTP the before hook answers 404 for the paths in `REFUSED_OVER_HTTP` (the
-    two-factor endpoints that need only a password, codes by email, `/verify-password`, and
-    `/update-user`, which would change a name without `nameSchema`; `auth.api` still reaches them),
-    refuses the verify endpoints to a signed-in user (except to confirm setup), and refuses
+    session. The two-factor endpoints that need only a password, codes by email and
+    `/verify-password` are never added to `AUTH_HTTP_ENDPOINTS`. Over HTTP the before hook refuses
+    the verify endpoints to a signed-in user (except to confirm setup); it always refuses
     `trustDevice`/`disableSession`.
   - Limits: `AUTH_IP_RULES` per IP; `twoFactorChange` per user, which our actions must spend
     before checking the password (`auth.api` calls don't).
@@ -643,8 +651,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   before rendering code that reads the current time or randomness, directly or
   inside a library (e.g. Better Auth session validation, `new Date()` in queries).
 - Tokens (invites, etc.): `generateToken()` in the link only, `sha256` stored.
-- Keep the Better Auth logger at `warn` or above (the default; `server.ts` sets no `logger`): its
-  info line for a sign-up with an existing email contains the email.
+- Keep the Better Auth logger at `warn` or above: its info line for a sign-up with an existing email
+  contains the email. `server.ts` sets only `logger.log` (`logBetterAuth`: removes control characters,
+  cuts at 500) and no `level`, since setting even `warn` makes it log every refused request too.
+  Better Auth skips its origin check in tests; a test that needs it sets `skipOriginCheck = false`
+  on `auth.$context` and restores it (`src/lib/auth/logger.test.ts`).
 - Rate limit new sensitive endpoints; limited responses must not reveal whether
   an account exists.
 - The last active admin can't be demoted, anonymized, or deleted

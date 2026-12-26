@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { APP_NAME } from "@/lib/brand";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
 import { db } from "@/lib/db";
-import { alreadyRegisteredEmail, passwordResetEmail, sendEmail, verificationEmail } from "@/lib/email";
+import { alreadyRegisteredEmail, EmailDeliveryError, passwordResetEmail, sendEmail, verificationEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { AUTH_IP_RULES, betterAuthRateLimitStorage, rateLimit, type RateLimitPolicy } from "@/lib/rate-limit";
 import { tooManyRequests } from "./api-errors";
@@ -19,8 +19,9 @@ import {
   ROLES,
   VERIFICATION_TOKEN_TTL_SECONDS,
 } from "./constants";
+import { logBetterAuth } from "./logger";
 import { verificationLink } from "./redirect";
-import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, signUpSchema } from "./schemas";
+import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, signUpRequestSchema } from "./schemas";
 import { checkTwoFactorRequest, TWO_FACTOR_OPTIONS, twoFactorDatabaseHooks } from "./two-factor";
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -40,6 +41,34 @@ const PER_EMAIL_LIMITS: Record<string, { policy: RateLimitPolicy; identifier: (i
 /** Sign-up related emails share one per-recipient budget so an address can't be flooded. */
 async function withinRecipientBudget(email: string): Promise<boolean> {
   return (await rateLimit("verificationEmail", email.toLowerCase())).success;
+}
+
+/** Lets the response go out without waiting for `task`, so neither its time nor its failure shows in it. */
+function runInBackground(task: Promise<unknown>): void {
+  try {
+    after(task);
+  } catch {
+    // Outside a request scope (scripts, tests) the task still runs.
+  }
+}
+
+/** Never rejects: a failure would show in the answer, or as an unhandled rejection. */
+async function sendVerificationLink(user: { name: string; email: string }, url: string): Promise<void> {
+  try {
+    if (!(await withinRecipientBudget(user.email))) return;
+    await sendEmail({
+      to: user.email,
+      ...verificationEmail({
+        name: user.name,
+        url: verificationLink(url),
+        expiresInMinutes: VERIFICATION_TOKEN_TTL_SECONDS / 60,
+      }),
+    });
+  } catch (error) {
+    // `sendEmail` has already logged a failed delivery.
+    if (error instanceof EmailDeliveryError) return;
+    console.error("[auth] verification email not sent", { name: error instanceof Error ? error.name : typeof error });
+  }
 }
 
 const breachCheck = breachedPasswordCheck();
@@ -86,16 +115,9 @@ export const auth = betterAuth({
     // Whoever signed up first may not own the address, so the link confirms it and the password still has to match.
     autoSignInAfterVerification: false,
     expiresIn: VERIFICATION_TOKEN_TTL_SECONDS,
+    /** `/send-verification-email` awaits this, unlike our other auth emails, so it only starts the work. */
     async sendVerificationEmail({ user, url }) {
-      if (!(await withinRecipientBudget(user.email))) return;
-      await sendEmail({
-        to: user.email,
-        ...verificationEmail({
-          name: user.name,
-          url: verificationLink(url),
-          expiresInMinutes: VERIFICATION_TOKEN_TTL_SECONDS / 60,
-        }),
-      });
+      runInBackground(sendVerificationLink(user, url));
     },
   },
 
@@ -126,7 +148,7 @@ export const auth = betterAuth({
     before: createAuthMiddleware(async (ctx) => {
       await checkTwoFactorRequest(ctx);
 
-      if (ctx.path === "/sign-up/email" && !signUpSchema.safeParse(ctx.body).success) {
+      if (ctx.path === "/sign-up/email" && !signUpRequestSchema.safeParse(ctx.body).success) {
         throw new APIError("BAD_REQUEST", { message: "Invalid sign-up details" });
       }
 
@@ -145,16 +167,12 @@ export const auth = betterAuth({
     useSecureCookies: env.BETTER_AUTH_URL.startsWith("https://"),
     cookiePrefix: AUTH_COOKIE_PREFIX,
     ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
-    backgroundTasks: {
-      handler(promise) {
-        try {
-          after(promise);
-        } catch {
-          // Outside a request scope (scripts, tests) the task still runs; Better Auth logs its failure.
-        }
-      },
-    },
+    // Better Auth logs the failure of a task it hands over.
+    backgroundTasks: { handler: runInBackground },
   },
+
+  // No `level`: the default is `warn`, and setting even that makes Better Auth log every refused request too.
+  logger: { log: logBetterAuth },
 
   plugins: [breachCheck.plugin, twoFactor(TWO_FACTOR_OPTIONS), nextCookies()],
 });

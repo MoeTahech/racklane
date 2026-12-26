@@ -22,24 +22,6 @@ const VERIFY_BACKUP_CODE_PATH = "/two-factor/verify-backup-code";
 /** The code step: the only endpoints whose new sessions count as verified. */
 const VERIFY_PATHS: ReadonlySet<string> = new Set([VERIFY_TOTP_PATH, VERIFY_BACKUP_CODE_PATH]);
 
-/**
- * Better Auth endpoints that answer 404 over HTTP, for two-factor and other reasons. Our own server
- * code still reaches them through `auth.api`.
- */
-export const REFUSED_OVER_HTTP: ReadonlySet<string> = new Set([
-  // With a session and the password alone they would turn two-factor off, reveal the secret or hand out new codes.
-  "/two-factor/disable",
-  "/two-factor/get-totp-uri",
-  "/two-factor/generate-backup-codes",
-  // Codes by email, which we don't offer.
-  "/two-factor/send-otp",
-  "/two-factor/verify-otp",
-  // Lets a session holder guess the password outside `twoFactorChange`.
-  "/verify-password",
-  // Changes the name without `nameSchema`, so a link could get into our emails. No page of ours uses it.
-  "/update-user",
-]);
-
 /** `trustDevice` would skip the code next time; `disableSession` would spend a recovery code without signing in. */
 const REFUSED_VERIFY_OPTIONS = ["trustDevice", "disableSession"] as const;
 
@@ -90,7 +72,6 @@ async function checkEnable(ctx: GenericEndpointContext): Promise<void> {
 
 /** For `hooks.before`, which sees the endpoint's own path and runs before its body and session checks. */
 export async function checkTwoFactorRequest(ctx: GenericEndpointContext): Promise<void> {
-  if (isHttp(ctx) && REFUSED_OVER_HTTP.has(ctx.path)) throw new APIError("NOT_FOUND");
   if (VERIFY_PATHS.has(ctx.path)) return checkVerify(ctx);
   if (ctx.path === ENABLE_PATH) return checkEnable(ctx);
 }

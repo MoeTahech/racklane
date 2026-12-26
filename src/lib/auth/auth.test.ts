@@ -23,19 +23,21 @@ function uniqueEmail(): string {
   return email;
 }
 
-function post(path: string, body: Record<string, unknown>, ip = randomIp(), cookie?: string): Promise<Response> {
-  return POST(
-    new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: env.BETTER_AUTH_URL,
-        "x-forwarded-for": ip,
-        ...(cookie ? { cookie } : {}),
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+function postRequest(path: string, body: Record<string, unknown>, ip = randomIp(), cookie?: string): Request {
+  return new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: env.BETTER_AUTH_URL,
+      "x-forwarded-for": ip,
+      ...(cookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function post(path: string, body: Record<string, unknown>, ip?: string): Promise<Response> {
+  return POST(postRequest(path, body, ip));
 }
 
 async function signUpVerified(email: string, password = PASSWORD): Promise<void> {
@@ -97,11 +99,33 @@ describe("sign-up", () => {
     expect(await readMessageText(message.ID)).toMatch(/\/api\/auth\/verify-email\?token=/);
   });
 
-  it("ignores a client-supplied role", async () => {
-    const email = uniqueEmail();
-    const response = await post("/sign-up/email", { name: "Eve", email, password: PASSWORD, role: "ADMIN" });
-    expect(response.status).toBe(200);
-    expect((await db.user.findUniqueOrThrow({ where: { email } })).role).toBe("MEMBER");
+  it("refuses any other field, and spaces around the name, the same way for a new and an existing email", async () => {
+    const existing = uniqueEmail();
+    await signUpVerified(existing);
+    const before = await db.user.findUniqueOrThrow({ where: { email: existing } });
+    const fresh = uniqueEmail();
+
+    for (const change of [
+      { image: "https://evil.example/x.png" },
+      { image: null },
+      { role: "ADMIN" },
+      { rememberMe: true },
+      { redirectTo: "/account" },
+      { name: " Sam" },
+      { name: "Sam " },
+      { callbackURL: 1 },
+    ]) {
+      const [known, unknown] = await Promise.all(
+        [existing, fresh].map(async (email) => {
+          const response = await post("/sign-up/email", { name: "Sam", email, password: PASSWORD, ...change });
+          return { status: response.status, body: await response.json() };
+        }),
+      );
+      expect(known, JSON.stringify(change)).toEqual(unknown);
+      expect(unknown.status, JSON.stringify(change)).toBe(400);
+    }
+    expect(await db.user.findUnique({ where: { email: fresh } })).toBeNull();
+    expect(await db.user.findUniqueOrThrow({ where: { email: existing } })).toEqual(before);
   });
 
   it("answers an existing email like a new one and notifies the owner", async () => {
@@ -432,7 +456,10 @@ describe("breached passwords", () => {
     expect(cookie).toBeDefined();
     pwned.breached(BREACHED);
 
-    const refused = await post("/change-password", { currentPassword: PASSWORD, newPassword: BREACHED }, randomIp(), cookie);
+    // Not in `AUTH_HTTP_ENDPOINTS` until it has a page, so past the route handler.
+    const refused = await auth.handler(
+      postRequest("/change-password", { currentPassword: PASSWORD, newPassword: BREACHED }, randomIp(), cookie),
+    );
     expect(refused.status).toBe(400);
     expect(await errorCode(refused)).toBe("PASSWORD_COMPROMISED");
     expect((await post("/sign-in/email", { email, password: PASSWORD })).status).toBe(200);

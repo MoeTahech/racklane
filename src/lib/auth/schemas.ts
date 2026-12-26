@@ -44,6 +44,19 @@ export const nameSchema = z
 
 export const signUpSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema });
 
+/**
+ * The body `/sign-up/email` accepts: what our form sends and nothing else. Better Auth would store an
+ * `image`, and it stores the name as sent, so spaces around it are refused instead of trimmed.
+ */
+export const signUpRequestSchema = z.strictObject({
+  ...signUpSchema.shape,
+  name: z
+    .string()
+    .refine((name) => name === name.trim(), "Enter your name without spaces around it")
+    .pipe(nameSchema),
+  callbackURL: z.string().optional(),
+});
+
 /** A password the user already has: only its presence is checked. */
 export const currentPasswordSchema = z.object({ password: z.string().min(1, "Enter your password") });
 
