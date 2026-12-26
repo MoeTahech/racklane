@@ -8,7 +8,12 @@ import { InputField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { TextLink } from "@/components/text-link";
 import { authClient } from "@/lib/auth/client";
-import { BREACHED_PASSWORD_MESSAGE, describeAuthError, isBreachedPasswordError } from "@/lib/auth/client-errors";
+import {
+  authResult,
+  BREACHED_PASSWORD_MESSAGE,
+  describeAuthError,
+  isBreachedPasswordError,
+} from "@/lib/auth/client-errors";
 import { afterSignInPath, authPageHref, verificationCallbackURL } from "@/lib/auth/redirect";
 import { fieldErrors, PASSWORD_HINT, PASSWORD_MIN_LENGTH, signUpSchema } from "@/lib/auth/schemas";
 import { APP_NAME } from "@/lib/brand";
@@ -34,7 +39,9 @@ export function SignUpForm() {
     }
     setErrors({});
     setPending(true);
-    const { error } = await authClient.signUp.email({ ...parsed.data, callbackURL: verificationCallbackURL(next) });
+    const { error } = await authResult(
+      authClient.signUp.email({ ...parsed.data, callbackURL: verificationCallbackURL(next) }),
+    );
     setPending(false);
     if (error) {
       if (isBreachedPasswordError(error)) {
@@ -76,7 +83,7 @@ export function SignUpForm() {
         </>
       }
     >
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormAlert tone="error">{formError}</FormAlert>
         <InputField id="name" name="name" label="Name" autoComplete="name" required error={errors.name} />
         <InputField

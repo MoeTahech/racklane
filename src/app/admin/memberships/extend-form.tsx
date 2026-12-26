@@ -21,7 +21,7 @@ export function ExtendForm({ membershipId }: { membershipId: string }) {
   }
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+    <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
       <input type="hidden" name="membershipId" value={membershipId} />
       <PaymentFields idPrefix={`extend-${membershipId}`} errors={errors} />
       <FormAlert tone={state.status === "error" ? "error" : "success"}>{state.message}</FormAlert>

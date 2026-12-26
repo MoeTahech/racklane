@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FormAlert } from "@/components/form-alert";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
-import { describeAuthError } from "@/lib/auth/client-errors";
+import { authResult, describeAuthError } from "@/lib/auth/client-errors";
 
 type Status = { tone: "success" | "error"; message: string } | null;
 
@@ -15,7 +15,7 @@ export function ResendVerification({ email, callbackURL }: { email: string; call
   async function resend() {
     setPending(true);
     setStatus(null);
-    const { error } = await authClient.sendVerificationEmail({ email, callbackURL });
+    const { error } = await authResult(authClient.sendVerificationEmail({ email, callbackURL }));
     setPending(false);
     setStatus(
       error

@@ -85,7 +85,7 @@ export function TwoFactorStep({ next, onRestart }: { next: string; onRestart: (m
         </Button>
       }
     >
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormAlert tone="error">{formError}</FormAlert>
         {method === "app" ? <AppCodeField error={errors.code} /> : <RecoveryCodeField error={errors.code} />}
         <SubmitButton pending={pending} size="lg">{pending ? "Signing in…" : "Sign in"}</SubmitButton>

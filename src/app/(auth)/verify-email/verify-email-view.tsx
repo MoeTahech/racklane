@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { TextLink } from "@/components/text-link";
 import { buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
-import { describeAuthError } from "@/lib/auth/client-errors";
+import { authResult, describeAuthError } from "@/lib/auth/client-errors";
 import { afterSignInPath, verificationCallbackURL } from "@/lib/auth/redirect";
 import { emailOnlySchema, fieldErrors } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
@@ -53,10 +53,9 @@ function ResendForm({ next, failed }: { next: string; failed: boolean }) {
     }
     setError(undefined);
     setPending(true);
-    const { error: requestError } = await authClient.sendVerificationEmail({
-      email: parsed.data.email,
-      callbackURL: verificationCallbackURL(next),
-    });
+    const { error: requestError } = await authResult(
+      authClient.sendVerificationEmail({ email: parsed.data.email, callbackURL: verificationCallbackURL(next) }),
+    );
     setPending(false);
     setStatus(
       requestError
@@ -75,7 +74,7 @@ function ResendForm({ next, failed }: { next: string; failed: boolean }) {
       }
       footer={<TextLink href={`/sign-in?next=${encodeURIComponent(next)}`}>Back to sign in</TextLink>}
     >
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormAlert tone={status?.tone ?? "success"}>{status?.message}</FormAlert>
         <InputField id="email" name="email" type="email" label="Email" autoComplete="email" required error={error} />
         <SubmitButton pending={pending} size="lg">{pending ? "Sending…" : "Send verification link"}</SubmitButton>

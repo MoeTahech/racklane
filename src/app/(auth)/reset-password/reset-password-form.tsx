@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { TextLink } from "@/components/text-link";
 import { buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
-import { BREACHED_PASSWORD_MESSAGE, resetPasswordFailure } from "@/lib/auth/client-errors";
+import { authResult, BREACHED_PASSWORD_MESSAGE, resetPasswordFailure } from "@/lib/auth/client-errors";
 import { fieldErrors, newPasswordSchema, PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 import { useFocusOnResult } from "@/lib/forms/focus-on-result";
@@ -41,7 +41,7 @@ export function ResetPasswordForm() {
     }
     setErrors({});
     setPending(true);
-    const { error } = await authClient.resetPassword({ newPassword: parsed.data.password, token });
+    const { error } = await authResult(authClient.resetPassword({ newPassword: parsed.data.password, token }));
     setPending(false);
     if (error) {
       const failure = resetPasswordFailure(error);
@@ -79,7 +79,7 @@ export function ResetPasswordForm() {
             Sign in
           </Link>
         ) : linkInvalid ? null : (
-          <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+          <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
             <InputField
               id="password"
               name="password"
