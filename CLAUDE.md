@@ -348,7 +348,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Auth (`src/lib/auth/`): `server.ts` is the Better Auth instance, `client.ts`
   the browser client (forms call it over HTTP so every attempt is rate limited),
   `session.ts` the guards, `schemas.ts` shared Zod schemas. Names go into our emails, so every name a
-  user enters goes through `nameSchema` (no links, email addresses or control characters).
+  user enters goes through `nameSchema` (no links, email addresses or control characters; its own
+  rule refuses any domain or slash, so "Dr.Haddad" needs a space, while notes and reasons use only
+  `hasNoContactData`).
   `src/app/api/auth/[...all]/route.ts` mounts it. `breached-password.ts` wraps Better Auth's
   `haveIBeenPwned` plugin (`breachedPasswordCheck().plugin`, first in `plugins` so it captures the
   configured hasher, `nextCookies()` stays last) for `BREACHED_PASSWORD_PATHS` (sign-up, reset,

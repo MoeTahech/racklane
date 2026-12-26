@@ -20,6 +20,13 @@ export const passwordSchema = z
   .max(PASSWORD_MAX_LENGTH, `Use at most ${PASSWORD_MAX_LENGTH} characters`);
 
 /**
+ * What a link needs and a name doesn't: a slash, or a dot with two letters or digits right before it
+ * and two letters right after it, in any alphabet (accents may be separate marks). Initials pass
+ * ("J.R.Haddad"); "Dr.Haddad" needs a space. Stricter than `hasNoContactData`, which free text shares.
+ */
+const LINK_IN_NAME = /[/\\]|[\p{L}\p{N}]\p{M}*[\p{L}\p{N}]\p{M}*\.\p{L}\p{M}*\p{L}/u;
+
+/**
  * Names go into our emails, also to addresses nobody has verified yet, so they hold no link, email
  * address or control character. Control characters are checked before trimming, which would hide a
  * line break at either end: the sign-up hook only validates, and Better Auth stores the name as sent.
@@ -30,7 +37,8 @@ export const nameSchema = z
   .trim()
   .min(1, "Enter your name")
   .max(NAME_MAX_LENGTH, `Use at most ${NAME_MAX_LENGTH} characters`)
-  .refine(hasNoContactData, "Enter your name without links or email addresses");
+  .refine(hasNoContactData, "Enter your name without links or email addresses")
+  .refine((name) => !LINK_IN_NAME.test(name), "Enter your name without links. Put a space after a dot.");
 
 export const signUpSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema });
 

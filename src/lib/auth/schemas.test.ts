@@ -23,6 +23,12 @@ describe("nameSchema", () => {
     "Anne-Marie El-Khoury",
     "J. R. Haddad",
     "J.R. Haddad",
+    "J.R.Haddad",
+    "Dr. Haddad",
+    "Mary-Ann O'Neil",
+    "Élodie Haddad",
+    // The accent as a separate mark: still one letter before the dot.
+    "E\u0301.Haddad",
     "St. John Smith Jr.",
     "李小龍",
   ])("accepts %j", (name) => {
@@ -44,6 +50,22 @@ describe("nameSchema", () => {
     "Write to sam@example.test now",
   ])("refuses the link or email address in %j", (name) => {
     expect(nameError(name)).toBe("Enter your name without links or email addresses");
+  });
+
+  it.each([
+    "evil.xyz",
+    "evil.xyz/win",
+    "Claim at evil.xyz now",
+    "xn--abc.example",
+    "evil.xn--p1ai",
+    "42.example",
+    "пример.рф",
+    "موقع.شبكة",
+    "Sam/Lee",
+    "Sam\\Lee",
+    "Dr.Haddad",
+  ])("refuses the domain, slash or missing space in %j and says what to do", (name) => {
+    expect(nameError(name)).toBe("Enter your name without links. Put a space after a dot.");
   });
 
   it.each(["Sam\nLee", "Sam\r\nBcc: x", "Sam\tLee", "Sam\u0000", "Sam\u007f", "\nSam", "Sam\n"])("refuses the control character in %j", (name) => {
