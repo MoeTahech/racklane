@@ -9,7 +9,9 @@ import {
   isInvalidTokenError,
   isRateLimited,
   RATE_LIMITED_MESSAGE,
+  RESET_REQUEST_LIMITED_MESSAGE,
   resetPasswordFailure,
+  resetRequestFailure,
   twoFactorChangeFailure,
   twoFactorFailure,
   twoFactorSetupFailure,
@@ -213,6 +215,19 @@ describe("describeAuthError", () => {
 
   it("never uses the fallback for an error with no status or code", () => {
     expect(describeAuthError({}, "custom")).toBe(GENERIC_ERROR_MESSAGE);
+  });
+});
+
+describe("resetRequestFailure", () => {
+  it("points to the links already sent when limited, without saying whether the account exists", () => {
+    const message = resetRequestFailure({ status: 429 });
+    expect(message).toBe(RESET_REQUEST_LIMITED_MESSAGE);
+    expect(message).toMatch(/if there is an account/i);
+    expect(message).toMatch(/sent in the last hour still works/);
+  });
+
+  it.each([{ status: 500 }, { status: 400 }, {}])("shows the generic error for %j", (error) => {
+    expect(resetRequestFailure(error)).toBe(GENERIC_ERROR_MESSAGE);
   });
 });
 

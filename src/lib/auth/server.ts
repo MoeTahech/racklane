@@ -62,7 +62,9 @@ export const auth = betterAuth({
     maxPasswordLength: PASSWORD_MAX_LENGTH,
     resetPasswordTokenExpiresIn: PASSWORD_RESET_TOKEN_TTL_SECONDS,
     revokeSessionsOnPasswordReset: true,
-    async sendResetPassword({ user, url }) {
+    /** Builds the link from the token: Better Auth's own `url` would go on to the `redirectTo` of the request. */
+    async sendResetPassword({ user, token }) {
+      const url = `${env.BETTER_AUTH_URL}/reset-password?token=${encodeURIComponent(token)}`;
       await sendEmail({
         to: user.email,
         ...passwordResetEmail({ name: user.name, url, expiresInMinutes: PASSWORD_RESET_TOKEN_TTL_SECONDS / 60 }),

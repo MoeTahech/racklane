@@ -42,14 +42,25 @@ async function signUpVerified(email: string, password = PASSWORD): Promise<void>
   await db.user.update({ where: { email }, data: { emailVerified: true } });
 }
 
-/** Requests a reset for a user who already has one (verification) email and returns the link's token. */
-async function requestResetToken(email: string): Promise<string> {
-  const requested = await post("/request-password-reset", { email, redirectTo: "/reset-password" });
+/** Every http(s) link in the email's text. */
+async function linksIn(messageId: string): Promise<string[]> {
+  return (await readMessageText(messageId)).match(/https?:\/\/\S+/g) ?? [];
+}
+
+/** Requests a reset for a user who already has `earlierEmails` and returns the only link in the reset email. */
+async function requestResetLink(email: string, { earlierEmails = 1, ...extra }: { earlierEmails?: number; redirectTo?: string } = {}) {
+  const requested = await post("/request-password-reset", { email, ...extra });
   expect(requested.status).toBe(200);
-  const messages = await waitForMessages(email, 2);
+  const messages = await waitForMessages(email, earlierEmails + 1);
   const reset = messages.find((m) => /reset your/i.test(m.Subject));
   expect(reset).toBeDefined();
-  const token = /\/reset-password\/([^?\s]+)/.exec(await readMessageText(reset!.ID))?.[1];
+  const links = await linksIn(reset!.ID);
+  expect(links).toHaveLength(1);
+  return links[0];
+}
+
+async function requestResetToken(email: string, earlierEmails = 1): Promise<string> {
+  const token = new URL(await requestResetLink(email, { earlierEmails })).searchParams.get("token");
   expect(token).toBeTruthy();
   return token!;
 }
@@ -189,6 +200,40 @@ describe("password reset", () => {
     expect(await db.session.count({ where: { userId } })).toBe(0);
     expect((await post("/reset-password", { token, newPassword: `${newPassword}!` })).status).toBe(400);
     expect((await post("/sign-in/email", { email, password: newPassword })).status).toBe(200);
+  });
+
+  it.each([undefined, "https://evil.example/steal", "/account?next=x"])(
+    "links straight to our reset page whatever redirectTo is (%s)",
+    async (redirectTo) => {
+      const email = uniqueEmail();
+      await signUpVerified(email);
+      const link = await requestResetLink(email, { redirectTo });
+      expect(link).toMatch(/\/reset-password\?token=[A-Za-z0-9]+$/);
+      expect(link.startsWith(`${env.BETTER_AUTH_URL}/reset-password?`)).toBe(true);
+    },
+  );
+
+  it("sends 3 emails an hour per address, whose links all still work after the 4th request is refused", async () => {
+    const email = uniqueEmail();
+    await signUpVerified(email);
+    await waitForMessages(email, 1);
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push((await post("/request-password-reset", { email })).status);
+    expect(statuses).toEqual([200, 200, 200, 429]);
+
+    const resets = (await waitForMessages(email, 4)).filter((m) => /reset your/i.test(m.Subject));
+    expect(resets).toHaveLength(3);
+    for (const [index, { ID }] of resets.entries()) {
+      const token = new URL((await linksIn(ID))[0]).searchParams.get("token");
+      expect((await post("/reset-password", { token, newPassword: `${PASSWORD} ${index}` })).status).toBe(200);
+    }
+  });
+
+  it("limits an address without an account the same way", async () => {
+    const email = uniqueEmail();
+    const responses: Response[] = [];
+    for (let i = 0; i < 4; i++) responses.push(await post("/request-password-reset", { email }));
+    expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 429]);
   });
 });
 

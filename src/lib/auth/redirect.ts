@@ -13,7 +13,9 @@ export function safeRedirectPath(value: string | null | undefined, fallback = FA
     const base = "http://fitgate.invalid";
     const url = new URL(value, base);
     if (url.origin !== base) return fallback;
-    return `${url.pathname}${url.search}${url.hash}`;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // Resolving dot segments can leave a protocol-relative URL: "/.//evil.example" becomes "//evil.example".
+    return path.startsWith("//") ? fallback : path;
   } catch {
     return fallback;
   }

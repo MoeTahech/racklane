@@ -133,7 +133,9 @@ Prices are placeholders in USD, editable by the admin; not final.
 ### 1. Auth & users
 - Email/password sign-up and login (Better Auth), email verification required
   before sign-in. Passwords 10–128 characters. Password reset by single-use link
-  (1 hour) signs the user out everywhere.
+  (1 hour) signs the user out everywhere. When an address has used up its reset emails,
+  the form says that a link sent in the last hour still works if there is an account,
+  whether or not there is one.
 - Signing up with an existing email returns the same response and emails the
   owner instead (no account-existence leak).
 - Sessions: database-backed, 7 days, refreshed daily, `HttpOnly`, `SameSite=Lax`,

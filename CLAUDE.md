@@ -363,6 +363,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `isBreachedPassword` itself (after the ADMIN_EXISTS/EMAIL_TAKEN checks) and hashes with
   `hashPasswordWithoutBreachCheck` from `server.ts` (the configured hasher; never import
   `hashPassword` from `better-auth/crypto`).
+- Links in auth emails: never pass Better Auth's `url` through, since the request can steer where it
+  goes on to. `sendResetPassword` builds `/reset-password?token=…` from the token. Any path taken
+  from a request goes through `safeRedirectPath` (`src/lib/auth/redirect.ts`) before a redirect.
 - Two-factor sign-in (plan `docs/plans/admin-2fa.md`; plugin checks and hooks in
   `src/lib/auth/two-factor.ts`, writes and audit rows in `src/lib/services/two-factor.ts`):
   - **Admin access is `hasAdminAccess({ role, twoFactorEnabled })`, never the role alone**

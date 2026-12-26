@@ -23,8 +23,12 @@ describe("safeRedirectPath", () => {
     ["/\r\nSet-Cookie:x"],
     ["javascript:alert(1)"],
     [`/${"a".repeat(3000)}`],
+    ["/.//evil.com"],
+    ["/x/..//evil.com"],
+    ["/%2e//evil.com"],
   ])("rejects %j", (input) => {
     expect(safeRedirectPath(input)).toBe("/");
+    expect(safeRedirectPath(input, "/account")).toBe("/account");
   });
 
   it("uses the given fallback", () => {
