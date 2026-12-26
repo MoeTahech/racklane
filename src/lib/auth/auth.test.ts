@@ -62,10 +62,26 @@ async function requestResetLink(email: string, { earlierEmails = 1, ...extra }: 
   return links[0];
 }
 
+/** The token in a reset email's link, which must have exactly the form we build. */
+function resetTokenIn(link: string): string {
+  const [base, rest] = link.split("/api/auth/reset-password/");
+  expect(base).toBe(env.BETTER_AUTH_URL);
+  expect(rest).toMatch(/^[A-Za-z0-9_-]+\?callbackURL=%2Freset-password$/);
+  return rest.split("?")[0];
+}
+
 async function requestResetToken(email: string, earlierEmails = 1): Promise<string> {
-  const token = new URL(await requestResetLink(email, { earlierEmails })).searchParams.get("token");
-  expect(token).toBeTruthy();
-  return token!;
+  return resetTokenIn(await requestResetLink(email, { earlierEmails }));
+}
+
+/** Follows a link from an email as a browser without cookies would. */
+function open(link: string): Promise<Response> {
+  return GET(new Request(link, { headers: { "x-forwarded-for": randomIp() } }));
+}
+
+/** The redirect target, from either a relative or an absolute `Location`. */
+function target(response: Response): URL {
+  return new URL(response.headers.get("location")!, env.BETTER_AUTH_URL);
 }
 
 async function errorCode(response: Response): Promise<unknown> {
@@ -228,15 +244,58 @@ describe("password reset", () => {
   });
 
   it.each([undefined, "https://evil.example/steal", "/account?next=x"])(
-    "links straight to our reset page whatever redirectTo is (%s)",
+    "opens our reset page without using up the token, whatever redirectTo is (%s)",
     async (redirectTo) => {
       const email = uniqueEmail();
       await signUpVerified(email);
       const link = await requestResetLink(email, { redirectTo });
-      expect(link).toMatch(/\/reset-password\?token=[A-Za-z0-9]+$/);
-      expect(link.startsWith(`${env.BETTER_AUTH_URL}/reset-password?`)).toBe(true);
+      const token = resetTokenIn(link);
+
+      for (let i = 0; i < 2; i++) {
+        const opened = await open(link);
+        expect(opened.status).toBe(302);
+        expect(target(opened).href).toBe(`${env.BETTER_AUTH_URL}/reset-password?token=${token}`);
+      }
+      expect((await post("/reset-password", { token, newPassword: `${PASSWORD} renewed` })).status).toBe(200);
     },
   );
+
+  it("opens our reset page with an error for an unknown, expired or used link", async () => {
+    const expired = `${env.BETTER_AUTH_URL}/reset-password?error=INVALID_TOKEN`;
+    const email = uniqueEmail();
+    await signUpVerified(email);
+    const { id: userId } = await db.user.findUniqueOrThrow({ where: { email } });
+
+    const link = await requestResetLink(email);
+    expect(target(await open(link.replace("?", "x?"))).href).toBe(expired);
+    expect(target(await open(link)).searchParams.has("error")).toBe(false);
+
+    const { count } = await db.verification.updateMany({ where: { value: userId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect(count).toBe(1);
+    expect(target(await open(link)).href).toBe(expired);
+
+    await deleteMessages(email);
+    const usedLink = await requestResetLink(email, { earlierEmails: 0 });
+    const used = await post("/reset-password", { token: resetTokenIn(usedLink), newPassword: `${PASSWORD} renewed` });
+    expect(used.status).toBe(200);
+    expect(target(await open(usedLink)).href).toBe(expired);
+  });
+
+  it("refuses a link changed to go on to another site", async () => {
+    const context = await auth.$context;
+    // Better Auth skips its origin check when NODE_ENV is "test".
+    const { skipOriginCheck } = context;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    context.skipOriginCheck = false;
+    try {
+      const response = await open(`${env.BETTER_AUTH_URL}/api/auth/reset-password/abc?callbackURL=https%3A%2F%2Fevil.example`);
+      expect(response.status).toBe(403);
+      expect(response.headers.get("location")).toBeNull();
+    } finally {
+      context.skipOriginCheck = skipOriginCheck;
+      error.mockRestore();
+    }
+  });
 
   it("sends 3 emails an hour per address, whose links all still work after the 4th request is refused", async () => {
     const email = uniqueEmail();
@@ -249,7 +308,7 @@ describe("password reset", () => {
     const resets = (await waitForMessages(email, 4)).filter((m) => /reset your/i.test(m.Subject));
     expect(resets).toHaveLength(3);
     for (const [index, { ID }] of resets.entries()) {
-      const token = new URL((await linksIn(ID))[0]).searchParams.get("token");
+      const token = resetTokenIn((await linksIn(ID))[0]);
       expect((await post("/reset-password", { token, newPassword: `${PASSWORD} ${index}` })).status).toBe(200);
     }
   });
@@ -263,20 +322,10 @@ describe("password reset", () => {
 });
 
 describe("email verification", () => {
-  /** Follows a link from an email as a browser without cookies would. */
-  function open(link: string): Promise<Response> {
-    return GET(new Request(link, { headers: { "x-forwarded-for": randomIp() } }));
-  }
-
   async function verificationLinkSentTo(email: string): Promise<string> {
     const message = (await waitForMessages(email, 1)).find((m) => /verify/i.test(m.Subject));
     const [link] = await linksIn(message!.ID);
     return link;
-  }
-
-  /** The redirect target as path and query, from either a relative or an absolute `Location`. */
-  function target(response: Response): URL {
-    return new URL(response.headers.get("location")!, env.BETTER_AUTH_URL);
   }
 
   it("gives someone who signed up first with another person's email nothing after the owner resets", async () => {

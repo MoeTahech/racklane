@@ -24,7 +24,7 @@ function send(method: Method, path: string, init: RequestInit = {}): Promise<Res
 }
 
 describe("endpoints", () => {
-  it.each([...AUTH_HTTP_ENDPOINTS].map((endpoint) => endpoint.split(" ") as [Method, string]))(
+  it.each([...AUTH_HTTP_ENDPOINTS].map((endpoint) => endpoint.replace(":token", "some-token").split(" ") as [Method, string]))(
     "passes %s %s on and answers 404 for its other methods",
     async (allowed, path) => {
       for (const method of METHODS) {
@@ -44,7 +44,7 @@ describe("endpoints", () => {
     "/list-accounts",
     "/list-sessions",
     "/ok",
-    "/reset-password/some-token",
+    "/reset-password/some-token/more",
     "/revoke-other-sessions",
     "/revoke-session",
     "/revoke-sessions",

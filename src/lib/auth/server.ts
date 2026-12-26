@@ -19,6 +19,7 @@ import {
   ROLES,
   VERIFICATION_TOKEN_TTL_SECONDS,
 } from "./constants";
+import { AUTH_BASE_PATH } from "./http-endpoints";
 import { logBetterAuth } from "./logger";
 import { verificationLink } from "./redirect";
 import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, signUpRequestSchema } from "./schemas";
@@ -92,9 +93,13 @@ export const auth = betterAuth({
     maxPasswordLength: PASSWORD_MAX_LENGTH,
     resetPasswordTokenExpiresIn: PASSWORD_RESET_TOKEN_TTL_SECONDS,
     revokeSessionsOnPasswordReset: true,
-    /** Builds the link from the token: Better Auth's own `url` would go on to the `redirectTo` of the request. */
+    /**
+     * Links to Better Auth's check of the token, so an expired link shows as expired at once. Built
+     * from the token: Better Auth's own `url` would go on to the `redirectTo` of the request.
+     */
     async sendResetPassword({ user, token }) {
-      const url = `${env.BETTER_AUTH_URL}/reset-password?token=${encodeURIComponent(token)}`;
+      const callbackURL = encodeURIComponent("/reset-password");
+      const url = `${env.BETTER_AUTH_URL}${AUTH_BASE_PATH}/reset-password/${encodeURIComponent(token)}?callbackURL=${callbackURL}`;
       await sendEmail({
         to: user.email,
         ...passwordResetEmail({ name: user.name, url, expiresInMinutes: PASSWORD_RESET_TOKEN_TTL_SECONDS / 60 }),

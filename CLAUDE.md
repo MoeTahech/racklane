@@ -354,7 +354,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `hasNoContactData`).
   `src/app/api/auth/[...all]/route.ts` mounts it and, before Better Auth and its rate limiter run,
   answers 404 for every method and path outside `AUTH_HTTP_ENDPOINTS` (`http-endpoints.ts`) and 413
-  for a body over 16 KB. `auth.api` still reaches every endpoint. A page that calls a new
+  for a body over 16 KB. In that list `:token` stands for one segment of letters, digits, `-` and `_`
+  (`GET /reset-password/:token`, the reset link). `auth.api` still reaches every endpoint. A page that calls a new
   `authClient` method adds its endpoint to that list (`http-endpoints.test.ts` fails otherwise)
   after checking what it lets a session holder do; `/change-password` waits for its page
   (`docs/security.md`). Sign-up over HTTP accepts exactly `signUpRequestSchema`, so a new sign-up
@@ -371,7 +372,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `hashPasswordWithoutBreachCheck` from `server.ts` (the configured hasher; never import
   `hashPassword` from `better-auth/crypto`).
 - Links in auth emails: never pass Better Auth's `url` through, since the request can steer where it
-  goes on to. `sendResetPassword` builds `/reset-password?token=…` from the token, and
+  goes on to. `sendResetPassword` builds `/api/auth/reset-password/<token>?callbackURL=%2Freset-password`
+  from the token (Better Auth checks the token without using it up, then redirects to
+  `/reset-password` with `token`, or with `error=INVALID_TOKEN` for an expired or used link), and
   `verificationLink` makes every verification link come back to `/verify-email?verified=1&next=…`
   (`verified` tells the "Email verified" view from a visit without a link; an added `error` wins).
   Confirming an email never creates a session (`autoSignInAfterVerification: false`). Auth emails are

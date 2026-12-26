@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { AUTH_HTTP_ENDPOINTS, isAuthHttpEndpoint } from "./http-endpoints";
 
 const SRC = resolve(__dirname, "../..");
-const FROM_EMAILS = ["GET /verify-email"];
+const FROM_EMAILS = ["GET /verify-email", "GET /reset-password/:token"];
 
 /** `twoFactor.verifyTotp` calls `/two-factor/verify-totp`: Better Auth's client derives the path from the names. */
 function endpointOf(call: string): string {
@@ -33,7 +33,20 @@ describe("isAuthHttpEndpoint", () => {
     expect(listed("GET", "/api/auth/verify-email?token=a&callbackURL=%2F")).toBe(true);
   });
 
+  it("takes one segment of letters, digits, - and _ as a reset token", () => {
+    expect(listed("GET", "/api/auth/reset-password/aZ09-_?callbackURL=%2Freset-password")).toBe(true);
+  });
+
   it.each([
+    ["GET", "/api/auth/reset-password"],
+    ["GET", "/api/auth/reset-password/"],
+    ["GET", "/api/auth/reset-password/abc/"],
+    ["GET", "/api/auth/reset-password/abc/def"],
+    ["GET", "/api/auth/reset-password/abc%2Fdef"],
+    ["GET", "/api/auth/reset-password/abc.def"],
+    ["GET", "/api/auth/reset-password/:token"],
+    ["HEAD", "/api/auth/reset-password/abc"],
+    ["POST", "/api/auth/reset-password/abc"],
     ["GET", "/api/auth/sign-in/email"],
     ["HEAD", "/api/auth/verify-email"],
     ["POST", "/api/auth/verify-email"],
