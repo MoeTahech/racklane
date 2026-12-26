@@ -11,7 +11,7 @@ import { TextLink } from "@/components/text-link";
 import { buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { authResult, describeAuthError } from "@/lib/auth/client-errors";
-import { afterSignInPath, verificationCallbackURL } from "@/lib/auth/redirect";
+import { afterSignInPath, authPageHref, verificationCallbackURL } from "@/lib/auth/redirect";
 import { emailOnlySchema, fieldErrors } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 
@@ -19,17 +19,20 @@ export function VerifyEmailView() {
   const params = useSearchParams();
   const next = afterSignInPath(params.get("next"));
   const failed = params.has("error");
-  const { data: session, isPending } = authClient.useSession();
 
-  if (!failed && isPending) {
-    return <CenteredCard title="Checking your email…">{null}</CenteredCard>;
-  }
-
-  if (!failed && session?.user.emailVerified) {
+  if (!failed && params.has("verified")) {
     return (
-      <CenteredCard title="Email verified" description="Your email address is confirmed and you're signed in.">
-        <Link href={next} className={buttonVariants({ size: "lg", className: "w-full" })}>
-          Continue
+      <CenteredCard
+        title="Email verified"
+        description="Your email address is confirmed. Sign in to continue."
+        footer={
+          <>
+            Password doesn&apos;t work? <TextLink href="/forgot-password">Reset your password</TextLink>
+          </>
+        }
+      >
+        <Link href={authPageHref("/sign-in", next)} className={buttonVariants({ size: "lg", className: "w-full" })}>
+          Sign in
         </Link>
       </CenteredCard>
     );
@@ -72,7 +75,7 @@ function ResendForm({ next, failed }: { next: string; failed: boolean }) {
           ? "The verification link is invalid or has expired. Enter your email to get a new one."
           : "Follow the link we emailed you. Didn't get it? Enter your email to send a new one."
       }
-      footer={<TextLink href={`/sign-in?next=${encodeURIComponent(next)}`}>Back to sign in</TextLink>}
+      footer={<TextLink href={authPageHref("/sign-in", next)}>Back to sign in</TextLink>}
     >
       <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormAlert tone={status?.tone ?? "success"}>{status?.message}</FormAlert>

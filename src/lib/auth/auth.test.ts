@@ -1,9 +1,10 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { POST } from "@/app/api/auth/[...all]/route";
+import { GET, POST } from "@/app/api/auth/[...all]/route";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { verificationCallbackURL } from "./redirect";
 import { auth } from "./server";
 import { resetDatabase } from "../../../tests/support/database";
 import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../tests/support/mailpit";
@@ -22,19 +23,21 @@ function uniqueEmail(): string {
   return email;
 }
 
-function post(path: string, body: Record<string, unknown>, ip = randomIp(), cookie?: string): Promise<Response> {
-  return POST(
-    new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: env.BETTER_AUTH_URL,
-        "x-forwarded-for": ip,
-        ...(cookie ? { cookie } : {}),
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+function postRequest(path: string, body: Record<string, unknown>, ip = randomIp(), cookie?: string): Request {
+  return new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: env.BETTER_AUTH_URL,
+      "x-forwarded-for": ip,
+      ...(cookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function post(path: string, body: Record<string, unknown>, ip?: string): Promise<Response> {
+  return POST(postRequest(path, body, ip));
 }
 
 async function signUpVerified(email: string, password = PASSWORD): Promise<void> {
@@ -42,16 +45,43 @@ async function signUpVerified(email: string, password = PASSWORD): Promise<void>
   await db.user.update({ where: { email }, data: { emailVerified: true } });
 }
 
-/** Requests a reset for a user who already has one (verification) email and returns the link's token. */
-async function requestResetToken(email: string): Promise<string> {
-  const requested = await post("/request-password-reset", { email, redirectTo: "/reset-password" });
+/** Every http(s) link in the email's text. */
+async function linksIn(messageId: string): Promise<string[]> {
+  return (await readMessageText(messageId)).match(/https?:\/\/\S+/g) ?? [];
+}
+
+/** Requests a reset for a user who already has `earlierEmails` and returns the only link in the reset email. */
+async function requestResetLink(email: string, { earlierEmails = 1, ...extra }: { earlierEmails?: number; redirectTo?: string } = {}) {
+  const requested = await post("/request-password-reset", { email, ...extra });
   expect(requested.status).toBe(200);
-  const messages = await waitForMessages(email, 2);
+  const messages = await waitForMessages(email, earlierEmails + 1);
   const reset = messages.find((m) => /reset your/i.test(m.Subject));
   expect(reset).toBeDefined();
-  const token = /\/reset-password\/([^?\s]+)/.exec(await readMessageText(reset!.ID))?.[1];
-  expect(token).toBeTruthy();
-  return token!;
+  const links = await linksIn(reset!.ID);
+  expect(links).toHaveLength(1);
+  return links[0];
+}
+
+/** The token in a reset email's link, which must have exactly the form we build. */
+function resetTokenIn(link: string): string {
+  const [base, rest] = link.split("/api/auth/reset-password/");
+  expect(base).toBe(env.BETTER_AUTH_URL);
+  expect(rest).toMatch(/^[A-Za-z0-9_-]+\?callbackURL=%2Freset-password$/);
+  return rest.split("?")[0];
+}
+
+async function requestResetToken(email: string, earlierEmails = 1): Promise<string> {
+  return resetTokenIn(await requestResetLink(email, { earlierEmails }));
+}
+
+/** Follows a link from an email as a browser without cookies would. */
+function open(link: string): Promise<Response> {
+  return GET(new Request(link, { headers: { "x-forwarded-for": randomIp() } }));
+}
+
+/** The redirect target, from either a relative or an absolute `Location`. */
+function target(response: Response): URL {
+  return new URL(response.headers.get("location")!, env.BETTER_AUTH_URL);
 }
 
 async function errorCode(response: Response): Promise<unknown> {
@@ -85,11 +115,33 @@ describe("sign-up", () => {
     expect(await readMessageText(message.ID)).toMatch(/\/api\/auth\/verify-email\?token=/);
   });
 
-  it("ignores a client-supplied role", async () => {
-    const email = uniqueEmail();
-    const response = await post("/sign-up/email", { name: "Eve", email, password: PASSWORD, role: "ADMIN" });
-    expect(response.status).toBe(200);
-    expect((await db.user.findUniqueOrThrow({ where: { email } })).role).toBe("MEMBER");
+  it("refuses any other field, and spaces around the name, the same way for a new and an existing email", async () => {
+    const existing = uniqueEmail();
+    await signUpVerified(existing);
+    const before = await db.user.findUniqueOrThrow({ where: { email: existing } });
+    const fresh = uniqueEmail();
+
+    for (const change of [
+      { image: "https://evil.example/x.png" },
+      { image: null },
+      { role: "ADMIN" },
+      { rememberMe: true },
+      { redirectTo: "/account" },
+      { name: " Sam" },
+      { name: "Sam " },
+      { callbackURL: 1 },
+    ]) {
+      const [known, unknown] = await Promise.all(
+        [existing, fresh].map(async (email) => {
+          const response = await post("/sign-up/email", { name: "Sam", email, password: PASSWORD, ...change });
+          return { status: response.status, body: await response.json() };
+        }),
+      );
+      expect(known, JSON.stringify(change)).toEqual(unknown);
+      expect(unknown.status, JSON.stringify(change)).toBe(400);
+    }
+    expect(await db.user.findUnique({ where: { email: fresh } })).toBeNull();
+    expect(await db.user.findUniqueOrThrow({ where: { email: existing } })).toEqual(before);
   });
 
   it("answers an existing email like a new one and notifies the owner", async () => {
@@ -189,6 +241,151 @@ describe("password reset", () => {
     expect(await db.session.count({ where: { userId } })).toBe(0);
     expect((await post("/reset-password", { token, newPassword: `${newPassword}!` })).status).toBe(400);
     expect((await post("/sign-in/email", { email, password: newPassword })).status).toBe(200);
+  });
+
+  it.each([undefined, "https://evil.example/steal", "/account?next=x"])(
+    "opens our reset page without using up the token, whatever redirectTo is (%s)",
+    async (redirectTo) => {
+      const email = uniqueEmail();
+      await signUpVerified(email);
+      const link = await requestResetLink(email, { redirectTo });
+      const token = resetTokenIn(link);
+
+      for (let i = 0; i < 2; i++) {
+        const opened = await open(link);
+        expect(opened.status).toBe(302);
+        expect(target(opened).href).toBe(`${env.BETTER_AUTH_URL}/reset-password?token=${token}`);
+      }
+      expect((await post("/reset-password", { token, newPassword: `${PASSWORD} renewed` })).status).toBe(200);
+    },
+  );
+
+  it("opens our reset page with an error for an unknown, expired or used link", async () => {
+    const expired = `${env.BETTER_AUTH_URL}/reset-password?error=INVALID_TOKEN`;
+    const email = uniqueEmail();
+    await signUpVerified(email);
+    const { id: userId } = await db.user.findUniqueOrThrow({ where: { email } });
+
+    const link = await requestResetLink(email);
+    expect(target(await open(link.replace("?", "x?"))).href).toBe(expired);
+    expect(target(await open(link)).searchParams.has("error")).toBe(false);
+
+    const { count } = await db.verification.updateMany({ where: { value: userId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect(count).toBe(1);
+    expect(target(await open(link)).href).toBe(expired);
+
+    await deleteMessages(email);
+    const usedLink = await requestResetLink(email, { earlierEmails: 0 });
+    const used = await post("/reset-password", { token: resetTokenIn(usedLink), newPassword: `${PASSWORD} renewed` });
+    expect(used.status).toBe(200);
+    expect(target(await open(usedLink)).href).toBe(expired);
+  });
+
+  it("refuses a link changed to go on to another site", async () => {
+    const context = await auth.$context;
+    // Better Auth skips its origin check when NODE_ENV is "test".
+    const { skipOriginCheck } = context;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    context.skipOriginCheck = false;
+    try {
+      const response = await open(`${env.BETTER_AUTH_URL}/api/auth/reset-password/abc?callbackURL=https%3A%2F%2Fevil.example`);
+      expect(response.status).toBe(403);
+      expect(response.headers.get("location")).toBeNull();
+    } finally {
+      context.skipOriginCheck = skipOriginCheck;
+      error.mockRestore();
+    }
+  });
+
+  it("sends 3 emails an hour per address, whose links all still work after the 4th request is refused", async () => {
+    const email = uniqueEmail();
+    await signUpVerified(email);
+    await waitForMessages(email, 1);
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push((await post("/request-password-reset", { email })).status);
+    expect(statuses).toEqual([200, 200, 200, 429]);
+
+    const resets = (await waitForMessages(email, 4)).filter((m) => /reset your/i.test(m.Subject));
+    expect(resets).toHaveLength(3);
+    for (const [index, { ID }] of resets.entries()) {
+      const token = resetTokenIn((await linksIn(ID))[0]);
+      expect((await post("/reset-password", { token, newPassword: `${PASSWORD} ${index}` })).status).toBe(200);
+    }
+  });
+
+  it("limits an address without an account the same way", async () => {
+    const email = uniqueEmail();
+    const responses: Response[] = [];
+    for (let i = 0; i < 4; i++) responses.push(await post("/request-password-reset", { email }));
+    expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 429]);
+  });
+});
+
+describe("email verification", () => {
+  async function verificationLinkSentTo(email: string): Promise<string> {
+    const message = (await waitForMessages(email, 1)).find((m) => /verify/i.test(m.Subject));
+    const [link] = await linksIn(message!.ID);
+    return link;
+  }
+
+  it("gives someone who signed up first with another person's email nothing after the owner resets", async () => {
+    const email = uniqueEmail();
+    const attackerPassword = "attacker chose this one";
+    const ownerPassword = `${PASSWORD} of the owner`;
+    const signIn = (password: string) => post("/sign-in/email", { email, password });
+
+    expect((await post("/sign-up/email", { name: "Mallory", email, password: attackerPassword })).status).toBe(200);
+    const link = await verificationLinkSentTo(email);
+    expect((await post("/sign-up/email", { name: "Olive", email, password: ownerPassword })).status).toBe(200);
+    await waitForMessages(email, 2);
+
+    const verified = await open(link);
+    const { id: userId, emailVerified } = await db.user.findUniqueOrThrow({ where: { email } });
+    expect(emailVerified).toBe(true);
+    expect(verified.headers.getSetCookie()).toEqual([]);
+    expect(await db.session.count({ where: { userId } })).toBe(0);
+
+    // The owner notices, since their own password is refused. Until they reset it, the attacker's works.
+    expect((await signIn(ownerPassword)).status).toBe(401);
+    const attacker = await signIn(attackerPassword);
+    expect(attacker.status).toBe(200);
+    const cookie = attacker.headers.getSetCookie().find((c) => c.startsWith("fitgate.session_token="))!.split(";")[0];
+    const attackerSession = () => auth.api.getSession({ headers: new Headers({ cookie }) });
+    expect(await attackerSession()).toMatchObject({ user: { email } });
+
+    const token = await requestResetToken(email, 2);
+    expect((await post("/reset-password", { token, newPassword: ownerPassword })).status).toBe(200);
+
+    expect(await attackerSession()).toBeNull();
+    expect(await db.session.count({ where: { userId } })).toBe(0);
+    expect((await signIn(attackerPassword)).status).toBe(401);
+    expect((await signIn(ownerPassword)).status).toBe(200);
+  });
+
+  it("returns to /verify-email with `next`, and with an error for a bad link", async () => {
+    const email = uniqueEmail();
+    const callbackURL = verificationCallbackURL("/invite/membership/abc");
+    await post("/sign-up/email", { name: "Sam", email, password: PASSWORD, callbackURL });
+    const link = await verificationLinkSentTo(email);
+
+    const failed = target(await open(link.replace("token=", "token=x")));
+    expect(failed.pathname).toBe("/verify-email");
+    expect(failed.searchParams.get("error")).toBe("INVALID_TOKEN");
+
+    const verified = target(await open(link));
+    expect(verified.pathname + verified.search).toBe(callbackURL);
+  });
+
+  it("returns to /verify-email from the email a refused sign-in sends", async () => {
+    const email = uniqueEmail();
+    await post("/sign-up/email", { name: "Sam", email, password: PASSWORD });
+    await waitForMessages(email, 1);
+    await deleteMessages(email);
+
+    expect((await post("/sign-in/email", { email, password: PASSWORD })).status).toBe(403);
+
+    const verified = target(await open(await verificationLinkSentTo(email)));
+    expect(verified.pathname + verified.search).toBe(verificationCallbackURL("/account"));
   });
 });
 
@@ -308,7 +505,10 @@ describe("breached passwords", () => {
     expect(cookie).toBeDefined();
     pwned.breached(BREACHED);
 
-    const refused = await post("/change-password", { currentPassword: PASSWORD, newPassword: BREACHED }, randomIp(), cookie);
+    // Not in `AUTH_HTTP_ENDPOINTS` until it has a page, so past the route handler.
+    const refused = await auth.handler(
+      postRequest("/change-password", { currentPassword: PASSWORD, newPassword: BREACHED }, randomIp(), cookie),
+    );
     expect(refused.status).toBe(400);
     expect(await errorCode(refused)).toBe("PASSWORD_COMPROMISED");
     expect((await post("/sign-in/email", { email, password: PASSWORD })).status).toBe(200);

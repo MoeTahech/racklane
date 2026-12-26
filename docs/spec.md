@@ -133,9 +133,15 @@ Prices are placeholders in USD, editable by the admin; not final.
 ### 1. Auth & users
 - Email/password sign-up and login (Better Auth), email verification required
   before sign-in. Passwords 10–128 characters. Password reset by single-use link
-  (1 hour) signs the user out everywhere.
+  (1 hour) signs the user out everywhere. When an address has used up its reset emails,
+  the form says that a link sent in the last hour still works if there is an account,
+  whether or not there is one.
+- Confirming an email doesn't sign anyone in. `/verify-email` then shows "Email verified"
+  with a button to sign in (keeping the page they were headed to) and a link to reset the
+  password if it doesn't work: someone else may have signed up with that address first.
 - Signing up with an existing email returns the same response and emails the
-  owner instead (no account-existence leak).
+  owner instead (no account-existence leak). Sign-up accepts only a name, an email, a
+  password and where to go on to; anything else is refused the same way for every email.
 - Sessions: database-backed, 7 days, refreshed daily, `HttpOnly`, `SameSite=Lax`,
   `Secure` over https. No cookie cache, so revocations and role changes apply
   on the next request.
@@ -565,6 +571,9 @@ indexes live as raw SQL in the migrations.
 ## Security
 - Auth via Better Auth: hashed passwords, email verification, secure session
   cookies; password reset by single-use, expiring links.
+- Of Better Auth's own HTTP endpoints only the ones our pages and emails use are reachable;
+  the others answer 404, and a request body over 16 KB answers 413. There is no page to
+  change a password while signed in yet, so that endpoint is closed too.
 - Passwords on sign-up, reset and change are checked against Have I Been Pwned
   (k-anonymity: only a 5-character SHA-1 prefix leaves the server). A breached password
   is refused; if the service can't be reached the password is accepted and the outage

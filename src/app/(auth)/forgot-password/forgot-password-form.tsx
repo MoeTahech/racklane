@@ -7,7 +7,7 @@ import { InputField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { TextLink } from "@/components/text-link";
 import { authClient } from "@/lib/auth/client";
-import { authResult, describeAuthError } from "@/lib/auth/client-errors";
+import { authResult, resetRequestFailure } from "@/lib/auth/client-errors";
 import { emailOnlySchema, fieldErrors } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 
@@ -27,12 +27,10 @@ export function ForgotPasswordForm() {
     }
     setError(undefined);
     setPending(true);
-    const { error: requestError } = await authResult(
-      authClient.requestPasswordReset({ email: parsed.data.email, redirectTo: "/reset-password" }),
-    );
+    const { error: requestError } = await authResult(authClient.requestPasswordReset({ email: parsed.data.email }));
     setPending(false);
     if (requestError) {
-      setFormError(describeAuthError(requestError));
+      setFormError(resetRequestFailure(requestError));
       return;
     }
     setSent(true);

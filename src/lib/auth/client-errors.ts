@@ -168,6 +168,18 @@ export function twoFactorChangeFailure(error: ClientError): TwoFactorChangeFailu
   return null;
 }
 
+/**
+ * For a refused reset request. Someone else can use up an address's reset emails, so the text points
+ * to the links already sent, which last as long as the limit (1 hour). Shown for any address, with or
+ * without an account.
+ */
+export const RESET_REQUEST_LIMITED_MESSAGE =
+  "Too many reset requests for now. If there is an account for this email, a reset link sent in the last hour still works, so check your inbox and spam folder.";
+
+export function resetRequestFailure(error: ClientError): string {
+  return isRateLimited(error) ? RESET_REQUEST_LIMITED_MESSAGE : describeAuthError(error);
+}
+
 export type ResetPasswordFailure =
   | { kind: "breached" }
   | { kind: "link-invalid" }

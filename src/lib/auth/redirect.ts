@@ -13,7 +13,9 @@ export function safeRedirectPath(value: string | null | undefined, fallback = FA
     const base = "http://fitgate.invalid";
     const url = new URL(value, base);
     if (url.origin !== base) return fallback;
-    return `${url.pathname}${url.search}${url.hash}`;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // Resolving dot segments can leave a protocol-relative URL: "/.//evil.example" becomes "//evil.example".
+    return path.startsWith("//") ? fallback : path;
   } catch {
     return fallback;
   }
@@ -33,9 +35,27 @@ export function afterSignInPath(next: string | string[] | null | undefined): str
   return GUEST_ONLY_PATHS.includes(pathname) ? "/account" : path;
 }
 
-/** Where Better Auth sends the user after an email verification link (success or error). */
-export function verificationCallbackURL(next: string): string {
-  return `/verify-email?next=${encodeURIComponent(afterSignInPath(next))}`;
+const VERIFY_EMAIL_PATH = "/verify-email";
+
+/**
+ * Where Better Auth sends the user after an email verification link. `verified` only tells the page
+ * from a visit without a link; when the link fails, Better Auth adds `error`, which wins.
+ */
+export function verificationCallbackURL(next: string | null): string {
+  return `${VERIFY_EMAIL_PATH}?verified=1&next=${encodeURIComponent(afterSignInPath(next))}`;
+}
+
+/**
+ * Better Auth's verification link, always coming back to `/verify-email`. Its own `callbackURL` is
+ * whatever the request asked for, or `/` when a sign-in sent the email, which would show no result.
+ * Only the `next` of our own callback is kept.
+ */
+export function verificationLink(betterAuthUrl: string): string {
+  const link = new URL(betterAuthUrl);
+  const [path, query] = (link.searchParams.get("callbackURL") ?? "").split("?");
+  const next = path === VERIFY_EMAIL_PATH ? new URLSearchParams(query).get("next") : null;
+  link.searchParams.set("callbackURL", verificationCallbackURL(next));
+  return link.href;
 }
 
 export const TWO_FACTOR_PATH = "/account/two-factor";

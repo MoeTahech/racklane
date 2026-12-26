@@ -7,6 +7,7 @@ import { SignInForm } from "./sign-in/sign-in-form";
 import { TwoFactorStep } from "./sign-in/two-factor-step";
 import SignUpPage from "./sign-up/page";
 import { SignUpForm } from "./sign-up/sign-up-form";
+import { VerifyEmailView } from "./verify-email/verify-email-view";
 
 const NEXT = "/invite/membership/abc";
 
@@ -80,6 +81,46 @@ describe("reset-password form", () => {
     const region = find(renderMarkup(<ResetPasswordForm />), (el) => el.attrs.tabindex === "-1");
     expect(region).toBeDefined();
     expect(textOf(find(region!, byAttr("role", "alert"))!)).toBe("This reset link is invalid or has expired.");
+  });
+});
+
+describe("verify-email view", () => {
+  function view(params: Record<string, string>) {
+    search.params = params;
+    const root = renderMarkup(<VerifyEmailView />);
+    return {
+      title: textOf(find(root, byTag("h1"))!),
+      text: textOf(root),
+      form: find(root, byTag("form")),
+      links: findAll(root, byTag("a")).map((anchor) => [textOf(anchor), anchor.attrs.href]),
+    };
+  }
+
+  it("confirms the email, links to sign-in with `next` and offers a password reset", () => {
+    const { title, text, form, links } = view({ verified: "1", next: NEXT });
+    expect(title).toBe("Email verified");
+    expect(text).toContain("Password doesn't work?");
+    expect(form).toBeUndefined();
+    expect(links).toEqual([
+      ["Sign in", `/sign-in?next=${encodeURIComponent(NEXT)}`],
+      ["Reset your password", "/forgot-password"],
+    ]);
+  });
+
+  it("never passes on an off-site `next`", () => {
+    expect(view({ verified: "1", next: "/.//evil.com" }).links[0]).toEqual(["Sign in", "/sign-in?next=%2Faccount"]);
+  });
+
+  it.each(["TOKEN_EXPIRED", "INVALID_TOKEN"])("shows the resend form for a link that failed with %s", (error) => {
+    const { title, form } = view({ verified: "1", next: NEXT, error });
+    expect(title).toBe("This link has expired");
+    expect(form).toBeDefined();
+  });
+
+  it("claims nothing on a visit without a link", () => {
+    const { title, form } = view({ next: NEXT });
+    expect(title).toBe("Verify your email");
+    expect(form).toBeDefined();
   });
 });
 

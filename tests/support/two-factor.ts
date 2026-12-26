@@ -49,16 +49,23 @@ export class Browser {
   }
 
   async post(path: string, body: Record<string, unknown> = {}, ip?: string, extra: Record<string, string> = {}): Promise<Response> {
-    const headers = this.headers(ip);
-    headers.set("content-type", "application/json");
-    for (const [name, value] of Object.entries(extra)) headers.set(name, value);
-    return this.keepCookies(
-      await POST(new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, { method: "POST", headers, body: JSON.stringify(body) })),
-    );
+    return this.keepCookies(await POST(this.postRequest(path, body, ip, extra)));
+  }
+
+  /** `post` past the route handler, for Better Auth endpoints missing from `AUTH_HTTP_ENDPOINTS`. */
+  async postToBetterAuth(path: string, body: Record<string, unknown> = {}, ip?: string): Promise<Response> {
+    return this.keepCookies(await auth.handler(this.postRequest(path, body, ip)));
   }
 
   async get(path: string): Promise<Response> {
     return this.keepCookies(await GET(new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, { headers: this.headers() })));
+  }
+
+  private postRequest(path: string, body: Record<string, unknown>, ip?: string, extra: Record<string, string> = {}): Request {
+    const headers = this.headers(ip);
+    headers.set("content-type", "application/json");
+    for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+    return new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, { method: "POST", headers, body: JSON.stringify(body) });
   }
 
   private keepCookies(response: Response): Response {
