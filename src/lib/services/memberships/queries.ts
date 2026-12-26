@@ -293,12 +293,22 @@ export type MyPayment = {
   membershipPeriodStart: Date | null;
 };
 
+/**
+ * A row of the Past list, with only what the list shows. `LEFT` is a partner whose seat ended before
+ * the membership did: it holds the days of their own stay and nothing of the membership's dates, so
+ * what happens to the membership afterwards can't reach them.
+ */
+export type PastMembership = { id: string; planName: string } & (
+  | { status: "LEFT"; joinedAt: Date; endedAt: Date }
+  | { status: MembershipStatus; endedAt: Date | null; currentPeriodStart: Date; currentPeriodEnd: Date; endsAtClosing: boolean }
+);
+
 export type MyMembershipsView = {
   timeZone: string;
   /** Running memberships the viewer holds an open seat on. */
   current: MyMembership[];
   /** Ended memberships, and those the viewer's seat on has ended. */
-  past: MyMembership[];
+  past: PastMembership[];
   /** Payments the viewer made (never a partner's view of the owner's payments). No notes or references. */
   payments: MyPayment[];
 };
@@ -379,10 +389,33 @@ async function lastPartnerSeatEnds(membershipIds: readonly string[]): Promise<(m
   return (membershipId) => byId.get(membershipId) ?? null;
 }
 
+type SeatDates = { role: MemberRole; joinedAt: Date; endedAt: Date | null };
+
+/**
+ * When a partner left or was removed, or null for a seat that is open or ended with the membership.
+ * `endMembership` closes seats at exactly the membership's end, or at `joinedAt` when that is later.
+ * "Earlier than the end" would be wrong: voiding an extension can end a membership before the day a
+ * partner left it.
+ */
+function partnerLeftAt(seat: SeatDates, membershipEndedAt: Date | null): Date | null {
+  if (seat.role !== "PARTNER" || seat.endedAt === null) return null;
+  if (membershipEndedAt === null) return seat.endedAt;
+  const endedWithMembership = Math.max(seat.joinedAt.getTime(), membershipEndedAt.getTime());
+  return seat.endedAt.getTime() === endedWithMembership ? null : seat.endedAt;
+}
+
+function pastMembership(seat: SeatDates, m: StatefulMembership & { id: string }, freezes: readonly FreezeWindow[], now: Date): PastMembership {
+  const entry = { id: m.id, planName: m.plan.name };
+  const leftAt = partnerLeftAt(seat, m.endedAt);
+  if (leftAt) return { ...entry, status: "LEFT", joinedAt: seat.joinedAt, endedAt: leftAt };
+  const { status, endedAt, endsAtClosing } = standing(m, freezes, now);
+  return { ...entry, status, endedAt, currentPeriodStart: m.currentPeriodStart, currentPeriodEnd: m.currentPeriodEnd, endsAtClosing };
+}
+
 /**
  * The signed-in person's memberships: only those they hold or held a seat on. Owners see their
  * partner, pending invite, freezes, and payments; partners see the owner's name and the approved
- * freezes, never the owner's payments or invites.
+ * freezes, never the owner's payments or invites. A former partner sees only their own stay.
  */
 export async function getMyMemberships(): Promise<MyMembershipsView> {
   const user = await requireUser();
@@ -444,26 +477,24 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
 
   // A partner who left and rejoined has several seats on one membership; the newest one counts.
   const latestSeats = seats.filter((seat, index) => seats.findIndex((s) => s.membership.id === seat.membership.id) === index);
-  const balanceOf = await creditBalances(latestSeats.map((seat) => seat.membership));
-  const ownsRunningShared = (seat: (typeof latestSeats)[number]) =>
-    seat.membership.ownerId === user.id && seat.endedAt === null && isRunning(seat.membership, now) && seat.membership.plan.maxMembers >= 2;
-  const lastPartnerEnd = await lastPartnerSeatEnds(latestSeats.filter(ownsRunningShared).map((seat) => seat.membership.id));
+  const isCurrent = (seat: (typeof latestSeats)[number]) => seat.endedAt === null && isRunning(seat.membership, now);
+  const currentSeats = latestSeats.filter(isCurrent);
+  const past = latestSeats.filter((seat) => !isCurrent(seat)).map((seat) => pastMembership(seat, seat.membership, seat.membership.freezes, now));
 
-  const current: MyMembership[] = [];
-  const past: MyMembership[] = [];
-  for (const seat of latestSeats) {
+  const balanceOf = await creditBalances(currentSeats.map((seat) => seat.membership));
+  const ownedShared = currentSeats.filter(({ membership: m }) => m.ownerId === user.id && m.plan.maxMembers >= 2);
+  const lastPartnerEnd = await lastPartnerSeatEnds(ownedShared.map((seat) => seat.membership.id));
+
+  const current = currentSeats.map((seat): MyMembership => {
     const m = seat.membership;
     const isOwner = m.ownerId === user.id;
-    const seatOpen = seat.endedAt === null;
     const state = standing(m, m.freezes, now);
-    const running = isRunning(m, now);
-    const partnerEndedAt = ownsRunningShared(seat) ? lastPartnerEnd(m.id) : null;
+    const partnerEndedAt = lastPartnerEnd(m.id);
     const availableFrom = partnerEndedAt ? partnerAvailableFrom(partnerEndedAt, clock.timeZone) : null;
     const partnerCooldownUntil = availableFrom !== null && now.getTime() < availableFrom.getTime() ? availableFrom : null;
     const cooldownOutlasts = partnerCooldownUntil !== null && cooldownOutlastsPeriod(partnerCooldownUntil, m.currentPeriodEnd);
-    const canActOnFreezes = isOwner && seatOpen && running;
 
-    const view: MyMembership = {
+    return {
       id: m.id,
       plan: m.plan,
       source: m.source,
@@ -476,7 +507,7 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
       seat: { role: seat.role, joinedAt: seat.joinedAt, endedAt: seat.endedAt },
       ownerName: m.owner.name,
       partners: isOwner ? m.members.map((p) => ({ seatId: p.id, name: p.user.name, joinedAt: p.joinedAt })) : [],
-      pendingInvite: isOwner && running ? (m.invites[0] ?? null) : null,
+      pendingInvite: isOwner ? (m.invites[0] ?? null) : null,
       freezes: m.freezes
         .filter((f) => isOwner || FREEZES_IN_EFFECT.includes(f.status))
         .map((f) => ({
@@ -487,21 +518,18 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
           category: isOwner ? f.category : null,
           reason: isOwner ? f.reason : null,
         })),
-      freezeRequest: freezeRequestState(m, canActOnFreezes, now, clock.timeZone),
-      freezeDays: freezeDaysState(m, canActOnFreezes, now, clock.timeZone),
+      freezeRequest: freezeRequestState(m, isOwner, now, clock.timeZone),
+      freezeDays: freezeDaysState(m, isOwner, now, clock.timeZone),
       partnerAvailableFrom: partnerCooldownUntil !== null && !cooldownOutlasts ? partnerCooldownUntil : null,
       partnerCooldownOutlastsPeriod: cooldownOutlasts,
       canInvite:
         isOwner &&
-        seatOpen &&
-        running &&
         state.usable &&
         m.plan.maxMembers >= 2 &&
         m._count.members < m.plan.maxMembers &&
         partnerCooldownUntil === null,
     };
-    (seatOpen && running ? current : past).push(view);
-  }
+  });
 
   return {
     timeZone: clock.timeZone,

@@ -255,6 +255,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   the one notification that doesn't link to `/account/membership`). The member read model reports
   `freezeRequest` (`available` with `daysLeft`, a lower bound, and `capDays`; `not_on_plan`; `no_days_left`), `partnerAvailableFrom` (null when the
   cooldown outlasts the period: `partnerCooldownOutlastsPeriod`) and `canInvite`; a freeze's `category` is null for a partner.
+  `getMyMemberships().past` is its own narrow type, `PastMembership`, with only what the table shows:
+  a partner whose seat ended before the membership did gets `LEFT` with the day they joined and the
+  day they left, never the membership's dates, so nothing that happens to it later reaches them.
+  `partnerLeftAt` tells such a seat from one that ended with the membership by the exact end
+  `endMembership` writes, not by "earlier than" (a voided extension can end a membership before the
+  day a partner left). `pastPeriodText` (`display.ts`) shows the period.
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
   `stat-tiles.tsx` and `manage-card.tsx`; tiles stack below `sm`; `FreezeRequestDisclosure` in
   `membership-actions.tsx` opens the freeze form) and admin `/admin/members[/[userId]]`,

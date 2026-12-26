@@ -23,6 +23,7 @@ import {
 import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import { refundPayment, voidPayment } from "./corrections";
 import { approveFreeze, requestFreeze } from "./freezes";
+import { leaveMembership, removePartner } from "./invites";
 import { createManualMembership, extendManualMembership } from "./manual";
 import {
   MEMBERSHIP_STATUSES,
@@ -247,7 +248,9 @@ describe("getMyMemberships", () => {
     const view = await getMyMemberships();
 
     expect(view.current).toEqual([]);
-    expect(view.past).toEqual([expect.objectContaining({ id: membershipId, status: "ACTIVE", seat: expect.objectContaining({ endedAt: at(-HOUR) }) })]);
+    expect(view.past).toEqual([
+      { id: membershipId, planName: plan.name, status: "LEFT", joinedAt: at(-2 * HOUR), endedAt: at(-HOUR) },
+    ]);
   });
 
   it("shows an overdue membership as expired under past", async () => {
@@ -260,7 +263,17 @@ describe("getMyMemberships", () => {
     const view = await getMyMemberships();
 
     expect(view.current).toEqual([]);
-    expect(view.past).toEqual([expect.objectContaining({ id: membership.id, status: "EXPIRED", usable: false, endedAt: end })]);
+    expect(view.past).toEqual([
+      {
+        id: membership.id,
+        planName: plan.name,
+        status: "EXPIRED",
+        endedAt: end,
+        currentPeriodStart: at(-31 * DAY),
+        currentPeriodEnd: end,
+        endsAtClosing: false,
+      },
+    ]);
   });
 
   it("offers the owner an invite on a couples plan with a free seat, and shows the pending invite until it expires", async () => {
@@ -295,11 +308,7 @@ describe("getMyMemberships", () => {
       canInvite: false,
     });
 
-    signInAs(former);
-    expect((await getMyMemberships()).past[0]).toMatchObject({ id: membershipId, partnerAvailableFrom: null, canInvite: false });
-
     vi.setSystemTime(localMidnight(2026, 12, 17));
-    signInAs(owner);
     expect((await getMyMemberships()).current[0]).toMatchObject({ partnerAvailableFrom: null, canInvite: true });
   });
 
@@ -466,6 +475,152 @@ describe("getMyMemberships", () => {
     expect(dayPass).toMatchObject({ endsAtClosing: true, creditBalance: null, freezeRequest: null });
     expect(dayPass?.currentPeriodEnd).toEqual(new Date("2026-12-02T20:00:00.000Z"));
     expect(classPack).toMatchObject({ endsAtClosing: false, creditBalance: 10 });
+  });
+});
+
+describe("getMyMemberships for a former partner", () => {
+  /** A Couples membership from NOW whose partner joined an hour later, seen by the partner. */
+  async function sharedMembership(planOverrides: Parameters<typeof createCouplesPlan>[0] = {}) {
+    const plan = await createCouplesPlan({ name: "Couples", ...planOverrides });
+    const shared = await manualMembership({ plan });
+    const partner = await createUser({ name: "Partner" });
+    const joinedAt = at(HOUR);
+    const seat = await createSeat(shared.membershipId, partner.id, { role: "PARTNER", joinedAt });
+    signInAs(partner);
+    return { ...shared, partner, seat, joinedAt };
+  }
+
+  async function pastList() {
+    return (await getMyMemberships()).past;
+  }
+
+  function storedMembership(id: string) {
+    return db.membership.findUniqueOrThrow({ where: { id }, select: { status: true, endedAt: true } });
+  }
+
+  it("keeps a removed partner's entry identical through an extension, a freeze and a cancellation", async () => {
+    const { admin, member: owner, membershipId, paymentId, seat, joinedAt } = await sharedMembership({ intervalMonths: 3, maxFreezeDaysPerYear: 30 });
+    const removedAt = at(8 * DAY);
+    vi.setSystemTime(removedAt);
+    await removePartner({ actorId: owner.id, seatId: seat.id });
+
+    const before = await pastList();
+    expect(before).toEqual([{ id: membershipId, planName: "Couples", status: "LEFT", joinedAt, endedAt: removedAt }]);
+
+    const extension = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    expect(await pastList()).toEqual(before);
+
+    const { freezeId } = await requestFreeze({ userId: owner.id, membershipId, firstDay: "2026-12-14", lastDay: "2026-12-20", category: "TRAVEL" });
+    await approveFreeze({ actorId: admin.id, freezeId });
+    expect(await pastList()).toEqual(before);
+    vi.setSystemTime(localMidnight(2026, 12, 15));
+    expect(await pastList()).toEqual(before);
+
+    await voidPayment({ actorId: admin.id, paymentId: extension.paymentId, reason: "Recorded twice" });
+    await voidPayment({ actorId: admin.id, paymentId, reason: "Recorded twice" });
+    expect(await storedMembership(membershipId)).toMatchObject({ status: "CANCELLED" });
+    expect(await pastList()).toEqual(before);
+  });
+
+  it("keeps the entry of a partner who left by themselves when the period runs out and the membership is ended", async () => {
+    const { admin, member: owner, membershipId, partner, joinedAt } = await sharedMembership();
+    const leftAt = at(3 * DAY);
+    vi.setSystemTime(leftAt);
+    await leaveMembership({ userId: partner.id, membershipId });
+
+    const before = await pastList();
+    expect(before).toEqual([{ id: membershipId, planName: "Couples", status: "LEFT", joinedAt, endedAt: leftAt }]);
+
+    vi.setSystemTime(ONE_MONTH_LATER);
+    expect(await pastList()).toEqual(before);
+
+    // Overdue cleanup marks the old membership ended when the owner buys again.
+    await createManualMembership({ actorId: admin.id, userId: owner.id, planId: (await createPlan()).id, method: "CASH" });
+    expect(await storedMembership(membershipId)).toEqual({ status: "EXPIRED", endedAt: ONE_MONTH_LATER });
+    expect(await pastList()).toEqual(before);
+  });
+
+  it("keeps the entry when a voided extension ends the membership before the day the partner left", async () => {
+    const { admin, membershipId, partner } = await sharedMembership();
+    const extension = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    vi.setSystemTime(localMidnight(2027, 1, 10));
+    await leaveMembership({ userId: partner.id, membershipId });
+    const before = await pastList();
+    expect(before).toEqual([expect.objectContaining({ status: "LEFT", endedAt: localMidnight(2027, 1, 10) })]);
+
+    vi.setSystemTime(localMidnight(2027, 1, 15));
+    await voidPayment({ actorId: admin.id, paymentId: extension.paymentId, reason: "Recorded twice" });
+
+    expect(await storedMembership(membershipId)).toEqual({ status: "EXPIRED", endedAt: ONE_MONTH_LATER });
+    expect(await pastList()).toEqual(before);
+  });
+
+  it("shows only the latest stay of a partner who left and joined again", async () => {
+    const { membershipId, partner } = await sharedMembership({ intervalMonths: 3 });
+    vi.setSystemTime(at(3 * DAY));
+    await leaveMembership({ userId: partner.id, membershipId });
+
+    const joinedAgainAt = at(20 * DAY);
+    vi.setSystemTime(joinedAgainAt);
+    await createSeat(membershipId, partner.id, { role: "PARTNER", joinedAt: joinedAgainAt });
+    const back = await getMyMemberships();
+    expect(back.current.map((m) => m.id)).toEqual([membershipId]);
+    expect(back.past).toEqual([]);
+
+    const leftAgainAt = at(25 * DAY);
+    vi.setSystemTime(leftAgainAt);
+    await leaveMembership({ userId: partner.id, membershipId });
+    expect(await pastList()).toEqual([
+      { id: membershipId, planName: "Couples", status: "LEFT", joinedAt: joinedAgainAt, endedAt: leftAgainAt },
+    ]);
+  });
+
+  it("shows a partner whose membership was cancelled while they were on it what the owner sees", async () => {
+    const { admin, member: owner, membershipId, paymentId } = await sharedMembership();
+    const cancelledAt = at(5 * DAY);
+    vi.setSystemTime(cancelledAt);
+    await voidPayment({ actorId: admin.id, paymentId, reason: "Recorded twice" });
+
+    const expected = [
+      {
+        id: membershipId,
+        planName: "Couples",
+        status: "CANCELLED",
+        endedAt: cancelledAt,
+        currentPeriodStart: NOW,
+        currentPeriodEnd: ONE_MONTH_LATER,
+        endsAtClosing: false,
+      },
+    ];
+    expect(await pastList()).toEqual(expected);
+    signInAs(owner);
+    expect(await pastList()).toEqual(expected);
+  });
+
+  it("shows the membership's end to a partner on it when the period ran out, before and after it is marked ended", async () => {
+    const { admin, member: owner, membershipId } = await sharedMembership();
+    vi.setSystemTime(new Date(ONE_MONTH_LATER.getTime() + DAY));
+    const overdue = await pastList();
+    expect(overdue).toEqual([expect.objectContaining({ id: membershipId, status: "EXPIRED", endedAt: ONE_MONTH_LATER, currentPeriodEnd: ONE_MONTH_LATER })]);
+
+    await createManualMembership({ actorId: admin.id, userId: owner.id, planId: (await createPlan()).id, method: "CASH" });
+    expect(await storedMembership(membershipId)).toMatchObject({ status: "EXPIRED" });
+    expect(await pastList()).toEqual(overdue);
+  });
+
+  it("counts a seat as ended with the membership when a voided extension ends it before the partner joined", async () => {
+    const { admin, member, membershipId } = await manualMembership({ plan: await createCouplesPlan() });
+    const extension = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const partner = await createUser();
+    await createSeat(membershipId, partner.id, { role: "PARTNER", joinedAt: localMidnight(2027, 1, 10) });
+    vi.setSystemTime(localMidnight(2027, 1, 15));
+    await voidPayment({ actorId: admin.id, paymentId: extension.paymentId, reason: "Recorded twice" });
+
+    signInAs(partner);
+    const seen = await pastList();
+    expect(seen).toEqual([expect.objectContaining({ id: membershipId, status: "EXPIRED", endedAt: ONE_MONTH_LATER })]);
+    signInAs(member);
+    expect(await pastList()).toEqual(seen);
   });
 });
 
