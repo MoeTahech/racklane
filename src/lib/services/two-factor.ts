@@ -105,6 +105,35 @@ export async function turnOffTwoFactor(input: {
   });
 }
 
+/**
+ * Gets a locked-out user back to password sign-in, for `npm run auth:reset-2fa`: the secret and
+ * recovery codes, the flag, every session, the pending code-step challenges and the audit row, all
+ * or nothing. It never decrypts anything, so it works after `BETTER_AUTH_SECRET` changed.
+ *
+ * Challenges are stored under hashed identifiers, so every verification row that points at the user
+ * goes, which also cancels an open password-reset link.
+ */
+export async function resetTwoFactor(input: { userId: string; now: Date }): Promise<void> {
+  const { userId, now } = input;
+  await db.$transaction(async (tx) => {
+    const user = await lockUser(tx, userId);
+    if (!user?.twoFactorEnabled) throw new TwoFactorError("NOT_ENABLED");
+
+    await tx.twoFactor.deleteMany({ where: { userId } });
+    await tx.user.update({ where: { id: userId }, data: { twoFactorEnabled: false, updatedAt: now } });
+    await tx.session.deleteMany({ where: { userId } });
+    await tx.verification.deleteMany({ where: { value: userId } });
+    await audit(tx, {
+      actorId: null,
+      action: "user.two_factor_reset",
+      targetType: "user",
+      targetId: userId,
+      details: { via: "script" },
+      createdAt: now,
+    });
+  });
+}
+
 export type RecoveryCodeUse = "sign_in" | "turn_off" | "new_codes" | "change_app";
 
 /**

@@ -89,6 +89,7 @@ async function main() {
   try {
     const { email } = await bootstrapAdmin(parsed.data);
     console.info(`Admin account created for ${email}. Sign in at /sign-in.`);
+    console.info("Set up two-factor sign-in at that first sign-in: the admin tools stay closed until then.");
   } catch (error) {
     if (error instanceof BootstrapError) {
       console.error(BOOTSTRAP_ERROR_COPY[error.code]);
