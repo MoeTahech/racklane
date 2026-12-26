@@ -252,8 +252,9 @@ describe("switchLossText", () => {
 });
 
 describe("authErrorResult", () => {
-  it("has copy for both auth error codes", () => {
+  it("has copy for every auth error code", () => {
     expect(authErrorResult("UNAUTHENTICATED")).toEqual({ status: "error", message: AUTH_ERROR_MESSAGES.UNAUTHENTICATED });
     expect(authErrorResult("FORBIDDEN").message).toMatch(/permission/i);
+    expect(authErrorResult("TWO_FACTOR_REQUIRED").message).toMatch(/^Set up two-factor sign-in/);
   });
 });

@@ -11,8 +11,8 @@ import { ADMIN_MEMBERSHIPS_HREF, type NavBadges } from "./nav";
 const pendingFreezeCount = cache(countPendingFreezes);
 
 /**
- * The waiting freeze requests as a badge, or nothing: at 0, for a user who is no longer an admin
- * (the query checks the role first), and when the query fails, so the menu works without it.
+ * The waiting freeze requests as a badge, or nothing: at 0, for a user who no longer has admin access
+ * (the query checks that first), and when the query fails, so the menu works without it.
  */
 export async function PendingFreezeCount() {
   let count: number;
@@ -29,8 +29,8 @@ export async function PendingFreezeCount() {
 }
 
 /**
- * The admin menu's badges. Render only for admins: the sidebar after the admin area's role check,
- * the phone menu when the header's user is an admin. Each count loads behind its own `<Suspense>`,
+ * The admin menu's badges. Render only with admin access: the sidebar after the admin area's check,
+ * the phone menu when the header's user has it. Each count loads behind its own `<Suspense>`,
  * so the links show without it.
  */
 export function adminNavBadges(): NavBadges {

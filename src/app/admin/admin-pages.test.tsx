@@ -4,7 +4,8 @@ import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { resetDatabase } from "../../../tests/support/database";
 import { createFreeze, createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
-import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
+import { accessOf, sessionUser } from "../../../tests/support/session-user";
 import { MemberDetailView } from "./members/[userId]/member-detail";
 import { MembersList } from "./members/members-list";
 import { MembershipDetailView } from "./memberships/[id]/membership-detail";
@@ -12,6 +13,7 @@ import { MembershipsList } from "./memberships/memberships-list";
 import { PendingFreezes } from "./memberships/pending-freezes";
 import { PaymentsList } from "./payments/payments-list";
 import { TrainersOverview } from "./trainers/trainers-overview";
+import AdminUsersPage from "./users/page";
 
 vi.mock("next/navigation", async (importOriginal) => (await import("../../../tests/support/navigation")).withTestRouter(importOriginal));
 
@@ -84,8 +86,13 @@ async function digestOf(promise: Promise<unknown>): Promise<string | undefined> 
 
 let target: Target;
 
-function sessionUser(role: SessionUser["role"]): SessionUser {
-  return { id: "00000000-0000-4000-8000-000000000000", name: `Test ${role}`, email: `${role}@example.test`, role };
+function userWithRole(role: SessionUser["role"], twoFactorEnabled?: boolean): SessionUser {
+  return sessionUser({
+    id: "00000000-0000-4000-8000-000000000000",
+    name: `Test ${role}`,
+    email: `${role}@example.test`,
+    ...accessOf(role, twoFactorEnabled),
+  });
 }
 
 beforeEach(async () => {
@@ -130,7 +137,7 @@ describe.each([
 
 describe("admin member detail payments", () => {
   it("shows a long reference and the recorder in the wrapping plan column", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     const membership = await db.membership.findUniqueOrThrow({ where: { id: target.membershipId } });
     const reference = `BANK-TRANSFER-${"0123456789".repeat(6)}`;
     await createManualPayment(membership, target.memberId, { reference });
@@ -147,7 +154,7 @@ describe("admin member detail payments", () => {
 
 describe("admin payments receipt links", () => {
   it("links each payment to its receipt, naming the member so links in the list differ", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     const other = await createUser({ name: "Omar Other" });
     const otherMembership = await createOwnedMembership(other, await createPlan());
     const { id: otherPaymentId } = await createManualPayment(otherMembership, other.id);
@@ -167,7 +174,7 @@ describe("admin payments receipt links", () => {
 
 describe("admin membership receipt links", () => {
   it("links the membership's payment to its receipt", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     const [payment] = await db.payment.findMany({ where: { membershipId: target.membershipId } });
 
     const root = renderMarkup(await MembershipDetailView({ params: Promise.resolve({ id: target.membershipId }) }));
@@ -179,7 +186,7 @@ describe("admin membership receipt links", () => {
 
 describe("admin record payment plan list", () => {
   it("shows a monthly plan's price with /month and a longer plan's without", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     await createPlan({ name: "Quarterly Pass", intervalMonths: 3, priceCents: 8100, sortOrder: 99 });
 
     const root = renderMarkup(await MemberDetailView({ params: Promise.resolve({ userId: target.memberId }) }));
@@ -195,7 +202,7 @@ describe("admin freeze reasons", () => {
   }
 
   it("shows the reason in the pending freeze queue", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     await freezeFor({ category: "TRAVEL" });
 
     const root = renderMarkup(await PendingFreezes());
@@ -205,7 +212,7 @@ describe("admin freeze reasons", () => {
   });
 
   it("spaces the member and plan links apart in the pending freeze queue (target size)", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     await freezeFor({ category: "TRAVEL" });
 
     const root = renderMarkup(await PendingFreezes());
@@ -220,7 +227,7 @@ describe("admin freeze reasons", () => {
   });
 
   it("shows the reason on each freeze of the membership page, apart from a rejection's text", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     await freezeFor({ category: "INJURY_OR_ILLNESS" });
     const rejected = await freezeFor({ status: "REJECTED", category: "WORK" });
     await db.membershipFreeze.update({ where: { id: rejected.id }, data: { reason: "Peak season" } });
@@ -238,7 +245,7 @@ describe("admin freeze reasons", () => {
 
 describe("admin current trainers", () => {
   it("lists every active trainer by name with their email, above the invites", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     await createUser({ role: "TRAINER", name: "Zoe Zed", email: "zoe@example.test" });
     await createUser({ role: "TRAINER", name: "amir Able", email: "amir@example.test" });
     await createUser({ role: "TRAINER", name: "Gone Trainer", anonymizedAt: new Date() });
@@ -260,7 +267,7 @@ describe("admin current trainers", () => {
   });
 
   it("shows an empty state when there are no trainers", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
 
     const root = renderMarkup(await TrainersOverview());
     expect(find(root, byAttr("aria-label", "Current trainers"))).toBeUndefined();
@@ -268,7 +275,7 @@ describe("admin current trainers", () => {
   });
 
   it("links to the Users page with a plain URL for role changes", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     await createUser({ role: "TRAINER", name: "Tara Trainer", email: "tara@example.test" });
 
     const root = renderMarkup(await TrainersOverview());
@@ -277,9 +284,30 @@ describe("admin current trainers", () => {
   });
 });
 
+describe("pending freeze queue", () => {
+  it("sends an admin without two-factor to the setup, returning to the memberships list", async () => {
+    session.user = userWithRole("ADMIN", false);
+    expect((await digestOf(PendingFreezes()))?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/memberships")}`);
+  });
+});
+
+describe("admin users page", () => {
+  const visit = () => digestOf(renderServerMarkup(<AdminUsersPage params={Promise.resolve({})} searchParams={Promise.resolve({ q: "ann" })} />));
+
+  it.each(["MEMBER", "TRAINER"] as const)("is a 404 for a %s", async (role) => {
+    session.user = userWithRole(role);
+    expect(await visit()).toBe(NOT_FOUND_DIGEST);
+  });
+
+  it("sends an admin without two-factor to the setup, returning to the search", async () => {
+    session.user = userWithRole("ADMIN", false);
+    expect((await visit())?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/users?q=ann")}`);
+  });
+});
+
 describe.each(PAGES)("admin $name", (page) => {
   it.each(["MEMBER", "TRAINER"] as const)("is a 404 for a %s", async (role) => {
-    session.user = sessionUser(role);
+    session.user = userWithRole(role);
     expect(await digestOf(page.render(target))).toBe(NOT_FOUND_DIGEST);
   });
 
@@ -290,8 +318,14 @@ describe.each(PAGES)("admin $name", (page) => {
     expect(digest).toContain(`/sign-in?next=${encodeURIComponent(page.path(target))}`);
   });
 
+  it("sends an admin without two-factor to the setup, returning to the page", async () => {
+    session.user = userWithRole("ADMIN", false);
+    const digest = await digestOf(page.render(target));
+    expect(digest?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent(page.path(target))}`);
+  });
+
   it("renders for an admin", async () => {
-    session.user = sessionUser("ADMIN");
+    session.user = userWithRole("ADMIN");
     const root = renderMarkup(await page.render(target));
     expect(page.marker(root, target)).toBe(true);
   });

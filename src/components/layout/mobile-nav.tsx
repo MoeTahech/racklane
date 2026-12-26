@@ -6,7 +6,7 @@ import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import { TextLink } from "@/components/text-link";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import type { AppRole } from "@/lib/auth/constants";
+import { hasAdminAccess, type AccessFields } from "@/lib/auth/admin-access";
 import { shortName } from "@/lib/display-name";
 import { InitialsAvatar } from "./initials-avatar";
 import {
@@ -74,20 +74,20 @@ export function MobileNavAccount({ userName, onNavigate }: { userName: string; o
 }
 
 /**
- * The Sheet's link lists: main links, then the admin section for admins. They scroll between the
+ * The Sheet's link lists: main links, then the admin section with admin access. They scroll between the
  * pinned account row and Sign out. Focus outlines reach 4px past a link (2px offset + 2px), so
  * `py-1` keeps them inside the clip and `scroll-py-1` makes focus scrolling leave room for them.
  */
 export function MobileNavLinks({
-  role,
+  access,
   adminBadges,
   onNavigate,
 }: {
-  role: AppRole;
+  access: AccessFields;
   adminBadges?: NavBadges;
   onNavigate?: () => void;
 }) {
-  const items = sheetItemsFor(role);
+  const items = sheetItemsFor(access);
   return (
     <div data-slot="mobile-nav-scroll" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain py-1 scroll-py-1">
       <nav aria-label="Main" className="flex flex-col gap-1 px-2">
@@ -95,7 +95,7 @@ export function MobileNavLinks({
           <NavLinks items={items} variant="sheet" withIcons onNavigate={onNavigate} />
         </Suspense>
       </nav>
-      {role === "ADMIN" ? (
+      {hasAdminAccess(access) ? (
         <nav aria-labelledby="mobile-nav-admin" className="mx-2 mt-2 flex flex-col gap-1 border-t border-border pt-4">
           <p id="mobile-nav-admin" className="px-4 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             Admin
@@ -110,10 +110,10 @@ export function MobileNavLinks({
 }
 
 /**
- * Menu for small screens: the account row, main links, admin sections for admins, and sign out.
- * `adminBadges` (server-rendered, admins only) go after the admin links' labels.
+ * Menu for small screens: the account row, main links, admin sections with admin access, and sign out.
+ * `adminBadges` (server-rendered, only with admin access) go after the admin links' labels.
  */
-export function MobileNav({ userName, role, adminBadges }: { userName: string; role: AppRole; adminBadges?: NavBadges }) {
+export function MobileNav({ userName, access, adminBadges }: { userName: string; access: AccessFields; adminBadges?: NavBadges }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
@@ -131,7 +131,7 @@ export function MobileNav({ userName, role, adminBadges }: { userName: string; r
           <SheetDescription className="sr-only">Signed in as {userName}</SheetDescription>
           <MobileNavAccount userName={userName} onNavigate={close} />
         </SheetHeader>
-        <MobileNavLinks role={role} adminBadges={adminBadges} onNavigate={close} />
+        <MobileNavLinks access={access} adminBadges={adminBadges} onNavigate={close} />
         <SheetFooter className="border-t">
           <SignOutButton size="lg" fullWidth />
         </SheetFooter>

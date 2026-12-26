@@ -261,6 +261,7 @@ describe("createManualMembership", () => {
       await createUser({ role: "TRAINER" }),
       await createUser(),
       await createUser({ role: "ADMIN", anonymizedAt: NOW }),
+      await createUser({ role: "ADMIN", twoFactorEnabled: false }),
       member,
     ];
     for (const actor of actors) {
@@ -759,7 +760,9 @@ describe("extendManualMembership", () => {
     const { admin, member } = await people();
     const created = await record(admin, member, await createPlan(), { reference: "CASH-1" });
 
-    await expectMembershipError(extend(member, created.membershipId), "ACTOR_NOT_ADMIN");
+    for (const actor of [member, await createUser({ role: "ADMIN", twoFactorEnabled: false })]) {
+      await expectMembershipError(extend(actor, created.membershipId), "ACTOR_NOT_ADMIN");
+    }
     await expectMembershipError(extend(admin, MISSING_ID), "MEMBERSHIP_NOT_FOUND");
     await expectMembershipError(extend(admin, created.membershipId, { reference: "CASH-1" }), "DUPLICATE_REFERENCE");
     expect(await db.payment.count()).toBe(1);

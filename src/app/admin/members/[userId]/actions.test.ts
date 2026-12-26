@@ -17,6 +17,7 @@ import {
   createUser,
 } from "../../../../../tests/support/factories";
 import { deleteMessages, findMessages, readMessageHtml, readMessageText, waitForMessages } from "../../../../../tests/support/mailpit";
+import { sessionUser, type SessionUserRow } from "../../../../../tests/support/session-user";
 import { recordPaymentAction } from "./actions";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -77,8 +78,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function signInAs(user: { id: string; name: string; email: string; role: Role }) {
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+function signInAs(user: SessionUserRow) {
+  session.user = sessionUser(user);
 }
 
 function form(fields: Record<string, string>): FormData {
@@ -530,6 +531,33 @@ describe("recordPaymentAction", () => {
     await createUser({ role: "ADMIN" });
     const admin = await signedInAdmin();
     await db.user.update({ where: { id: admin.id }, data: { role: "MEMBER" } });
+    const member = await createUser();
+    const basic = await createPlan();
+
+    await expect(recordPaymentAction(IDLE, form({ userId: member.id, planId: basic.id, method: "CASH" }))).resolves.toEqual(
+      membershipErrorResult({ code: "ACTOR_NOT_ADMIN" }, "admin"),
+    );
+    expect(await db.payment.count()).toBe(0);
+  });
+
+  it("refuses an admin without two-factor and records nothing", async () => {
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    const member = await createUser();
+    const basic = await createPlan();
+
+    await expect(recordPaymentAction(IDLE, form({ userId: member.id, planId: basic.id, method: "CASH" }))).resolves.toEqual({
+      status: "error",
+      message: AUTH_ERROR_MESSAGES.TWO_FACTOR_REQUIRED,
+    });
+    expect(await db.membership.count()).toBe(0);
+    expect(await db.payment.count()).toBe(0);
+    expect(cache.refresh).not.toHaveBeenCalled();
+    expect(await findMessages(member.email)).toHaveLength(0);
+  });
+
+  it("refuses an admin whose two-factor was turned off in the meantime", async () => {
+    const admin = await signedInAdmin();
+    await db.user.update({ where: { id: admin.id }, data: { twoFactorEnabled: false } });
     const member = await createUser();
     const basic = await createPlan();
 

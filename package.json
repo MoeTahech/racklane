@@ -18,7 +18,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "auth:create-admin": "tsx --conditions=react-server --env-file-if-exists=.env scripts/create-admin.ts"
+    "auth:create-admin": "tsx --conditions=react-server --env-file-if-exists=.env scripts/create-admin.ts",
+    "auth:reset-2fa": "tsx --conditions=react-server --env-file-if-exists=.env scripts/reset-2fa.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -35,6 +36,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "0.0.1",
+    "uqr": "0.1.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

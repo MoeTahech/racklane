@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { createTrainerInvite } from "@/lib/services/trainer-invites";
 import { resetDatabase } from "../../../../../tests/support/database";
 import { createUser } from "../../../../../tests/support/factories";
+import { sessionUser } from "../../../../../tests/support/session-user";
 import { acceptInviteAction, type AcceptFormState } from "./actions";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -44,7 +45,7 @@ async function invited({ promotedToAdmin = false } = {}) {
   const invite = await createTrainerInvite({ actorId: admin.id, email: user.email, ipHash: null });
   const role = promotedToAdmin ? "ADMIN" : "MEMBER";
   if (promotedToAdmin) await db.user.update({ where: { id: user.id }, data: { role } });
-  session.user = { id: user.id, name: user.name, email: user.email, role };
+  session.user = sessionUser({ ...user, role });
   return { user, invite };
 }
 
@@ -91,7 +92,7 @@ describe("acceptInviteAction (trainer)", () => {
   it("refuses an account with a different email and changes nothing", async () => {
     const { user, invite } = await invited();
     const other = await createUser({ name: "Other Person" });
-    session.user = { id: other.id, name: other.name, email: other.email, role: "MEMBER" };
+    session.user = sessionUser(other);
 
     const result = await acceptInviteAction(IDLE, form(invite.token));
 

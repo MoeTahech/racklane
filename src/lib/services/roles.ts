@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { hasAdminAccess } from "@/lib/auth/admin-access";
 import { ROLES, type AppRole } from "@/lib/auth/constants";
 import { db } from "@/lib/db";
 
@@ -33,7 +34,7 @@ export type RoleChangeResult = { changed: boolean; from: AppRole; to: AppRole };
 
 const RANK: Record<AppRole, number> = { MEMBER: 0, TRAINER: 1, ADMIN: 2 };
 
-type LockedUser = { id: string; role: AppRole; anonymized_at: Date | null };
+type LockedUser = { id: string; role: AppRole; twoFactorEnabled: boolean; anonymizedAt: Date | null };
 
 export async function changeUserRole(input: ChangeUserRoleInput): Promise<RoleChangeResult> {
   const { actorId, targetUserId, newRole, ipHash } = changeUserRoleInput.parse(input);
@@ -42,7 +43,7 @@ export async function changeUserRole(input: ChangeUserRoleInput): Promise<RoleCh
     return await db.$transaction(async (tx) => {
       // Lock the actor, the target, and every admin in id order so concurrent role changes serialize.
       const rows = await tx.$queryRaw<LockedUser[]>`
-        SELECT id, role::text AS role, anonymized_at
+        SELECT id, role::text AS role, two_factor_enabled AS "twoFactorEnabled", anonymized_at AS "anonymizedAt"
         FROM users
         WHERE role = 'ADMIN' OR id IN (${actorId}, ${targetUserId})
         ORDER BY id
@@ -50,17 +51,18 @@ export async function changeUserRole(input: ChangeUserRoleInput): Promise<RoleCh
       `;
 
       const actor = rows.find((row) => row.id === actorId);
-      if (!actor || actor.role !== "ADMIN" || actor.anonymized_at) throw new RoleChangeError("ACTOR_NOT_ADMIN");
+      if (!actor || !hasAdminAccess(actor) || actor.anonymizedAt) throw new RoleChangeError("ACTOR_NOT_ADMIN");
 
       const target = rows.find((row) => row.id === targetUserId);
       if (!target) throw new RoleChangeError("TARGET_NOT_FOUND");
-      if (target.anonymized_at) throw new RoleChangeError("TARGET_ANONYMIZED");
+      if (target.anonymizedAt) throw new RoleChangeError("TARGET_ANONYMIZED");
 
       const from = target.role;
       if (from === newRole) return { changed: false, from, to: newRole };
 
+      // Counts every admin, with or without two-factor, like the database trigger behind it.
       if (from === "ADMIN") {
-        const activeAdmins = rows.filter((row) => row.role === "ADMIN" && !row.anonymized_at).length;
+        const activeAdmins = rows.filter((row) => row.role === "ADMIN" && !row.anonymizedAt).length;
         if (activeAdmins <= 1) throw new RoleChangeError("LAST_ADMIN");
       }
 

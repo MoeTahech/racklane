@@ -209,11 +209,13 @@ model User {
   stripeCustomerId    String?   @unique @map("stripe_customer_id")
   bookingBlockedUntil DateTime? @map("booking_blocked_until") @db.Timestamptz(3)
   anonymizedAt        DateTime? @map("anonymized_at") @db.Timestamptz(3)
+  twoFactorEnabled    Boolean   @default(false) @map("two_factor_enabled")
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions               Session[]
   accounts               Account[]
+  twoFactor              TwoFactor?
   ownedMemberships       Membership[]         @relation("MembershipOwner")
   createdMemberships     Membership[]         @relation("MembershipCreatedBy")
   membershipSeats        MembershipMember[]
@@ -245,14 +247,15 @@ model User {
 }
 
 model Session {
-  id        String   @id
-  token     String   @unique
-  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
-  ipAddress String?  @map("ip_address")
-  userAgent String?  @map("user_agent")
-  userId    String   @map("user_id")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String   @id
+  token             String   @unique
+  expiresAt         DateTime @map("expires_at") @db.Timestamptz(3)
+  ipAddress         String?  @map("ip_address")
+  userAgent         String?  @map("user_agent")
+  userId            String   @map("user_id")
+  twoFactorVerified Boolean  @default(false) @map("two_factor_verified")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -292,6 +295,21 @@ model Verification {
 
   @@index([identifier])
   @@map("verifications")
+}
+
+// Better Auth `twoFactor` plugin; field names must match its schema.
+model TwoFactor {
+  id                      String    @id
+  userId                  String    @unique @map("user_id")
+  secret                  String
+  backupCodes             String    @map("backup_codes")
+  verified                Boolean   @default(false)
+  failedVerificationCount Int       @default(0) @map("failed_verification_count")
+  lockedUntil             DateTime? @map("locked_until") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_factors")
 }
 
 model TrainerInvite {

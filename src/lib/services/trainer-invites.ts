@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { hasAdminAccess } from "@/lib/auth/admin-access";
 import type { AppRole } from "@/lib/auth/constants";
 import { emailSchema } from "@/lib/auth/schemas";
 import { requireRole } from "@/lib/auth/session";
@@ -54,10 +55,11 @@ type LockedInvite = {
 };
 
 async function lockActiveAdmin(tx: Tx, actorId: string): Promise<void> {
-  const [actor] = await tx.$queryRaw<{ role: AppRole; anonymized_at: Date | null }[]>`
-    SELECT role::text AS role, anonymized_at FROM users WHERE id = ${actorId} FOR UPDATE
+  const [actor] = await tx.$queryRaw<{ role: AppRole; twoFactorEnabled: boolean; anonymizedAt: Date | null }[]>`
+    SELECT role::text AS role, two_factor_enabled AS "twoFactorEnabled", anonymized_at AS "anonymizedAt"
+    FROM users WHERE id = ${actorId} FOR UPDATE
   `;
-  if (!actor || actor.role !== "ADMIN" || actor.anonymized_at) throw new TrainerInviteError("ACTOR_NOT_ADMIN");
+  if (!actor || !hasAdminAccess(actor) || actor.anonymizedAt) throw new TrainerInviteError("ACTOR_NOT_ADMIN");
 }
 
 async function lockInviteById(tx: Tx, inviteId: string): Promise<LockedInvite | undefined> {

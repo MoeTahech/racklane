@@ -3,6 +3,7 @@ import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { after } from "next/server";
 import { APP_NAME } from "@/lib/brand";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
@@ -10,6 +11,7 @@ import { db } from "@/lib/db";
 import { alreadyRegisteredEmail, passwordResetEmail, sendEmail, verificationEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { AUTH_IP_RULES, betterAuthRateLimitStorage, rateLimit, type RateLimitPolicy } from "@/lib/rate-limit";
+import { tooManyRequests } from "./api-errors";
 import { breachedPasswordCheck } from "./breached-password";
 import {
   AUTH_COOKIE_PREFIX,
@@ -18,6 +20,7 @@ import {
   VERIFICATION_TOKEN_TTL_SECONDS,
 } from "./constants";
 import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, signUpSchema } from "./schemas";
+import { checkTwoFactorRequest, TWO_FACTOR_OPTIONS, twoFactorDatabaseHooks } from "./two-factor";
 
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -25,15 +28,6 @@ function normalizeEmail(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const email = value.trim().toLowerCase();
   return email.length > 0 && email.length <= EMAIL_MAX_LENGTH ? email : null;
-}
-
-function tooManyRequests(retryAfterSeconds: number): APIError {
-  const retryAfter = String(retryAfterSeconds);
-  return new APIError(
-    "TOO_MANY_REQUESTS",
-    { message: "Too many requests. Please try again later." },
-    { "Retry-After": retryAfter, "X-Retry-After": retryAfter },
-  );
 }
 
 /** Per-email limits on top of Better Auth's per-IP limiter (`AUTH_IP_RULES`). */
@@ -106,6 +100,10 @@ export const auth = betterAuth({
     updateAge: DAY_SECONDS,
     freshAge: DAY_SECONDS,
     cookieCache: { enabled: false },
+    additionalFields: {
+      /** Set only by `twoFactorDatabaseHooks`, on sessions made by the code step. */
+      twoFactorVerified: { type: "boolean", input: false, required: false, defaultValue: false },
+    },
   },
 
   rateLimit: {
@@ -114,8 +112,12 @@ export const auth = betterAuth({
     customRules: AUTH_IP_RULES,
   },
 
+  databaseHooks: twoFactorDatabaseHooks,
+
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      await checkTwoFactorRequest(ctx);
+
       if (ctx.path === "/sign-up/email" && !signUpSchema.safeParse(ctx.body).success) {
         throw new APIError("BAD_REQUEST", { message: "Invalid sign-up details" });
       }
@@ -146,7 +148,7 @@ export const auth = betterAuth({
     },
   },
 
-  plugins: [breachCheck.plugin, nextCookies()],
+  plugins: [breachCheck.plugin, twoFactor(TWO_FACTOR_OPTIONS), nextCookies()],
 });
 
 export type Auth = typeof auth;

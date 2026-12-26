@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { hasAdminAccess } from "@/lib/auth/admin-access";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AccountPill, AccountPillFallback } from "./account-pill";
 import { MAIN_NAV, navItemsFor } from "./nav";
@@ -23,7 +24,8 @@ async function UserNav() {
     );
   }
 
-  const items = navItemsFor(MAIN_NAV, user.role);
+  const items = navItemsFor(MAIN_NAV, user);
+  const access = { role: user.role, twoFactorEnabled: user.twoFactorEnabled };
   return (
     <>
       <nav aria-label="Main" className="hidden items-center gap-1 rounded-full bg-header-foreground/5 p-1 md:flex md:justify-self-center">
@@ -37,7 +39,7 @@ async function UserNav() {
         </Suspense>
       </div>
       <div className="md:hidden">
-        <MobileNav userName={user.name} role={user.role} adminBadges={user.role === "ADMIN" ? adminNavBadges() : undefined} />
+        <MobileNav userName={user.name} access={access} adminBadges={hasAdminAccess(user) ? adminNavBadges() : undefined} />
       </div>
     </>
   );

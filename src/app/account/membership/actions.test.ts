@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Role } from "@/generated/prisma/client";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { EmailDeliveryError, sendEmail } from "@/lib/email";
@@ -23,6 +22,7 @@ import {
   createUser,
 } from "../../../../tests/support/factories";
 import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
+import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import {
   cancelFreezeAction,
   createInviteAction,
@@ -98,8 +98,8 @@ afterAll(async () => {
   await Promise.all(mailedTo.map((email) => deleteMessages(email)));
 });
 
-function signInAs(user: { id: string; name: string; email: string; role: Role }) {
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+function signInAs(user: SessionUserRow) {
+  session.user = sessionUser(user);
 }
 
 function form(fields: Record<string, string>): FormData {
@@ -569,6 +569,50 @@ describe("removePartnerAction and leaveMembershipAction", () => {
     );
     expect(await db.membershipMember.count({ where: { membershipId: membership.id, endedAt: null } })).toBe(2);
     expect(cache.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("an admin without two-factor", () => {
+  it("can't change someone else's membership: their freeze, partner or invite", async () => {
+    const { owner, membership } = await couples();
+    const freeze = await createFreeze(membership.id, owner.id, { startsAt: DEC_4, endsAt: DEC_11 });
+    const { seat } = await couplesWithPartner();
+    const inviting = await couples();
+    const { inviteId } = await createMembershipInvite({
+      ownerId: inviting.owner.id,
+      membershipId: inviting.membership.id,
+      email: partnerEmail(),
+      ipHash: null,
+    });
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+
+    for (const [action, fields] of [
+      [cancelFreezeAction, { freezeId: freeze.id }],
+      [removePartnerAction, { seatId: seat.id }],
+      [revokeInviteAction, { inviteId }],
+      [resendInviteAction, { inviteId }],
+    ] as const) {
+      expect(await action(IDLE, form(fields))).toEqual(memberError("NOT_OWNER"));
+    }
+
+    expect(await db.membershipFreeze.findUniqueOrThrow({ where: { id: freeze.id } })).toMatchObject({ status: "REQUESTED" });
+    expect(await db.membershipMember.findUniqueOrThrow({ where: { id: seat.id } })).toMatchObject({ endedAt: null });
+    expect(await db.membershipInvite.findUniqueOrThrow({ where: { id: inviteId } })).toMatchObject({ status: "PENDING" });
+    expect(cache.refresh).not.toHaveBeenCalled();
+  });
+
+  it("can still do all of that on their own membership", async () => {
+    const owner = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    const plan = await createCouplesPlan();
+    const membership = await createOwnedMembership(owner, plan, { startsAt: at(-5 * DAY), currentPeriodEnd: at(25 * DAY) });
+    const freeze = await createFreeze(membership.id, owner.id, { startsAt: DEC_4, endsAt: DEC_11 });
+    const { inviteId } = await createMembershipInvite({ ownerId: owner.id, membershipId: membership.id, email: partnerEmail(), ipHash: null });
+    signInAs(owner);
+
+    expect(await cancelFreezeAction(IDLE, form({ freezeId: freeze.id }))).toMatchObject({ status: "success" });
+    expect(await revokeInviteAction(IDLE, form({ inviteId }))).toMatchObject({ status: "success" });
+    const seat = await createSeat(membership.id, (await createUser()).id, { role: "PARTNER", joinedAt: at(-DAY) });
+    expect(await removePartnerAction(IDLE, form({ seatId: seat.id }))).toMatchObject({ status: "success" });
   });
 });
 

@@ -154,6 +154,20 @@ Prices are placeholders in USD, editable by the admin; not final.
   the next visit.
 - The first admin is created with `npm run auth:create-admin`.
 - Every role change and invite action is audit-logged.
+- **Two-factor sign-in** (plan in `docs/plans/admin-2fa.md`). Required for admin access: an
+  admin without it can sign in and use the member pages, but has no admin power anywhere, and
+  opening an admin page leads to the setup (`/account/two-factor`).
+  - An authenticator app (TOTP) with 10 single-use recovery codes, shown once after setup. No
+    codes by email and no trusted devices: every sign-in asks for a code.
+  - Only admins can set it up. Someone demoted later keeps the second step and can turn it off.
+  - Setting it up ends the user's other sessions.
+  - Turning it off, replacing the recovery codes and changing the authenticator app need the
+    password and a current code or recovery code. Changing the app turns two-factor off until
+    the new app is confirmed.
+  - A password reset leaves it on.
+  - `npm run auth:reset-2fa` gets a locked-out user back in: it removes their two-factor, ends
+    all their sessions and cancels an open password-reset link.
+  - Turning it on or off, a reset, a used recovery code and new codes are audit-logged.
 
 ### 2. Memberships & billing
 - Member chooses a plan and pays via Stripe Checkout (test mode).
@@ -496,7 +510,10 @@ Source of truth: `prisma/schema.prisma`. CHECK constraints and partial unique
 indexes live as raw SQL in the migrations.
 
 - `User`, `Session`, `Account`, `Verification` — Better Auth tables; `User` adds
-  role, phone, Stripe customer id, booking block, and `anonymizedAt` (GDPR).
+  role, phone, Stripe customer id, booking block, `anonymizedAt` (GDPR) and
+  `twoFactorEnabled`; `Session` adds `twoFactorVerified` (made by the code step).
+- `TwoFactor` (user, encrypted secret and recovery codes, verified, failed count, locked
+  until) — one per user.
 - `TrainerInvite` (email, hashed token, inviter, status PENDING | ACCEPTED |
   REVOKED | EXPIRED, expiresAt, acceptance and revocation details); one pending
   invite per email.
@@ -554,8 +571,8 @@ indexes live as raw SQL in the migrations.
   external, HSTS, frame denial, `nosniff`, a strict `Referrer-Policy` and a
   `Permissions-Policy`. Only the production deployment may be indexed; staging is
   `noindex` and behind Vercel Authentication.
-- Admin accounts get two-factor authentication before the production deployment
-  (planned, own PR).
+- Admin access requires two-factor sign-in (see Auth & users). The authenticator secrets and
+  recovery codes are stored encrypted.
 - Vulnerability reports go through GitHub private vulnerability reporting (`SECURITY.md`).
   The threat model, the OWASP Top 10 mapped to the code, and the known gaps and who owns
   them are in `docs/security.md`.
@@ -586,7 +603,11 @@ indexes live as raw SQL in the migrations.
   5 / 15 min per IP + email and 20 / 15 min per IP; sign-up 5 / hour per IP;
   reset request 3 / hour per email and 10 / hour per IP; reset 10 / 15 min per IP;
   sign-up emails 3 / hour per address; trial start 3 / day per user and 10 / day
-  per IP; couples invites (sends and resends together) 10 / day per user.
+  per IP; couples invites (sends and resends together) 10 / day per user; two-factor per
+  IP and 15 min: app code 20, recovery code 20, starting the setup 10; change password
+  10 / 15 min per IP; two-factor changes that ask for the password (setup, turn off, new
+  codes, change app) 5 / 15 min per user. A sign-in challenge lasts 10 minutes and takes
+  5 tries; 10 wrong codes in a row lock the code step for 15 minutes.
   Limited requests get 429 with `Retry-After`. Rate-limit keys hold only
   HMAC-hashed identifiers.
 - Responsive UI (members use phones; check-in screen used on a tablet).
@@ -650,8 +671,9 @@ In this order:
    staging checks follow the merge (`docs/deploy.md` section 7, and `CRON_SECRET` must be set in
    Vercel before it).
 8. **Security before production** (baseline in `docs/plans/security-baseline.md`, gaps in
-   `docs/security.md`): admin two-factor authentication (own PR), a manual IDOR pass over
-   the actions and read models, and a `/security-review` of the branch.
+   `docs/security.md`): admin two-factor authentication (own PR; code done, plan in
+   `docs/plans/admin-2fa.md`; the rollout on staging is in `docs/deploy.md` section 12), a
+   manual IDOR pass over the actions and read models, and a `/security-review` of the branch.
 9. **Logo and landing page**, then the **production deployment** on the real domain. Before
    the launch, run the accessibility checks deferred from step 6: NVDA and TalkBack runs,
    Windows High Contrast by hand, invite accept with JavaScript off, submitting an invalid

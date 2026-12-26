@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { byAttr, byTag, find, renderMarkup, renderServerMarkup } from "../../../tests/support/markup";
+import { sessionUser } from "../../../tests/support/session-user";
 import ForgotPasswordPage from "./forgot-password/page";
 import SignInPage from "./sign-in/page";
 import SignUpPage from "./sign-up/page";
@@ -26,12 +27,13 @@ const PAGES: { name: string; render: (searchParams: SearchParams) => ReactElemen
   { name: "sign-up", render: (search) => <SignUpPage params={Promise.resolve({})} searchParams={Promise.resolve(search)} /> },
 ];
 
-const member: SessionUser = {
+const member = sessionUser({
   id: "00000000-0000-4000-8000-000000000000",
   name: "Pat Member",
   email: "pat@example.test",
   role: "MEMBER",
-};
+  twoFactorEnabled: false,
+});
 
 async function digestOf(promise: Promise<unknown>): Promise<string | undefined> {
   try {

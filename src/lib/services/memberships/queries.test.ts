@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FreezeCategory, Role } from "@/generated/prisma/client";
+import type { FreezeCategory } from "@/generated/prisma/client";
 import { AuthError, type SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { startOfZonedDay } from "@/lib/time";
@@ -20,6 +20,7 @@ import {
   createUser,
   createYearlyPlan,
 } from "../../../../tests/support/factories";
+import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import { refundPayment, voidPayment } from "./corrections";
 import { approveFreeze, requestFreeze } from "./freezes";
 import { createManualMembership, extendManualMembership } from "./manual";
@@ -30,6 +31,7 @@ import {
   getMembershipDetail,
   getMyMemberships,
   getMyTrialEligibility,
+  getPaymentCurrency,
   getPaymentReceipt,
   listJoinablePlans,
   listMembers,
@@ -78,8 +80,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function signInAs(user: { id: string; name: string; email: string; role: Role }) {
-  session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+function signInAs(user: SessionUserRow) {
+  session.user = sessionUser(user);
 }
 
 async function authErrorCode(promise: Promise<unknown>) {
@@ -121,6 +123,7 @@ describe("authorization", () => {
     countPendingFreezes: () => countPendingFreezes(),
     getMembershipDetail: () => getMembershipDetail(MISSING_ID),
     listPayments: () => listPayments({}),
+    getPaymentCurrency: () => getPaymentCurrency(MISSING_ID),
   };
   const memberQueries = {
     getMyMemberships: () => getMyMemberships(),
@@ -134,6 +137,16 @@ describe("authorization", () => {
       signInAs(await createUser({ role }));
       expect(await authErrorCode(query())).toBe("FORBIDDEN");
     }
+  });
+
+  it.each(Object.entries(adminQueries))("%s rejects an admin without two-factor", async (_name, query) => {
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    expect(await authErrorCode(query())).toBe("TWO_FACTOR_REQUIRED");
+  });
+
+  it.each(Object.entries(memberQueries))("%s still answers an admin without two-factor", async (_name, query) => {
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    await expect(query()).resolves.toBeDefined();
   });
 
   it.each(Object.entries({ ...adminQueries, ...memberQueries }))("%s rejects signed-out visitors", async (_name, query) => {
@@ -1042,6 +1055,16 @@ describe("getPaymentReceipt", () => {
       signInAs(viewer);
       expect(await getPaymentReceipt(paymentId)).toBeNull();
     }
+  });
+
+  it("gives an admin without two-factor their own receipt and nobody else's", async () => {
+    const { paymentId, member } = await paidMembership();
+    signInAs(await createUser({ role: "ADMIN", twoFactorEnabled: false }));
+    expect(await getPaymentReceipt(paymentId)).toBeNull();
+
+    const payer = await db.user.update({ where: { id: member.id }, data: { role: "ADMIN" } });
+    signInAs(payer);
+    expect(await getPaymentReceipt(paymentId)).toMatchObject({ receiptNumber: paymentId, viewerIsPayer: true });
   });
 
   it("gives nothing for a malformed or unknown id", async () => {

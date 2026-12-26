@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import type { Membership, MembershipMember, MembershipStatus, PaymentStatus, Plan } from "@/generated/prisma/client";
+import { hasAdminAccess } from "@/lib/auth/admin-access";
 import type { AppRole } from "@/lib/auth/constants";
 import type { NotificationRecipient } from "@/lib/notifications";
 import { rateLimit, type RateLimitPolicy } from "@/lib/rate-limit";
@@ -20,6 +21,7 @@ export const VALID_PAYMENT_STATUSES: readonly PaymentStatus[] = ["SUCCEEDED", "P
 export type LockedUser = {
   id: string;
   role: AppRole;
+  twoFactorEnabled: boolean;
   name: string;
   email: string;
   emailVerified: boolean;
@@ -31,7 +33,8 @@ export async function lockUsers(tx: Tx, ids: readonly string[]): Promise<LockedU
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
   return tx.$queryRaw<LockedUser[]>`
-    SELECT id, role::text AS role, name, email, email_verified AS "emailVerified", anonymized_at AS "anonymizedAt"
+    SELECT id, role::text AS role, two_factor_enabled AS "twoFactorEnabled", name, email,
+      email_verified AS "emailVerified", anonymized_at AS "anonymizedAt"
     FROM users
     WHERE id IN (${Prisma.join(unique)})
     ORDER BY id
@@ -39,10 +42,10 @@ export async function lockUsers(tx: Tx, ids: readonly string[]): Promise<LockedU
   `;
 }
 
-/** The actor among the locked rows, if still an admin and not anonymized. */
+/** The actor among the locked rows, if they still have admin access and are not anonymized. */
 export function requireActiveAdmin(rows: readonly LockedUser[], actorId: string): LockedUser {
   const actor = rows.find((row) => row.id === actorId);
-  if (!actor || actor.role !== "ADMIN" || actor.anonymizedAt) throw new MembershipError("ACTOR_NOT_ADMIN");
+  if (!actor || !hasAdminAccess(actor) || actor.anonymizedAt) throw new MembershipError("ACTOR_NOT_ADMIN");
   return actor;
 }
 
@@ -56,7 +59,7 @@ export function requireActiveUser(rows: readonly LockedUser[], userId: string): 
 
 /**
  * The owner (not anonymized) or an active admin may act on the membership; anyone else is
- * `NOT_OWNER`. The locked rows include the actor.
+ * `NOT_OWNER`, also an admin without admin access. The locked rows include the actor.
  */
 export function authorizeOwnerOrAdmin(rows: readonly LockedUser[], ownerId: string, actorId: string): "owner" | "admin" {
   if (actorId === ownerId) {
@@ -64,7 +67,7 @@ export function authorizeOwnerOrAdmin(rows: readonly LockedUser[], ownerId: stri
     return "owner";
   }
   const actor = rows.find((row) => row.id === actorId);
-  if (actor?.role !== "ADMIN") throw new MembershipError("NOT_OWNER");
+  if (!actor || !hasAdminAccess(actor)) throw new MembershipError("NOT_OWNER");
   requireActiveAdmin(rows, actorId);
   return "admin";
 }

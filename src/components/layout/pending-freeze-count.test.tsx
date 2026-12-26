@@ -35,8 +35,11 @@ describe("PendingFreezeCount", () => {
     expect(textOf(await render())).toBe("");
   });
 
-  it("shows nothing, without logging, for someone who is no longer an admin", async () => {
-    query.countPendingFreezes.mockRejectedValue(new AuthError("FORBIDDEN"));
+  it.each([
+    { who: "someone who is no longer an admin", code: "FORBIDDEN" },
+    { who: "an admin without two-factor", code: "TWO_FACTOR_REQUIRED" },
+  ] as const)("shows nothing, without logging, for $who", async ({ code }) => {
+    query.countPendingFreezes.mockRejectedValue(new AuthError(code));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(textOf(await render())).toBe("");
     expect(log).not.toHaveBeenCalled();

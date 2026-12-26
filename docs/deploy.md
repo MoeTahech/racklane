@@ -220,6 +220,7 @@ Never set: `CLIENT_IP_HEADER` (on Vercel, production forces `x-vercel-forwarded-
    Use an alias for the admin's email if the probe in section 7 shows plus-addresses don't
    arrive; the admin is created verified and needs no email.
 7. Sign in at `https://<project>.vercel.app` (Vercel asks you to sign in to Vercel first).
+   Then set up two-factor sign-in right away (section 12).
 
 ### Origins
 
@@ -448,3 +449,62 @@ to `main`; a deploy applies it. `scripts/vercel-config.test.ts` expects the memb
 job, so change that test in the same PR. Either way reminders stop and nothing else changes. Moving to Vercel Schedules
 later is a `vercel.json` change only (`requestMethod: "GET"`, and remove `crons` in the same
 change): the route keeps `GET` and the Bearer header.
+
+## 12. Admin two-factor sign-in
+
+Admin access needs two-factor sign-in (plan `plans/admin-2fa.md`, risks in `security.md`).
+
+### Rollout
+
+The deploy that carries it closes the admin pages to every admin until they set it up. Members
+notice nothing, the migration only adds, and there is no new variable.
+
+- **Set up two-factor sign-in right after the deploy**, before anything else: until then, the
+  password is enough to set up an authenticator app for that account. Sign in, open Account →
+  Two-factor sign-in, scan the code, confirm it and save the 10 recovery codes in your password
+  manager. Every admin does this.
+- **Don't change roles while the deploy runs.**
+- After an Instant Rollback (section 9) the old code ignores two-factor, so a password alone
+  gives admin power. After rolling forward, admins who signed in meanwhile sign in again.
+
+### Locked out: `auth:reset-2fa`
+
+For someone with neither their authenticator app nor a recovery code. It removes their two-factor,
+signs them out everywhere and cancels an open password-reset link. Run it from your machine
+against Neon, with the app role's pooled URL read from the clipboard (section 6, step 6):
+
+```powershell
+# Copy the app role's pooled URL (fitgate_app), then:
+$env:DATABASE_URL = (Get-Clipboard).Trim(); Set-Clipboard " "
+try {
+  if (-not ($env:DATABASE_URL -like "*.neon.tech*")) { throw "Not a Neon connection string; nothing was run." }
+  npm run auth:reset-2fa
+  if ($LASTEXITCODE -ne 0) { throw "reset-2fa changed nothing or failed (exit $LASTEXITCODE)" }
+} finally {
+  Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+}
+```
+
+The rest of the env comes from `.env`. The first line it prints names the database and host:
+check that it is Neon before typing the email. It then shows the name and role and asks for the
+email again. It ends with what to do next:
+
+- If someone else may know the password, reset it first.
+- Then sign in and set up two-factor sign-in right away.
+
+Only an admin can set it up again; anyone else signs in with the password alone.
+
+### Changing `BETTER_AUTH_SECRET`
+
+A new value signs everyone out and makes the stored authenticator secrets and recovery codes
+unreadable: every user with two-factor gets an error at the code step. Keep a copy of the current
+value in your password manager (a Sensitive value can't be read back), then recover in one of two
+ways:
+
+- Put the old value back and redeploy.
+- Or keep the new one and run `auth:reset-2fa` for each of them
+  (`SELECT email, role FROM users WHERE two_factor_enabled;` in the Neon SQL editor), then each
+  admin sets up again at once.
+
+Never set `BETTER_AUTH_SECRETS`: Better Auth reads it straight from the environment, past
+`env.ts`.

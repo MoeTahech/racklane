@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/auth/admin-access";
 import type { AuthErrorCode } from "@/lib/auth/guards";
 import type {
   FreezeDatesDetails,
@@ -252,9 +253,10 @@ export function membershipErrorResult(error: MembershipErrorLike, audience: Mess
 export const AUTH_ERROR_MESSAGES: Readonly<Record<AuthErrorCode, string>> = {
   UNAUTHENTICATED: "Your session has ended. Sign in again to continue.",
   FORBIDDEN: "You don't have permission to do that.",
+  TWO_FACTOR_REQUIRED: TWO_FACTOR_REQUIRED_MESSAGE,
 };
 
-/** The action result when the actor isn't signed in or lacks the role. */
+/** The action result when the actor isn't signed in, lacks the role or still needs two-factor. */
 export function authErrorResult(code: AuthErrorCode): ActionResult {
   return { status: "error", message: AUTH_ERROR_MESSAGES[code] };
 }

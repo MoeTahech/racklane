@@ -342,6 +342,7 @@ describe("revokeMembershipInvite", () => {
     await expectMembershipError(revoke(partner.id), "NOT_OWNER");
     await expectMembershipError(revoke((await createUser({ role: "TRAINER" })).id), "NOT_OWNER");
     await expectMembershipError(revoke((await createUser({ role: "ADMIN", anonymizedAt: NOW })).id), "ACTOR_NOT_ADMIN");
+    await expectMembershipError(revoke((await createUser({ role: "ADMIN", twoFactorEnabled: false })).id), "NOT_OWNER");
 
     vi.setSystemTime(at(7 * DAY));
     await expectMembershipError(revoke(owner.id), "INVITE_NOT_PENDING");
@@ -549,6 +550,8 @@ describe("removePartner and leaveMembership", () => {
 
     await expectMembershipError(removePartner({ actorId: partner.id, seatId, ipHash: null }), "NOT_OWNER");
     await expectMembershipError(removePartner({ actorId: (await createUser()).id, seatId, ipHash: null }), "NOT_OWNER");
+    const withoutTwoFactor = await createUser({ role: "ADMIN", twoFactorEnabled: false });
+    await expectMembershipError(removePartner({ actorId: withoutTwoFactor.id, seatId, ipHash: null }), "NOT_OWNER");
 
     const admin = await createUser({ role: "ADMIN" });
     await removePartner({ actorId: admin.id, seatId, ipHash: null });

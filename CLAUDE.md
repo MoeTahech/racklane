@@ -33,7 +33,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Better Auth 1.7.27 (email/password, `@better-auth/prisma-adapter`; no admin
   plugin). Roles MEMBER, TRAINER, ADMIN in `users.role`. CLI only via
   `npx auth@1.7.27`, not installed.
-- Zod 4 for validation. Vitest 5 for tests.
+- Zod 4 for validation. Vitest 5 for tests. `uqr` (pinned) draws the two-factor QR code.
 - Redis via `@upstash/redis` (prod: Upstash; local: `redis` + `srh` REST proxy
   in compose). Rate limiter is our own Lua script, not `@upstash/ratelimit`
   (its scripts use an Upstash-only flag that local Redis rejects).
@@ -95,6 +95,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - `npm run auth:create-admin` create the first admin (only while none exists);
   prompts, or reads `ADMIN_NAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD`. Scripts that
   import server code run with `tsx --conditions=react-server --env-file-if-exists=.env`.
+- `npm run auth:reset-2fa` remove a locked-out user's two-factor sign-in; interactive only, names
+  the database first (`scripts/reset-2fa-flow.ts`; steps for Neon in `docs/deploy.md` section 12).
 - CI (`.github/workflows/ci.yml`, plan in `docs/plans/ci.md`) runs on every PR to `main` and
   on pushes to `main`, with no secrets. Jobs `check` (`npm ci`, `next typegen`, type check, lint,
   build; no services) and `test` (Postgres 17, Redis + SRH, Mailpit service containers; then
@@ -172,6 +174,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   import("@/lib/auth/guards")).createGuards(async () => session.user))`, with `session` from
   `vi.hoisted` and reset in `afterEach` (see `memberships/queries.test.ts`). `requirePageUser`
   comes from `createGuards` too, so the mock covers page guards (`src/app/admin/admin-pages.test.tsx`).
+- `createUser` gives an ADMIN two-factor by default (`twoFactorEnabled: false` for one without).
+  Build session users with `sessionUser(row)` and role/flag pairs with `accessOf`
+  (`tests/support/session-user.ts`). `tests/support/two-factor.ts` goes through the real setup
+  and sign-in (`createAdminWithTwoFactor`, `currentCode`, `Browser`).
 - Server action tests (`actions.test.ts` beside `actions.ts`) call the real action on the test
   database. Same session mock, but spread the guards module too (`{ ...guards,
   ...guards.createGuards(...) }`) so `isAuthError` stays; mock `next/cache` (`refresh: vi.fn()`)
@@ -327,11 +333,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `src/instrumentation.ts` validates at startup). Add new vars there and to `.env.example`.
   One exception: `ALLOW_INDEXING` is read at build time in `next.config.ts` (strict
   `true`/`false`/unset; only the future production project sets `true`).
-  Never set `BETTER_AUTH_TRUSTED_ORIGINS`: Better Auth reads it directly from the environment,
-  bypassing `env.ts`, and it would widen the trusted origins beyond `BETTER_AUTH_URL` (see
-  `docs/security.md`). `CRON_SECRET` (32+ characters, the Bearer token Vercel Cron sends) is
-  required on Vercel in production and optional elsewhere, where the cron route answers 401 while
-  it is unset; Vercel reads it at build time, so a change needs a redeploy.
+  Never set `BETTER_AUTH_TRUSTED_ORIGINS` or `BETTER_AUTH_SECRETS`: Better Auth reads them
+  directly from the environment, bypassing `env.ts`; the first would widen the trusted origins
+  beyond `BETTER_AUTH_URL` (see `docs/security.md`). Changing `BETTER_AUTH_SECRET` makes stored
+  two-factor secrets unreadable (`docs/deploy.md` section 12). `CRON_SECRET` (32+ characters,
+  the Bearer token Vercel Cron sends) is required on Vercel in production and optional
+  elsewhere, where the cron route answers 401 while it is unset; Vercel reads it at build time, so a change needs a redeploy.
 - Auth (`src/lib/auth/`): `server.ts` is the Better Auth instance, `client.ts`
   the browser client (forms call it over HTTP so every attempt is rate limited),
   `session.ts` the guards, `schemas.ts` shared Zod schemas.
@@ -347,6 +354,26 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `isBreachedPassword` itself (after the ADMIN_EXISTS/EMAIL_TAKEN checks) and hashes with
   `hashPasswordWithoutBreachCheck` from `server.ts` (the configured hasher; never import
   `hashPassword` from `better-auth/crypto`).
+- Two-factor sign-in (plan `docs/plans/admin-2fa.md`; plugin checks and hooks in
+  `src/lib/auth/two-factor.ts`, writes and audit rows in `src/lib/services/two-factor.ts`):
+  - **Admin access is `hasAdminAccess({ role, twoFactorEnabled })`, never the role alone**
+    (`src/lib/auth/admin-access.ts`; `canActAs(user, role)` for any role). `requireRole` throws
+    `TWO_FACTOR_REQUIRED` and `requirePageUser` sends the admin to `/account/two-factor`.
+    A service that locks the actor reads the flag from the locked row. `admin-access.test.ts`
+    fails on any other line comparing with `"ADMIN"` outside its allowlist (whole lines).
+  - `sessions.two_factor_verified` is set only by the two code-step endpoints. An unmarked
+    session of a user with two-factor reads as signed out; Better Auth's own endpoints don't
+    check it (`docs/security.md`).
+  - `databaseHooks` must throw to refuse; returning `false` still lets the plugin create a
+    session. Over HTTP the before hook answers 404 for the paths in `REFUSED_OVER_HTTP`,
+    refuses the verify endpoints to a signed-in user (except to confirm setup), and refuses
+    `trustDevice`/`disableSession`.
+  - Limits: `AUTH_IP_RULES` per IP; `twoFactorChange` per user, which our actions must spend
+    before checking the password (`auth.api` calls don't).
+  - Actions that change two-factor or show a secret read the session with `requireSession()`,
+    pass `disableRefresh` to every `auth.api` call (a cookie written in an action re-renders
+    the page) and take only `FormData` (`next dev` logs plain-object arguments). Forms that
+    post a password use `method="post"`.
 - `src/proxy.ts` only redirects signed-out visitors (cookie presence) on
   `/admin`, `/trainer`, `/account`, `/receipts`. It is never an authorization decision.
 - Security: `SECURITY.md` (how to report), `docs/security.md` (threat model, OWASP Top 10
@@ -493,7 +520,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `adminNavBadges()` (`pending-freeze-count.tsx`) puts the waiting freeze requests on Memberships,
   each behind its own `<Suspense>`, rendering nothing on an auth error or a failed query. Only
   admins get it: `AdminArea` passes it to `AdminNav`, and `UserNav` to `MobileNav` when the header's
-  user is an admin. Layouts don't re-render on client navigation, so the count refreshes only on a
+  user has admin access (`MobileNav` takes `access`, role and flag; an admin without
+  two-factor gets no admin menu). Layouts don't re-render on client navigation, so the count refreshes only on a
   page load or a server action's `refresh()`; another layout-level count must accept the same.
 
 ## Conventions
@@ -547,10 +575,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   shared browser, and half-typed input is cleared on purpose. For the invite forms it only clears
   a stale accepted view or error (`docs/plans/auth-form-state.md`).
   `tests/ui/reset-when-hidden-forms.test.ts` lists each form and the file that renders it, and
-  fails on a client component under `src/app/(auth)` or `src/app/invite` that holds state or
-  renders a `<form>`, `<input>` or `InputField` and isn't listed. Other forms keep their state
-  across navigations; their result messages don't: `useMembershipForm`, `ActionResultsProvider`,
-  the trainer invite forms and the admin role form hide a result that was on screen before the
+  fails on a client component under `src/app/(auth)`, `src/app/invite` or
+  `src/app/account/two-factor` that holds state or renders a `<form>`, `<input>` or `InputField`
+  and isn't listed. Other forms keep their state across navigations;
+  their result messages don't: `useMembershipForm`, `ActionResultsProvider`, the trainer invite forms and the admin role form hide a result that was on screen before the
   user came back with a link (`useStaleAfterNavigation` in `src/lib/forms/stale-after-navigation.ts`,
   keyed on the route's `bfcacheId`, so back/forward, `refresh()` and a `<Suspense>` re-hide keep
   a result not yet cleared, and a result that settled while the route was hidden still shows).

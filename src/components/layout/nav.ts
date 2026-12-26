@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { canActAs, type AccessFields } from "@/lib/auth/admin-access";
 import type { AppRole } from "@/lib/auth/constants";
 
 /** Icons by name: items name their icon, so they stay plain data that server components can pass to client ones. */
@@ -37,7 +38,7 @@ export type NavItem = {
   match?: string;
   /** Active only on the exact path, not on its sub-paths: for a link whose sub-pages have their own links. */
   exact?: boolean;
-  /** Roles that see the link; all signed-in users when omitted. */
+  /** Roles that see the link, for ADMIN only with admin access; all signed-in users when omitted. */
   roles?: readonly AppRole[];
 };
 
@@ -72,13 +73,13 @@ export function accountNavItem(label: string): NavItem {
   return { href: ACCOUNT_HREF, label, icon: "account", exact: true };
 }
 
-export function navItemsFor(items: readonly NavItem[], role: AppRole): NavItem[] {
-  return items.filter((item) => !item.roles || item.roles.includes(role));
+export function navItemsFor(items: readonly NavItem[], user: AccessFields): NavItem[] {
+  return items.filter((item) => !item.roles || item.roles.some((role) => canActAs(user, role)));
 }
 
-/** The phone menu's main links: the role's main links without those whose section it lists itself. */
-export function sheetItemsFor(role: AppRole): NavItem[] {
-  return navItemsFor(MAIN_NAV, role).filter((item) => item.inSheet !== false);
+/** The phone menu's main links: the user's main links without those whose section it lists itself. */
+export function sheetItemsFor(user: AccessFields): NavItem[] {
+  return navItemsFor(MAIN_NAV, user).filter((item) => item.inSheet !== false);
 }
 
 export function isNavItemActive(item: NavItem, pathname: string): boolean {

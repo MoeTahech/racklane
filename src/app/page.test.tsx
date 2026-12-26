@@ -10,18 +10,20 @@ import {
   renderServerMarkup,
   textOf,
 } from "../../tests/support/markup";
+import { sessionUser } from "../../tests/support/session-user";
 import Home from "./page";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => session.user }));
 
-const member: SessionUser = {
+const member = sessionUser({
   id: "00000000-0000-4000-8000-000000000000",
   name: "Pat Member",
   email: "pat@example.test",
   role: "MEMBER",
-};
+  twoFactorEnabled: false,
+});
 
 afterEach(() => {
   session.user = null;

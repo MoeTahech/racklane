@@ -26,9 +26,41 @@ export const nameSchema = z
 
 export const signUpSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema });
 
-export const signInSchema = z.object({ email: emailSchema, password: z.string().min(1, "Enter your password") });
+/** A password the user already has: only its presence is checked. */
+export const currentPasswordSchema = z.object({ password: z.string().min(1, "Enter your password") });
+
+export const signInSchema = currentPasswordSchema.extend({ email: emailSchema });
 
 export const emailOnlySchema = z.object({ email: emailSchema });
+
+/** Codes are often shown or pasted in groups ("123 456"). */
+const codeWithoutSpaces = z.string().transform((value) => value.replace(/\s+/g, ""));
+
+/** The code an authenticator app shows. */
+export const appCodeSchema = z.object({
+  code: codeWithoutSpaces.pipe(
+    z.string().min(1, "Enter the code from your app").regex(/^\d{6}$/, "Enter the 6 digits your app shows"),
+  ),
+});
+
+/** A recovery code as Better Auth makes them. Upper and lower case differ, so the case is kept. */
+export const recoveryCodeSchema = z.object({
+  code: codeWithoutSpaces.pipe(
+    z
+      .string()
+      .min(1, "Enter a recovery code")
+      .regex(/^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/, "Enter the whole code with its dash, like aB3dE-fG7hJ"),
+  ),
+});
+
+/** How a user proves the second factor. */
+export type CodeMethod = "app" | "recovery";
+
+/** The password and a code, which every change to two-factor sign-in asks for. */
+export const twoFactorProofSchemas = {
+  app: currentPasswordSchema.extend(appCodeSchema.shape),
+  recovery: currentPasswordSchema.extend(recoveryCodeSchema.shape),
+} satisfies Record<CodeMethod, z.ZodType>;
 
 export const newPasswordSchema = z
   .object({ password: passwordSchema, confirmPassword: z.string() })

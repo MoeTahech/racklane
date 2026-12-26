@@ -13,6 +13,7 @@ import {
   type NavItem,
   type NavLinkVariant,
 } from "./nav";
+import { accessOf } from "../../../tests/support/session-user";
 
 function active(items: readonly NavItem[], pathname: string): string[] {
   return items.filter((item) => isNavItemActive(item, pathname)).map((item) => item.label);
@@ -57,9 +58,13 @@ describe("main nav", () => {
   });
 
   it("shows Membership to every role and Admin only to admins", () => {
-    expect(navItemsFor(MAIN_NAV, "MEMBER").map((item) => item.label)).toEqual(["Membership"]);
-    expect(navItemsFor(MAIN_NAV, "TRAINER").map((item) => item.label)).toEqual(["Membership"]);
-    expect(navItemsFor(MAIN_NAV, "ADMIN").map((item) => item.label)).toEqual(["Membership", "Admin"]);
+    expect(navItemsFor(MAIN_NAV, accessOf("MEMBER")).map((item) => item.label)).toEqual(["Membership"]);
+    expect(navItemsFor(MAIN_NAV, accessOf("TRAINER")).map((item) => item.label)).toEqual(["Membership"]);
+    expect(navItemsFor(MAIN_NAV, accessOf("ADMIN")).map((item) => item.label)).toEqual(["Membership", "Admin"]);
+  });
+
+  it("hides Admin from an admin without two-factor", () => {
+    expect(navItemsFor(MAIN_NAV, accessOf("ADMIN", false)).map((item) => item.label)).toEqual(["Membership"]);
   });
 
   it("keeps the Admin link active across the admin sections", () => {
@@ -75,13 +80,13 @@ describe("main nav", () => {
 
 describe("phone menu", () => {
   it("lists the main links without Admin, which its admin section replaces", () => {
-    expect(sheetItemsFor("MEMBER").map((item) => item.label)).toEqual(["Membership"]);
-    expect(sheetItemsFor("TRAINER").map((item) => item.label)).toEqual(["Membership"]);
-    expect(sheetItemsFor("ADMIN").map((item) => item.label)).toEqual(["Membership"]);
+    for (const access of [accessOf("MEMBER"), accessOf("TRAINER"), accessOf("ADMIN"), accessOf("ADMIN", false)]) {
+      expect(sheetItemsFor(access).map((item) => item.label)).toEqual(["Membership"]);
+    }
   });
 
   it("keeps Admin in the desktop main links", () => {
-    expect(navItemsFor(MAIN_NAV, "ADMIN").map((item) => item.label)).toContain("Admin");
+    expect(navItemsFor(MAIN_NAV, accessOf("ADMIN")).map((item) => item.label)).toContain("Admin");
   });
 });
 
@@ -93,7 +98,7 @@ describe("nav icons", () => {
   });
 
   it("gives each link in the phone menu its own icon", () => {
-    const icons = [...sheetItemsFor("ADMIN"), ...ADMIN_NAV].map((item) => item.icon);
+    const icons = [...sheetItemsFor(accessOf("ADMIN")), ...ADMIN_NAV].map((item) => item.icon);
     expect(new Set(icons).size).toBe(icons.length);
   });
 });

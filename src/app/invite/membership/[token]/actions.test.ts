@@ -12,6 +12,7 @@ import {
   createUser,
 } from "../../../../../tests/support/factories";
 import { deleteMessages, findMessages, readMessageText, waitForMessages } from "../../../../../tests/support/mailpit";
+import { sessionUser } from "../../../../../tests/support/session-user";
 import { acceptInviteAction, type AcceptFormState } from "./actions";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -82,7 +83,7 @@ async function invited() {
     token: TOKEN,
     expiresAt: new Date(NOW.getTime() + 30 * DAY),
   });
-  session.user = { id: invitee.id, name: invitee.name, email: invitee.email, role: "MEMBER" };
+  session.user = sessionUser(invitee);
   return { owner, membership, invitee, invite };
 }
 
@@ -128,7 +129,7 @@ describe("acceptInviteAction", () => {
   it("refuses an account with a different email and changes nothing", async () => {
     const { membership, invite } = await invited();
     const other = await createUser({ name: "Other Person" });
-    session.user = { id: other.id, name: other.name, email: other.email, role: "MEMBER" };
+    session.user = sessionUser(other);
 
     const result = await acceptInviteAction(IDLE, form(TOKEN));
 
@@ -185,7 +186,7 @@ describe("acceptInviteAction owner email", () => {
   it("sends nothing when the accept is refused", async () => {
     const { owner } = await invited();
     const other = await createUser({ name: "Other Person" });
-    session.user = { id: other.id, name: other.name, email: other.email, role: "MEMBER" };
+    session.user = sessionUser(other);
 
     await expect(acceptInviteAction(IDLE, form(TOKEN))).resolves.toMatchObject({ status: "error" });
     await expect(acceptInviteAction(IDLE, form("x".repeat(43)))).resolves.toMatchObject({ status: "error" });
@@ -224,7 +225,7 @@ async function invitedDuringCooldown() {
     token: TOKEN,
     expiresAt: new Date(NOW.getTime() + 30 * DAY),
   });
-  session.user = { id: invitee.id, name: invitee.name, email: invitee.email, role: "MEMBER" };
+  session.user = sessionUser(invitee);
   return { membership, invitee, invite };
 }
 
