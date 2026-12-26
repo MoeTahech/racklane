@@ -108,6 +108,13 @@ describe("membershipErrorResult", () => {
     expect(member).not.toMatch(/account|email|exist|user/i);
   });
 
+  it("says to try again tomorrow when the daily freeze request limit is reached, and only then", () => {
+    const limited = (policy: string) =>
+      shownText(membershipErrorResult({ code: "RATE_LIMITED", details: { policy, retryAfterSeconds: 60 } }, "member"));
+    expect(limited("freezeRequest")).toBe("You've sent too many freeze requests today. Please try again tomorrow.");
+    expect(limited("membershipInvite")).toBe(shownText(membershipErrorResult({ code: "RATE_LIMITED" }, "member")));
+  });
+
   it("puts field errors on the field they belong to", () => {
     expect(membershipErrorResult({ code: "INVITE_OWN_EMAIL" }, "member").fieldErrors).toHaveProperty("email");
     expect(membershipErrorResult({ code: "DUPLICATE_REFERENCE" }, "admin").fieldErrors).toHaveProperty("reference");

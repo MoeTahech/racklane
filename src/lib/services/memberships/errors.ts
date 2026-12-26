@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
+import type { RateLimitPolicy } from "@/lib/rate-limit";
 
 export type MembershipErrorCode =
   | "ACTOR_NOT_ADMIN"
@@ -90,6 +91,9 @@ export type FreezeLimitDetails = { daysLeft: number; capDays: number };
  * new partner can join from the start of the local day `availableFrom` (YYYY-MM-DD).
  */
 export type PartnerCooldownDetails = { availableFrom: string };
+
+/** Which limit refused the attempt (`RATE_LIMITED` details), so its message can say when to try again. */
+export type RateLimitDetails = { policy: RateLimitPolicy; retryAfterSeconds: number };
 
 export class MembershipError extends Error {
   readonly code: MembershipErrorCode;

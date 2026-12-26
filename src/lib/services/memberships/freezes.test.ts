@@ -271,6 +271,33 @@ describe("requestFreeze", () => {
     await expectMembershipError(Promise.reject(rejected?.reason), "FREEZE_ALREADY_OPEN");
     expect(await db.membershipFreeze.count()).toBe(1);
   });
+
+  it("blocks the 11th request per account in a day and writes nothing", async () => {
+    const { member, membershipId } = await manualMembership();
+    for (let i = 0; i < 10; i++) {
+      const { freezeId } = await request(member, membershipId, "2026-12-10", "2026-12-16");
+      await cancelFreeze({ actorId: member.id, freezeId, ipHash: "ip" });
+    }
+    const auditCount = await db.auditLog.count();
+
+    const limited = await expectMembershipError(request(member, membershipId, "2026-12-10", "2026-12-16"), "RATE_LIMITED");
+
+    expect(limited.details).toEqual({ policy: "freezeRequest", retryAfterSeconds: expect.any(Number) });
+    expect(await db.membershipFreeze.count()).toBe(10);
+    expect(await db.membershipFreeze.count({ where: { status: "REQUESTED" } })).toBe(0);
+    expect(await db.auditLog.count()).toBe(auditCount);
+
+    const other = await manualMembership();
+    await expect(request(other.member, other.membershipId, "2026-12-10", "2026-12-16")).resolves.toMatchObject({ status: "REQUESTED" });
+  });
+
+  it("doesn't count input that fails validation toward the limit", async () => {
+    const { member, membershipId } = await manualMembership();
+    for (let i = 0; i < 11; i++) {
+      await expect(request(member, membershipId, "2026-12-10", "not-a-day")).rejects.toThrow(ZodError);
+    }
+    await expect(request(member, membershipId, "2026-12-10", "2026-12-16")).resolves.toMatchObject({ status: "REQUESTED" });
+  });
 });
 
 describe("freeze reason category", () => {

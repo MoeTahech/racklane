@@ -26,6 +26,8 @@ export const RATE_LIMIT_POLICIES = {
   trialStartIp: { limit: 10, windowSeconds: DAY },
   /** Per membership owner; couples invite sends and resends together. */
   membershipInvite: { limit: 10, windowSeconds: DAY },
+  /** Per user; every freeze request, so requesting and cancelling in a loop can't flood the audit log. */
+  freezeRequest: { limit: 10, windowSeconds: DAY },
   /** Per user; every two-factor change that asks for the password, spent before the password is checked. */
   twoFactorChange: { limit: 5, windowSeconds: 15 * MINUTE },
 } as const satisfies Record<string, RateLimitRule>;
