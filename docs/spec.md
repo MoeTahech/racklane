@@ -152,6 +152,8 @@ Prices are placeholders in USD, editable by the admin; not final.
 - Admin can invite trainers by email (`/admin/trainers`): the link is valid
   7 days and single use. The invitee signs in or signs up with that email and
   accepts; an admin who accepts stays admin. Invites can be revoked or resent.
+  Changing someone's role revokes their pending invite, so an unused one can't
+  make them a trainer again after a demotion.
 - `/admin/trainers` lists the current trainers above the invite form: every
   user with the trainer role, however they got it (invite or Users page),
   anonymized accounts left out, sorted by name (case-insensitive), with name

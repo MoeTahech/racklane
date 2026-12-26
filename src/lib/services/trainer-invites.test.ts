@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sha256 } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { resetDatabase } from "../../../tests/support/database";
@@ -7,6 +7,7 @@ import {
   acceptTrainerInvite,
   createTrainerInvite,
   findInviteByToken,
+  lockInviteEmail,
   resendTrainerInvite,
   revokeTrainerInvite,
   TRAINER_INVITE_TTL_MS,
@@ -227,6 +228,69 @@ describe("revoke and resend", () => {
     const member = await createUser({ email: invite.email });
     await acceptTrainerInvite({ userId: member.id, token: resent.token });
     await expectInviteError(resendTrainerInvite({ actorId: admin.id, inviteId: resent.inviteId }), "INVITE_NOT_PENDING");
+  });
+
+  describe("create and resend for the same email at the same moment, by two admins", () => {
+    /** Waits until `count` transactions of this database wait for an advisory lock. */
+    async function advisoryWaiters(count: number) {
+      await vi.waitFor(
+        async () => {
+          const [{ waiting }] = await db.$queryRaw<{ waiting: number }[]>`
+            SELECT count(*)::int AS waiting FROM pg_locks
+            WHERE locktype = 'advisory' AND NOT granted
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          `;
+          expect(waiting).toBe(count);
+        },
+        { timeout: 3000, interval: 20 },
+      );
+    }
+
+    /** Holds the email's lock until both calls wait for it, so they always overlap, in the given order. */
+    async function overlap(email: string, first: () => Promise<unknown>, second: () => Promise<unknown>) {
+      const results = await db.$transaction(async (tx) => {
+        await lockInviteEmail(tx, email);
+        const firstResult = Promise.allSettled([first()]);
+        await advisoryWaiters(1);
+        const secondResult = Promise.allSettled([second()]);
+        await advisoryWaiters(2);
+        return { settled: Promise.all([firstResult, secondResult]) };
+      });
+      return (await results.settled).flat();
+    }
+
+    async function statuses() {
+      return (await db.trainerInvite.findMany({ select: { status: true } })).map((row) => row.status).sort();
+    }
+
+    it("never deadlocks when the create comes first: the resend finds its invite revoked", async () => {
+      const { admin, invite } = await setup();
+      const otherAdmin = await createUser({ role: "ADMIN" });
+
+      const [created, resent] = await overlap(
+        invite.email,
+        () => createTrainerInvite({ actorId: admin.id, email: invite.email }),
+        () => resendTrainerInvite({ actorId: otherAdmin.id, inviteId: invite.inviteId }),
+      );
+
+      expect(created).toMatchObject({ status: "fulfilled" });
+      expect(resent).toMatchObject({ status: "rejected", reason: { name: "TrainerInviteError", code: "INVITE_NOT_PENDING" } });
+      expect(await statuses()).toEqual(["PENDING", "REVOKED"]);
+    });
+
+    it("never deadlocks when the resend comes first: the create replaces the new invite", async () => {
+      const { admin, invite } = await setup();
+      const otherAdmin = await createUser({ role: "ADMIN" });
+
+      const results = await overlap(
+        invite.email,
+        () => resendTrainerInvite({ actorId: otherAdmin.id, inviteId: invite.inviteId }),
+        () => createTrainerInvite({ actorId: admin.id, email: invite.email }),
+      );
+
+      expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+      expect(await statuses()).toEqual(["PENDING", "REVOKED", "REVOKED"]);
+    });
   });
 
   it("rejects non-admin actors", async () => {

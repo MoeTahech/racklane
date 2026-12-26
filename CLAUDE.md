@@ -292,7 +292,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Role changes: `changeRoleAction` (`src/app/admin/users/actions.ts`) calls
   `revalidatePath("/admin/trainers")` before `refresh()`, so the trainers list (`listTrainers` in
   `src/lib/services/users.ts`) is current on the next visit; another page that lists users by role
-  needs the same.
+  needs the same. `changeUserRole` also revokes the target's pending trainer invites
+  (`revokeInvitesOnRoleChange`, audit reason `role_changed`).
+- Trainer invites (`src/lib/services/trainer-invites.ts`): the lock order is user rows, then the
+  email's advisory lock (`lockInviteEmail`), then invite rows. Code that has only an invite id reads
+  the email without a lock first and checks the status again under both locks.
 - `src/lib/memberships-ui/` (client-safe): `labels.ts` (incl. `FREEZE_CATEGORY_LABELS`); `display.ts`
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show
