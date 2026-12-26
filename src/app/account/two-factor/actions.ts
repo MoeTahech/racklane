@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { tooManyRequests } from "@/lib/auth/api-errors";
 import {
   CHANGE_UNKNOWN_MESSAGE,
+  NEW_CODES_UNKNOWN_MESSAGE,
   twoFactorChangeFailure,
   type ClientError,
   type TwoFactorChangeFailure,
@@ -91,7 +92,7 @@ async function runChange<T>(
     const failure = twoFactorChangeFailure(toClientError(error));
     if (failure) return failure;
     logFailure(change, error);
-    return { status: "error", message: CHANGE_UNKNOWN_MESSAGE };
+    return { status: "error", message: change === "new_codes" ? NEW_CODES_UNKNOWN_MESSAGE : CHANGE_UNKNOWN_MESSAGE };
   }
 }
 

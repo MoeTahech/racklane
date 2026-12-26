@@ -106,6 +106,24 @@ export function twoFactorSetupFailure(error: ClientError): TwoFactorSetupFailure
   return known ?? { kind: "form", message: describeAuthError(error) };
 }
 
+export type ConfirmSetupFailure =
+  | TwoFactorSetupFailure
+  /** A dropped connection or a server error: two-factor may or may not be on now. */
+  | { kind: "unknown"; message: string }
+  /** The try after an unknown outcome finds two-factor on or the session over: it may have worked. */
+  | { kind: "may-be-on" };
+
+const SETUP_UNKNOWN_MESSAGE =
+  "We can't tell whether two-factor sign-in was turned on. Enter the code your app shows now to try again.";
+
+/** Where a failed confirmation of the setup shows. `outcomeUnknown`: an earlier try on this screen ended that way. */
+export function confirmSetupFailure(error: ClientError, outcomeUnknown: boolean): ConfirmSetupFailure {
+  const failure = twoFactorSetupFailure(error);
+  if (failure.kind === "reload" && outcomeUnknown) return { kind: "may-be-on" };
+  if (failure.kind === "form" && (error?.status ?? 500) >= 500) return { kind: "unknown", message: SETUP_UNKNOWN_MESSAGE };
+  return failure;
+}
+
 /** Why turning two-factor off, new recovery codes or changing the app was refused. */
 export type TwoFactorChangeFailure =
   | { status: "error"; fieldErrors: { password?: string; code?: string } }
@@ -115,6 +133,10 @@ export type TwoFactorChangeFailure =
 
 /** For a dropped connection or a server error, after which the change may or may not have been saved. */
 export const CHANGE_UNKNOWN_MESSAGE = "We can't tell whether this change was saved. Reload the page to check before you try again.";
+
+/** The same for new recovery codes, where a reload would show nothing. */
+export const NEW_CODES_UNKNOWN_MESSAGE =
+  "We can't tell whether your recovery codes were replaced. Your old codes may no longer work, so get new ones again with a code from your authenticator app.";
 
 const TWO_FACTOR_CHANGE_FAILURES: Partial<Record<string, TwoFactorChangeFailure>> = {
   INVALID_PASSWORD: { status: "error", fieldErrors: { password: WRONG_PASSWORD } },

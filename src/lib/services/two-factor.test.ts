@@ -22,8 +22,8 @@ async function readyToConfirm() {
   return { user, current, other };
 }
 
-function confirm(userId: string, sessionId: string) {
-  return completeTwoFactorSetup({ userId, sessionId, now: NOW, ipHash: "ip-hash" });
+function confirm(userId: string, sessionId: string, isKeyOnScreen = async (secret: string) => secret === "encrypted-secret") {
+  return completeTwoFactorSetup({ userId, sessionId, isKeyOnScreen, now: NOW, ipHash: "ip-hash" });
 }
 
 async function state(userId: string) {
@@ -66,6 +66,11 @@ describe("completeTwoFactorSetup", () => {
       (userId: string) => db.user.update({ where: { id: userId }, data: { twoFactorEnabled: true } }),
     ],
     ["the secret is gone", "SETUP_NOT_STARTED", (userId: string) => db.twoFactor.delete({ where: { userId } })],
+    [
+      "another setup replaced the key",
+      "SETUP_NOT_STARTED",
+      (userId: string) => db.twoFactor.update({ where: { userId }, data: { secret: "another-secret" } }),
+    ],
     ["the session ended meanwhile", "SESSION_ENDED", (_userId: string, sessionId: string) => db.session.delete({ where: { id: sessionId } })],
   ])("refuses and changes nothing when %s", async (_label, code, arrange) => {
     // A second active admin, so the last-admin guard allows the changes above.
@@ -75,6 +80,19 @@ describe("completeTwoFactorSetup", () => {
     const before = await state(user.id);
 
     await expect(confirm(user.id, current.id)).rejects.toMatchObject({ name: "TwoFactorError", code });
+
+    expect(await state(user.id)).toEqual(before);
+  });
+
+  it("refuses when the key is replaced while it is being compared", async () => {
+    const { user, current } = await readyToConfirm();
+    const before = await state(user.id);
+    const replacedMeanwhile = async () => {
+      await db.twoFactor.update({ where: { userId: user.id }, data: { secret: "another-secret" } });
+      return true;
+    };
+
+    await expect(confirm(user.id, current.id, replacedMeanwhile)).rejects.toMatchObject({ code: "SETUP_NOT_STARTED" });
 
     expect(await state(user.id)).toEqual(before);
   });

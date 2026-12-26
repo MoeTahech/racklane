@@ -35,22 +35,31 @@ async function requireLiveSession(tx: Prisma.TransactionClient, sessionId: strin
  * on the secret, the end of every other session and the audit row, all or nothing. Runs from
  * Better Auth's user update hook, so it commits before the plugin's own writes, which then repeat
  * the same values without waiting on a lock of ours. Rechecks everything under the user lock: a
- * second confirmation, a demotion or a password reset may have happened since the code was checked.
+ * second confirmation, a demotion, a password reset or another setup, which replaces the key and the
+ * recovery codes, may have happened since the code was checked. `isKeyOnScreen` says whether an
+ * encrypted secret is the key the user is confirming.
  */
 export async function completeTwoFactorSetup(input: {
   userId: string;
   sessionId: string;
+  isKeyOnScreen: (encryptedSecret: string) => Promise<boolean>;
   now: Date;
   ipHash: string | null;
 }): Promise<void> {
-  const { userId, sessionId, now, ipHash } = input;
+  const { userId, sessionId, isKeyOnScreen, now, ipHash } = input;
   await db.$transaction(async (tx) => {
     const user = await lockUser(tx, userId);
     if (!user || user.role !== "ADMIN" || user.anonymizedAt) throw new TwoFactorError("NOT_ADMIN");
     if (user.twoFactorEnabled) throw new TwoFactorError("ALREADY_ENABLED");
     await requireLiveSession(tx, sessionId, userId);
 
-    const { count } = await tx.twoFactor.updateMany({ where: { userId, verified: false }, data: { verified: true } });
+    const setup = await tx.twoFactor.findFirst({ where: { userId, verified: false }, select: { secret: true } });
+    if (!setup || !(await isKeyOnScreen(setup.secret))) throw new TwoFactorError("SETUP_NOT_STARTED");
+    // The secret again: starting another setup doesn't wait for the user lock.
+    const { count } = await tx.twoFactor.updateMany({
+      where: { userId, verified: false, secret: setup.secret },
+      data: { verified: true },
+    });
     if (count === 0) throw new TwoFactorError("SETUP_NOT_STARTED");
 
     await tx.user.update({ where: { id: userId }, data: { twoFactorEnabled: true, updatedAt: now } });

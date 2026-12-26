@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   authResult,
   BREACHED_PASSWORD_MESSAGE,
+  confirmSetupFailure,
   describeAuthError,
   GENERIC_ERROR_MESSAGE,
   isBreachedPasswordError,
@@ -100,6 +101,37 @@ describe("twoFactorSetupFailure", () => {
       expect(twoFactorSetupFailure(error)).toEqual({ kind: "form", message: GENERIC_ERROR_MESSAGE });
     }
   });
+});
+
+describe("confirmSetupFailure", () => {
+  const dropped = {};
+  const reloads = ["ALREADY_ENABLED", "ALREADY_SIGNED_IN", "INVALID_TWO_FACTOR_COOKIE", "UNAUTHORIZED", "SESSION_ENDED"];
+
+  it.each([dropped, { status: 500 }, { status: 500, code: "FAILED_TO_CREATE_SESSION" }, { status: 504 }])(
+    "can't tell whether two-factor was turned on after %j",
+    (error) => {
+      for (const outcomeUnknown of [false, true]) {
+        expect(confirmSetupFailure(error, outcomeUnknown)).toEqual({
+          kind: "unknown",
+          message: "We can't tell whether two-factor sign-in was turned on. Enter the code your app shows now to try again.",
+        });
+      }
+    },
+  );
+
+  it.each(reloads)("says two-factor may be on for %s only after an unknown outcome", (code) => {
+    expect(confirmSetupFailure({ status: 400, code }, true)).toEqual({ kind: "may-be-on" });
+    expect(confirmSetupFailure({ status: 400, code }, false)).toEqual({ kind: "reload" });
+  });
+
+  it.each([{ status: 401, code: "INVALID_CODE" }, { status: 400, code: "SETUP_NOT_STARTED" }, { status: 429 }, { status: 403, code: "NOT_ADMIN" }])(
+    "shows the refusal %j as in any other step",
+    (error) => {
+      for (const outcomeUnknown of [false, true]) {
+        expect(confirmSetupFailure(error, outcomeUnknown)).toEqual(twoFactorSetupFailure(error));
+      }
+    },
+  );
 });
 
 describe("twoFactorChangeFailure", () => {

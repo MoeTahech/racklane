@@ -9,7 +9,7 @@ import { FormAlert } from "@/components/form-alert";
 import { InputField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { CHANGE_UNKNOWN_MESSAGE, type TwoFactorChangeFailure } from "@/lib/auth/client-errors";
+import { CHANGE_UNKNOWN_MESSAGE, NEW_CODES_UNKNOWN_MESSAGE, type TwoFactorChangeFailure } from "@/lib/auth/client-errors";
 import { hardNavigate } from "@/lib/auth/navigation";
 import { fieldErrors, twoFactorProofSchemas, type CodeMethod } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
@@ -46,18 +46,7 @@ export function ManageTwoFactor({
   }
 
   if (change === "new-codes") {
-    return (
-      <ChangeForm
-        title="Get new recovery codes"
-        description="You get 10 new codes, and your old ones stop working right away. Enter your password and a code to continue."
-        submitLabel="Get new codes"
-        pendingLabel="Checking…"
-        action={newRecoveryCodesAction}
-        onDone={(result) => onRecoveryCodes(result.recoveryCodes)}
-        onCancel={cancel}
-        onReload={onReload}
-      />
-    );
+    return <NewCodesForm onRecoveryCodes={onRecoveryCodes} onCancel={cancel} onReload={onReload} />;
   }
   if (change === "change-app") {
     return (
@@ -102,6 +91,30 @@ export function ManageTwoFactor({
   );
 }
 
+export function NewCodesForm({
+  onRecoveryCodes,
+  onCancel,
+  onReload,
+}: {
+  onRecoveryCodes: (codes: string[]) => void;
+  onCancel: () => void;
+  onReload: () => void;
+}) {
+  return (
+    <ChangeForm
+      title="Get new recovery codes"
+      description="You get 10 new codes, and your old ones stop working right away. Enter your password and a code to continue."
+      submitLabel="Get new codes"
+      pendingLabel="Checking…"
+      unknownMessage={NEW_CODES_UNKNOWN_MESSAGE}
+      action={newRecoveryCodesAction}
+      onDone={(result) => onRecoveryCodes(result.recoveryCodes)}
+      onCancel={onCancel}
+      onReload={onReload}
+    />
+  );
+}
+
 const ADMIN_PAGES_CLOSE = "The admin pages close until you set up two-factor sign-in again.";
 
 /** Says what turning it off costs: an admin also loses the admin pages. */
@@ -136,12 +149,16 @@ function isFailure(result: { status: string }): result is TwoFactorChangeFailure
   return result.status === "error" || result.status === "reload";
 }
 
-/** The password and a code for one change. With `confirm`, a dialog asks once more before it is sent. */
+/**
+ * The password and a code for one change. With `confirm`, a dialog asks once more before it is sent.
+ * `unknownMessage` shows when the connection drops before the answer.
+ */
 export function ChangeForm<T extends { status: string }>({
   title,
   description,
   submitLabel,
   pendingLabel,
+  unknownMessage = CHANGE_UNKNOWN_MESSAGE,
   confirm,
   action,
   onDone,
@@ -152,6 +169,7 @@ export function ChangeForm<T extends { status: string }>({
   description: string;
   submitLabel: string;
   pendingLabel: string;
+  unknownMessage?: string;
   confirm?: { title: string; description: string };
   action: (formData: FormData) => Promise<T>;
   onDone: (result: Exclude<T, TwoFactorChangeFailure>) => void;
@@ -187,7 +205,7 @@ export function ChangeForm<T extends { status: string }>({
     setPending(true);
     const formData = new FormData(form);
     formData.set("method", method);
-    const result = await action(formData).catch(() => ({ status: "error", message: CHANGE_UNKNOWN_MESSAGE }) as const);
+    const result = await action(formData).catch(() => ({ status: "error", message: unknownMessage }) as const);
     if (!isFailure(result)) {
       onDone(result as Exclude<T, TwoFactorChangeFailure>);
       return;

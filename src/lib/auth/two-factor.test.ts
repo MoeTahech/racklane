@@ -11,10 +11,12 @@ import { createSession, createUser } from "../../../tests/support/factories";
 import {
   appSecret,
   Browser,
+  confirmSetup,
   createAdminWithTwoFactor,
   createUserWithPassword,
   currentCode,
   randomIp,
+  setupKeyHeader,
   signedInBrowser,
   signInWithPassword,
   startSetup,
@@ -118,14 +120,14 @@ describe("setting up two-factor", () => {
     const admin = await createUserWithPassword({ role: "ADMIN" });
     const other = await signedInBrowser(admin.email);
     const browser = await signedInBrowser(admin.email);
-    const { recoveryCodes } = await startSetup(browser);
+    const { totpURI, recoveryCodes } = await startSetup(browser);
     expect(recoveryCodes).toHaveLength(10);
     expect(await isEnabled(admin.id)).toBe(false);
     const oldIds = (await sessionsOf(admin.id)).map(({ id }) => id);
     expect(oldIds).toHaveLength(2);
 
     const ip = randomIp();
-    const confirmed = await browser.post("/two-factor/verify-totp", { code: await currentCode(admin.id) }, ip);
+    const confirmed = await confirmSetup(browser, totpURI, await currentCode(admin.id), ip);
 
     expect(confirmed.status).toBe(200);
     expect(await isEnabled(admin.id)).toBe(true);
@@ -151,11 +153,11 @@ describe("setting up two-factor", () => {
     const admin = await createUserWithPassword({ role: "ADMIN" });
     const other = await signedInBrowser(admin.email);
     const browser = await signedInBrowser(admin.email);
-    await startSetup(browser);
+    const { totpURI } = await startSetup(browser);
     const before = await sessionsOf(admin.id);
     auditFailure.action = "user.two_factor_enabled";
 
-    const failed = await browser.post("/two-factor/verify-totp", { code: await currentCode(admin.id) });
+    const failed = await confirmSetup(browser, totpURI, await currentCode(admin.id));
 
     expect(failed.status).toBe(500);
     expect(errors).toHaveBeenCalled();
@@ -166,7 +168,7 @@ describe("setting up two-factor", () => {
     expect(await userIn(other)).toMatchObject({ id: admin.id, twoFactorEnabled: false });
 
     auditFailure.action = null;
-    expect((await browser.post("/two-factor/verify-totp", { code: await currentCode(admin.id) })).status).toBe(200);
+    expect((await confirmSetup(browser, totpURI, await currentCode(admin.id))).status).toBe(200);
     expect(await userIn(other)).toBeNull();
   });
 
@@ -174,11 +176,11 @@ describe("setting up two-factor", () => {
     muteServerErrors();
     const admin = await createUserWithPassword({ role: "ADMIN" });
     const browser = await signedInBrowser(admin.email);
-    await startSetup(browser);
+    const { totpURI } = await startSetup(browser);
     const { adapter } = await auth.$context;
     const pluginWrite = vi.spyOn(adapter, "update").mockRejectedValueOnce(new Error("user update failed"));
 
-    expect((await browser.post("/two-factor/verify-totp", { code: await currentCode(admin.id) })).status).toBe(500);
+    expect((await confirmSetup(browser, totpURI, await currentCode(admin.id))).status).toBe(500);
 
     expect(pluginWrite).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ model: "user", update: expect.objectContaining({ twoFactorEnabled: true }) }),
@@ -191,6 +193,52 @@ describe("setting up two-factor", () => {
     const again = await challengedBrowser(admin.email);
     expect((await again.post("/two-factor/verify-totp", { code: await currentCode(admin.id) })).status).toBe(200);
     expect(await userIn(again)).toMatchObject({ id: admin.id });
+  });
+
+  /** A refused confirmation: two-factor stays off, and the other sessions and this one stay. */
+  async function expectSetupRefused(refused: Response, userId: string, sessionsBefore: unknown) {
+    expect(refused.status).toBe(400);
+    expect(await codeOf(refused)).toBe("SETUP_NOT_STARTED");
+    expect(await isEnabled(userId)).toBe(false);
+    expect((await db.twoFactor.findUniqueOrThrow({ where: { userId } })).verified).toBe(false);
+    expect(await sessionsOf(userId)).toEqual(sessionsBefore);
+    expect(await db.auditLog.count()).toBe(0);
+  }
+
+  it("refuses a later setup's code on the first screen, whose recovery codes no longer work", async () => {
+    const admin = await createUserWithPassword({ role: "ADMIN" });
+    const browser = await signedInBrowser(admin.email);
+    const first = await startSetup(browser);
+    const second = await startSetup(browser);
+    const before = await sessionsOf(admin.id);
+    const secondCode = await currentCode(admin.id);
+
+    await expectSetupRefused(await confirmSetup(browser, first.totpURI, secondCode), admin.id, before);
+    // Without the hash of a key there is nothing to compare.
+    await expectSetupRefused(await browser.post("/two-factor/verify-totp", { code: secondCode }), admin.id, before);
+
+    expect((await confirmSetup(browser, second.totpURI, secondCode)).status).toBe(200);
+  });
+
+  it("refuses when another setup replaces the key between the code check and the lock", async () => {
+    const admin = await createUserWithPassword({ role: "ADMIN" });
+    const other = await signedInBrowser(admin.email);
+    const browser = await signedInBrowser(admin.email);
+    const { totpURI } = await startSetup(browser);
+    const before = await sessionsOf(admin.id);
+    const code = await currentCode(admin.id);
+    const { internalAdapter } = await auth.$context;
+    // The plugin's first call after the code was right; our transaction runs inside it.
+    const updateUser = internalAdapter.updateUser.bind(internalAdapter);
+    const swapped = vi.spyOn(internalAdapter, "updateUser").mockImplementationOnce(async (...args) => {
+      await startSetup(other);
+      return updateUser(...args);
+    });
+
+    const refused = await confirmSetup(browser, totpURI, code);
+
+    expect(swapped).toHaveBeenCalledOnce();
+    await expectSetupRefused(refused, admin.id, before);
   });
 
   it("refuses an admin demoted before confirming, and creates no session", async () => {
@@ -248,12 +296,14 @@ describe("turning the flag on anywhere else", () => {
 
   it("is refused on every other path, and without a session on the right one", async () => {
     const admin = await createUserWithPassword({ role: "ADMIN" });
-    await startSetup(await signedInBrowser(admin.email));
+    const { totpURI } = await startSetup(await signedInBrowser(admin.email));
     const [session] = await sessionsOf(admin.id);
     const { before } = twoFactorDatabaseHooks.user.update;
     type HookContext = NonNullable<Parameters<typeof before>[1]>;
+    const headers = new Headers(await setupKeyHeader(totpURI));
+    const { secretConfig } = await auth.$context;
     const context = (path: string, signedIn: boolean) =>
-      ({ path, headers: new Headers(), context: { session: signedIn ? { user: admin, session } : null } }) as unknown as HookContext;
+      ({ path, headers, context: { secretConfig, session: signedIn ? { user: admin, session } : null } }) as unknown as HookContext;
 
     const refused = [
       context("/two-factor/enable", true),
@@ -653,10 +703,9 @@ describe("audit rows", () => {
   it("hold no secret, code, email, name or address", async () => {
     const admin = await createUserWithPassword({ role: "ADMIN", name: "Ada Auditable" });
     const setupBrowser = await signedInBrowser(admin.email);
-    const { recoveryCodes } = await startSetup(setupBrowser);
+    const { totpURI, recoveryCodes } = await startSetup(setupBrowser);
     const ip = randomIp();
-    const code = await currentCode(admin.id);
-    expect((await setupBrowser.post("/two-factor/verify-totp", { code }, ip)).status).toBe(200);
+    expect((await confirmSetup(setupBrowser, totpURI, await currentCode(admin.id), ip)).status).toBe(200);
     const browser = await challengedBrowser(admin.email);
     expect((await browser.post("/two-factor/verify-backup-code", { code: recoveryCodes[0] }, ip)).status).toBe(200);
 

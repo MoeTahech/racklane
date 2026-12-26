@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { GET, POST } from "@/app/api/auth/[...all]/route";
 import { auth, hashPasswordWithoutBreachCheck } from "@/lib/auth/server";
+import { SETUP_KEY_HASH_HEADER, setupKeyHash } from "@/lib/auth/setup-key";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import type { Role } from "@/generated/prisma/client";
@@ -47,9 +48,10 @@ export class Browser {
     return headers;
   }
 
-  async post(path: string, body: Record<string, unknown> = {}, ip?: string): Promise<Response> {
+  async post(path: string, body: Record<string, unknown> = {}, ip?: string, extra: Record<string, string> = {}): Promise<Response> {
     const headers = this.headers(ip);
     headers.set("content-type", "application/json");
+    for (const [name, value] of Object.entries(extra)) headers.set(name, value);
     return this.keepCookies(
       await POST(new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, { method: "POST", headers, body: JSON.stringify(body) })),
     );
@@ -100,18 +102,29 @@ export async function wrongAppCode(userId: string): Promise<string> {
 }
 
 /** The first half of setup: the secret and recovery codes exist, two-factor is still off. */
-export async function startSetup(browser: Browser): Promise<{ recoveryCodes: string[] }> {
+export async function startSetup(browser: Browser): Promise<{ totpURI: string; recoveryCodes: string[] }> {
   const response = await browser.post("/two-factor/enable", { password: TEST_PASSWORD });
   if (response.status !== 200) throw new Error(`Starting the setup answered ${response.status}`);
-  return { recoveryCodes: ((await response.json()) as { backupCodes: string[] }).backupCodes };
+  const { totpURI, backupCodes } = (await response.json()) as { totpURI: string; backupCodes: string[] };
+  return { totpURI, recoveryCodes: backupCodes };
+}
+
+/** What the setup screen sends with the code: the hash of the key it shows. */
+export async function setupKeyHeader(totpURI: string): Promise<Record<string, string>> {
+  return { [SETUP_KEY_HASH_HEADER]: await setupKeyHash(new URL(totpURI).searchParams.get("secret")!) };
+}
+
+/** The second half of setup, from the screen that shows `totpURI`. */
+export async function confirmSetup(browser: Browser, totpURI: string, code: string, ip?: string): Promise<Response> {
+  return browser.post("/two-factor/verify-totp", { code }, ip, await setupKeyHeader(totpURI));
 }
 
 /** An admin with two-factor on, and the browser that set it up (signed in). */
 export async function createAdminWithTwoFactor() {
   const user = await createUserWithPassword({ role: "ADMIN" });
   const browser = await signedInBrowser(user.email);
-  const { recoveryCodes } = await startSetup(browser);
-  const response = await browser.post("/two-factor/verify-totp", { code: await currentCode(user.id) });
+  const { totpURI, recoveryCodes } = await startSetup(browser);
+  const response = await confirmSetup(browser, totpURI, await currentCode(user.id));
   if (response.status !== 200) throw new Error(`Confirming the setup answered ${response.status}`);
   return { user, browser, recoveryCodes };
 }

@@ -277,7 +277,7 @@ Setup only, so for **step 4**, not step 3:
 | 429 | none | `enable`: 10 per IP, or 5 per user (`twoFactorChange`), per 15 minutes |
 | 401 | `INVALID_CODE` | `verify-totp`: wrong code |
 | 400 | `TOTP_NOT_ENABLED` | `verify-totp`: setup was never started |
-| 400 | `SETUP_NOT_STARTED` | `verify-totp`: the unverified secret disappeared during the request |
+| 400 | `SETUP_NOT_STARTED` | `verify-totp`: the unverified secret disappeared during the request, or isn't the key on the screen that sent the code |
 | 401 | `SESSION_ENDED` | `verify-totp`: the session ended during the request, e.g. by a password reset |
 | 403 | `TWO_FACTOR_SETUP_REFUSED` | The flag was set any other way. No screen can cause it |
 
@@ -394,3 +394,28 @@ Written 2026-12-26. The hand checks are still open.
 
 - **For step 8:** `CLAUDE.md` needs `hasAdminAccess`, `canActAs`, the allowlist test, `accessOf` in
   `tests/support/session-user.ts`, and that `createUser` gives admins 2FA by default.
+
+## Notes from the code review
+
+Written 2026-12-26. Five findings, all fixed.
+
+- **A code turns on only the key on its own screen** (findings 1 and 3). A second setup replaces the
+  key and the recovery codes, so the first screen could turn on the second key and show dead codes.
+  The setup screen now sends `x-two-factor-key-hash`, the SHA-256 of its key, with `verify-totp`
+  (`src/lib/auth/setup-key.ts`). `completeTwoFactorSetup` compares it with the stored unverified row
+  under the user lock and answers `SETUP_NOT_STARTED` if the row is missing or different, or the
+  header is absent. The key itself is never sent back or logged.
+- **Accepted: `enable` at the same moment.** An `enable` request that passed its checks just before a
+  confirmation commits can still overwrite the row afterwards. It takes the password, a live session
+  and that exact moment; `auth:reset-2fa` repairs it.
+- **Unknown outcome of the confirmation** (finding 2). After a dropped connection or a server error the
+  screen says that we can't tell whether two-factor was turned on. If the next try finds it on, or the
+  session over, a "may be on" screen says that the recovery codes were never shown and how to get new
+  ones, instead of loading the page again without a word.
+- **Leaving the setup page** (finding 4). `useRefreshOnLeave` calls `router.refresh()` when the route is
+  hidden or unmounted after the app was removed, while recovery codes show, or after an unknown
+  confirmation. That also drops Next's back/forward cache, so Forward asks the server again. Read in
+  the Next source, not covered by a test: **check Back and Forward by hand**, from the QR step of
+  "change app" and from the recovery codes.
+- **Unknown outcome of "Get new recovery codes"** (finding 5) has its own message, because a reload can't
+  show whether the codes were replaced.

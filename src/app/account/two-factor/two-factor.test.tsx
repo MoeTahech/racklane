@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
@@ -5,10 +6,14 @@ import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMark
 import { sessionUser } from "../../../../tests/support/session-user";
 import { TwoFactorCard } from "../two-factor-card";
 import TwoFactorPage from "./page";
-import { ChangeForm, TurnOffForm, turnOffCopy } from "./manage-two-factor";
-import { AppStep, stepAfterAppChange, TwoFactorScreen } from "./two-factor-setup";
+import { ChangeForm, NewCodesForm, TurnOffForm, turnOffCopy } from "./manage-two-factor";
+import { AppStep, changedSinceRender, stepAfterAppChange, TwoFactorScreen } from "./two-factor-setup";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
+
+vi.mock("next/navigation", async (importOriginal) =>
+  (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal),
+);
 
 vi.mock("@/lib/auth/session", async () => {
   const guards = await import("@/lib/auth/guards");
@@ -17,6 +22,7 @@ vi.mock("@/lib/auth/session", async () => {
 
 afterEach(() => {
   session.user = null;
+  vi.restoreAllMocks();
 });
 
 function user(role: SessionUser["role"], twoFactorEnabled: boolean): SessionUser {
@@ -122,6 +128,66 @@ describe.each([true, false])("a step on screen, with enabled=%s from the server"
     expect(findAll(root, byTag("li")).map(textOf)).toEqual(CODES);
     expect(textOf(root).includes("Your old recovery codes no longer work.")).toBe(oldOnes);
   });
+
+  it("says two-factor may be on without the recovery codes having been shown, and what to do", () => {
+    const root = screen({ name: "may-be-on" });
+    expect(title(root)).toBe("Two-factor sign-in may be on");
+    expect(find(root, byTag("h1"))?.attrs.tabindex).toBe("-1");
+    expect(textOf(root)).toContain("The recovery codes from this setup were never shown to you. Sign in");
+    expect(textOf(root)).toContain("choose “Get new recovery codes”");
+    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Continue"]);
+  });
+});
+
+/** Only which steps need it: that leaving the screen then refreshes takes a browser. */
+describe("changedSinceRender", () => {
+  const app = { name: "app", totpURI: URI, recoveryCodes: CODES } as const;
+
+  it.each([
+    { name: "start" },
+    { name: "start", returned: true },
+    { name: "password", message: "Again.", replacing: false },
+    { ...app, replacing: false },
+  ] as const)("is false while the server's answer still holds: %j", (step) => {
+    expect(changedSinceRender(step)).toBe(false);
+  });
+
+  it.each([
+    stepAfterAppChange({ status: "app", totpURI: URI, recoveryCodes: CODES }),
+    stepAfterAppChange({ status: "removed" }),
+    { ...app, replacing: false, outcomeUnknown: true },
+    { name: "codes", recoveryCodes: CODES, after: "setup" },
+    { name: "may-be-on" },
+  ] as const)("is true once two-factor changed or may have: %j", (step) => {
+    expect(changedSinceRender(step)).toBe(true);
+  });
+});
+
+describe("confirmSetup", () => {
+  it("sends the code with a hash of the key on screen, never the key", async () => {
+    const request = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ token: "t" }));
+    // The auth client keeps the `fetch` it was created with.
+    vi.resetModules();
+    const { confirmSetup } = await import("./two-factor-setup");
+
+    await confirmSetup(KEY, "123456");
+
+    expect(request).toHaveBeenCalledOnce();
+    const [url, init] = request.mock.calls[0];
+    expect(String(url)).toMatch(/\/two-factor\/verify-totp$/);
+    expect(new Headers(init?.headers).get("x-two-factor-key-hash")).toBe(createHash("sha256").update(KEY).digest("hex"));
+    expect(init?.body).toBe(JSON.stringify({ code: "123456" }));
+    expect(JSON.stringify([String(url), [...new Headers(init?.headers)]])).not.toContain(KEY);
+  });
+});
+
+describe("NewCodesForm", () => {
+  it("says after a dropped connection that the old codes may be gone, not to reload", () => {
+    const form = NewCodesForm({ onRecoveryCodes: noop, onCancel: noop, onReload: noop });
+    expect((form.props as ComponentProps<typeof ChangeForm>).unknownMessage).toBe(
+      "We can't tell whether your recovery codes were replaced. Your old codes may no longer work, so get new ones again with a code from your authenticator app.",
+    );
+  });
 });
 
 describe("ChangeForm", () => {
@@ -178,7 +244,18 @@ describe("turning off", () => {
 });
 
 describe("app step", () => {
-  const root = renderMarkup(<AppStep totpURI={URI} replacing={false} onConfirmed={noop} onRestart={noop} onReload={noop} />);
+  const root = renderMarkup(
+    <AppStep
+      totpURI={URI}
+      replacing={false}
+      outcomeUnknown={false}
+      onOutcomeUnknown={noop}
+      onMayBeOn={noop}
+      onConfirmed={noop}
+      onRestart={noop}
+      onReload={noop}
+    />,
+  );
 
   it("shows the code to scan, and the key in groups of four", () => {
     expect(find(root, byTag("svg"))?.attrs["aria-label"]).toBe("QR code for your authenticator app");

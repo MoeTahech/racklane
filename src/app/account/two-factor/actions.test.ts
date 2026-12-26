@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHANGE_UNKNOWN_MESSAGE, RATE_LIMITED_MESSAGE } from "@/lib/auth/client-errors";
+import { CHANGE_UNKNOWN_MESSAGE, NEW_CODES_UNKNOWN_MESSAGE, RATE_LIMITED_MESSAGE } from "@/lib/auth/client-errors";
 import { auth } from "@/lib/auth/server";
 import { getSessionUser, requireRole, requireUser } from "@/lib/auth/session";
 import type { CodeMethod } from "@/lib/auth/schemas";
@@ -11,6 +11,7 @@ import { createUser } from "../../../../tests/support/factories";
 import {
   appSecret,
   Browser,
+  confirmSetup,
   createAdminWithTwoFactor,
   currentCode,
   randomIp,
@@ -222,7 +223,7 @@ describe.each(ACTIONS)("$name: the checks before the change", ({ run, during, do
 
     expect(await submit(browser, run, { code: recoveryCodes[0], method: "recovery" })).toEqual({
       status: "error",
-      message: CHANGE_UNKNOWN_MESSAGE,
+      message: during === "new_codes" ? NEW_CODES_UNKNOWN_MESSAGE : CHANGE_UNKNOWN_MESSAGE,
     });
 
     const after = await state(user.id);
@@ -400,7 +401,7 @@ describe("changing the app", () => {
       expect.objectContaining({ action: "user.two_factor_disabled", actorId: user.id, details: { reason: "change_app" } }),
     ]);
 
-    expect((await browser.post("/two-factor/verify-totp", { code: await currentCode(user.id) })).status).toBe(200);
+    expect((await confirmSetup(browser, result.totpURI, await currentCode(user.id))).status).toBe(200);
     expect(await state(user.id)).toMatchObject({
       user: { twoFactorEnabled: true },
       twoFactor: { verified: true },
@@ -416,12 +417,13 @@ describe("changing the app", () => {
     page.headers = browser.headers();
     expect(await requireRole("ADMIN")).toMatchObject({ id: user.id });
 
-    expect(await submit(browser, changeAppAction, { code: await currentCode(user.id) })).toMatchObject({ status: "app" });
+    const result = await submit(browser, changeAppAction, { code: await currentCode(user.id) });
+    if (result.status !== "app") throw new Error(`Unexpected ${result.status}`);
     page.headers = browser.headers();
     await expect(requireRole("ADMIN")).rejects.toMatchObject({ code: "TWO_FACTOR_REQUIRED" });
     expect(await requireUser()).toMatchObject({ id: user.id, twoFactorEnabled: false });
 
-    expect((await browser.post("/two-factor/verify-totp", { code: await currentCode(user.id) })).status).toBe(200);
+    expect((await confirmSetup(browser, result.totpURI, await currentCode(user.id))).status).toBe(200);
     page.headers = browser.headers();
     expect(await requireRole("ADMIN")).toMatchObject({ id: user.id });
   });

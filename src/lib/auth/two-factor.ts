@@ -1,6 +1,7 @@
 import "server-only";
 import type { BetterAuthOptions, GenericEndpointContext } from "better-auth";
 import { APIError, getSessionFromCtx } from "better-auth/api";
+import { symmetricDecrypt } from "better-auth/crypto";
 import type { TwoFactorOptions } from "better-auth/plugins/two-factor";
 import { clientIpFromHeaders } from "@/lib/client-ip";
 import { keyedHash } from "@/lib/crypto";
@@ -12,6 +13,7 @@ import {
   type TwoFactorErrorCode,
 } from "@/lib/services/two-factor";
 import { tooManyRequests } from "./api-errors";
+import { SETUP_KEY_HASH_HEADER, setupKeyHash } from "./setup-key";
 
 const ENABLE_PATH = "/two-factor/enable";
 const VERIFY_TOTP_PATH = "/two-factor/verify-totp";
@@ -103,11 +105,31 @@ function setupError(code: TwoFactorErrorCode): APIError {
   return new APIError(status, { code, message });
 }
 
-/** `getRequestIpHash()` for hooks, which get the request's headers from Better Auth. */
+/** Hooks get the request's headers from Better Auth. */
+function headersOf(ctx: GenericEndpointContext): Headers {
+  return new Headers(ctx.headers ?? ctx.request?.headers);
+}
+
+/** `getRequestIpHash()` for hooks. */
 function ipHashOf(ctx: GenericEndpointContext): string | null {
-  const headers = ctx.headers ?? ctx.request?.headers;
-  const ip = headers ? clientIpFromHeaders(new Headers(headers)) : null;
+  const ip = clientIpFromHeaders(headersOf(ctx));
   return ip ? keyedHash("ip", ip) : null;
+}
+
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/** Unpadded, as the plugin writes the key into the `otpauth:` address. */
+function base32(text: string): string {
+  const bits = Array.from(Buffer.from(text, "utf8"), (byte) => byte.toString(2).padStart(8, "0")).join("");
+  return (bits.match(/.{1,5}/g) ?? []).map((group) => BASE32_ALPHABET[parseInt(group.padEnd(5, "0"), 2)]).join("");
+}
+
+/** Compares a stored secret with the key on the screen that sent the request, which sends its hash. */
+async function isKeyOnScreen(ctx: GenericEndpointContext, encryptedSecret: string): Promise<boolean> {
+  const sent = headersOf(ctx).get(SETUP_KEY_HASH_HEADER);
+  if (!sent) return false;
+  const secret = await symmetricDecrypt({ key: ctx.context.secretConfig, data: encryptedSecret });
+  return sent === (await setupKeyHash(base32(secret)));
 }
 
 /**
@@ -131,6 +153,7 @@ export const twoFactorDatabaseHooks = {
           await completeTwoFactorSetup({
             userId: session.user.id,
             sessionId: session.session.id,
+            isKeyOnScreen: (encryptedSecret) => isKeyOnScreen(ctx, encryptedSecret),
             now: new Date(),
             ipHash: ipHashOf(ctx),
           });
