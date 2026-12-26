@@ -75,7 +75,6 @@ Edition checked against <https://top10.owasp.org/2025> on 2026-12-02.
 | Two-factor: **rotating `BETTER_AUTH_SECRET`** makes the stored secrets and recovery codes unreadable (`deploy.md` section 12) | Versioned secrets, a follow-up |
 | Two-factor: setup relies on the Better Auth plugin setting the flag through `updateUser`. The version is pinned and `two-factor.test.ts` fails if an upgrade changes it | Accepted |
 | No security alert emails (two-factor on, off or reset, recovery code used) | Follow-up |
-| The sign-in, sign-up and reset forms have no `method="post"`: a submit before their script loads puts the fields, the password too, in the address, and so in history and request logs | A separate fix |
 | Manual IDOR pass and `/security-review` | Before the production deployment |
 | Dependabot or a scheduled `npm audit` | Not planned yet |
 | The trial start IP rate limit keys on the full IPv6 address (no `/64` grouping), so one user can rotate addresses inside their range (decision 7 in `plans/deploy-tradeoffs.md`) | A later rate-limit fix |

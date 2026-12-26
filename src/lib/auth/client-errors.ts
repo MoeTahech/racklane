@@ -21,6 +21,8 @@ export function isInvalidTokenError(error: ClientError): boolean {
 
 export function describeAuthError(error: ClientError, fallback = GENERIC_ERROR_MESSAGE): string {
   if (isRateLimited(error)) return RATE_LIMITED_MESSAGE;
+  // No answer from the server (a dropped connection): a fallback would blame what was typed.
+  if (!error?.status && !error?.code) return GENERIC_ERROR_MESSAGE;
   return fallback;
 }
 

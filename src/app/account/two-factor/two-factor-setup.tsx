@@ -356,7 +356,7 @@ export function AppStep({
             </a>
           </div>
         </div>
-        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           <FormAlert tone="error">{formError}</FormAlert>
           <AppCodeField error={errors.code} />
           <SubmitButton pending={pending} size="lg">{pending ? "Turning on…" : "Turn on"}</SubmitButton>

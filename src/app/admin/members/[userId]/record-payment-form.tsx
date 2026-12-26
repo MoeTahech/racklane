@@ -54,6 +54,7 @@ export function RecordPaymentForm({ userId, plans }: { userId: string; plans: re
     <form
       id={formId}
       ref={formRef}
+      method="post"
       noValidate
       onSubmit={onSubmit}
       onReset={() => setPlanId("")}

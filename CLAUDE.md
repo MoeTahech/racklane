@@ -536,6 +536,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Validate all external input with Zod. Client forms show Zod field errors with
   `showFieldErrors(form, errors, setErrors)` from `src/lib/forms/field-errors.ts` (flushes the
   errors, then focuses the first invalid field so its error is read out).
+- A form with `onSubmit` always has `method="post"`, so a submit before its script loads can't put
+  the fields in the address (`tests/ui/form-method.test.ts`).
 - Focus after a result: when a result replaces the control the user acted on (a form that unmounts
   on success, a form swapped for an error view), focus moves to the message, never to `<body>`.
   Use `useFocusOnResult(ref, shown)` from `src/lib/forms/focus-on-result.ts`: call the returned

@@ -205,6 +205,10 @@ describe("describeAuthError", () => {
     expect(describeAuthError({ status: 400 }, "custom")).toBe("custom");
     expect(describeAuthError({ status: 400 })).toBe(GENERIC_ERROR_MESSAGE);
   });
+
+  it("never uses the fallback for an error with no status or code", () => {
+    expect(describeAuthError({}, "custom")).toBe(GENERIC_ERROR_MESSAGE);
+  });
 });
 
 describe("resetPasswordFailure", () => {

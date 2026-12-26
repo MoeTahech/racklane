@@ -7,7 +7,7 @@ import { InputField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { TextLink } from "@/components/text-link";
 import { authClient } from "@/lib/auth/client";
-import { describeAuthError } from "@/lib/auth/client-errors";
+import { authResult, describeAuthError } from "@/lib/auth/client-errors";
 import { emailOnlySchema, fieldErrors } from "@/lib/auth/schemas";
 import { showFieldErrors } from "@/lib/forms/field-errors";
 
@@ -27,10 +27,9 @@ export function ForgotPasswordForm() {
     }
     setError(undefined);
     setPending(true);
-    const { error: requestError } = await authClient.requestPasswordReset({
-      email: parsed.data.email,
-      redirectTo: "/reset-password",
-    });
+    const { error: requestError } = await authResult(
+      authClient.requestPasswordReset({ email: parsed.data.email, redirectTo: "/reset-password" }),
+    );
     setPending(false);
     if (requestError) {
       setFormError(describeAuthError(requestError));
@@ -51,7 +50,7 @@ export function ForgotPasswordForm() {
           {sent ? "If an account exists for that email, a reset link is on its way. It expires in 1 hour." : formError}
         </FormAlert>
         {sent ? null : (
-          <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+          <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
             <InputField id="email" name="email" type="email" label="Email" autoComplete="email" required error={error} />
             <SubmitButton pending={pending} size="lg">{pending ? "Sending…" : "Send reset link"}</SubmitButton>
           </form>

@@ -175,7 +175,7 @@ export function InviteForm({ membershipId, primary }: { membershipId: string; pr
   );
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
       <input type="hidden" name="membershipId" value={membershipId} />
       <InputField
         id={`invite-email-${membershipId}`}
@@ -273,7 +273,7 @@ export function FreezeRequestForm({
   }, [pending, onPendingChange]);
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
       <input type="hidden" name="membershipId" value={membershipId} />
       <div className="grid gap-3 sm:grid-cols-2">
         <InputField
