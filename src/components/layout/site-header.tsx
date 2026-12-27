@@ -48,7 +48,7 @@ async function UserNav() {
 export function SiteHeader() {
   return (
     <header className="border-b border-header-border bg-header text-header-foreground">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 md:grid md:grid-cols-[1fr_auto_1fr]">
+      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-4">
         <div className="md:justify-self-start">
           <Wordmark />
         </div>
