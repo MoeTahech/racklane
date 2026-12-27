@@ -11,6 +11,7 @@ export type MembershipErrorCode =
   | "CLOSED_FOR_TODAY"
   | "MEMBERSHIP_ENDED"
   | "NOT_EXTENDABLE"
+  | "PERIOD_CHANGED"
   | "HAS_ACTIVE_BASE"
   | "SAME_PLAN"
   | "DUPLICATE_REFERENCE"

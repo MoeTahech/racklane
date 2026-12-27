@@ -20,11 +20,12 @@ import {
   createUser,
   createYearlyPlan,
 } from "../../../../tests/support/factories";
+import { extendFromCurrentEnd } from "../../../../tests/support/memberships";
 import { sessionUser, type SessionUserRow } from "../../../../tests/support/session-user";
 import { refundPayment, voidPayment } from "./corrections";
 import { approveFreeze, requestFreeze } from "./freezes";
 import { leaveMembership, removePartner } from "./invites";
-import { createManualMembership, extendManualMembership } from "./manual";
+import { createManualMembership } from "./manual";
 import {
   MEMBERSHIP_STATUSES,
   countPendingFreezes,
@@ -507,7 +508,7 @@ describe("getMyMemberships for a former partner", () => {
     const before = await pastList();
     expect(before).toEqual([{ id: membershipId, planName: "Couples", status: "LEFT", joinedAt, endedAt: removedAt }]);
 
-    const extension = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const extension = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     expect(await pastList()).toEqual(before);
 
     const { freezeId } = await requestFreeze({ userId: owner.id, membershipId, firstDay: "2026-12-14", lastDay: "2026-12-20", category: "TRAVEL" });
@@ -542,7 +543,7 @@ describe("getMyMemberships for a former partner", () => {
 
   it("keeps the entry when a voided extension ends the membership before the day the partner left", async () => {
     const { admin, membershipId, partner } = await sharedMembership();
-    const extension = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const extension = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     vi.setSystemTime(localMidnight(2027, 1, 10));
     await leaveMembership({ userId: partner.id, membershipId });
     const before = await pastList();
@@ -610,7 +611,7 @@ describe("getMyMemberships for a former partner", () => {
 
   it("counts a seat as ended with the membership when a voided extension ends it before the partner joined", async () => {
     const { admin, member, membershipId } = await manualMembership({ plan: await createCouplesPlan() });
-    const extension = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const extension = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     const partner = await createUser();
     await createSeat(membershipId, partner.id, { role: "PARTNER", joinedAt: localMidnight(2027, 1, 10) });
     vi.setSystemTime(localMidnight(2027, 1, 15));
@@ -865,7 +866,7 @@ describe("listMemberships", () => {
 describe("getMembershipDetail", () => {
   it("offers void and full refund only on the latest valid payment", async () => {
     const { admin, membershipId, paymentId: first } = await manualMembership();
-    const { paymentId: second } = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const { paymentId: second } = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
 
     signInAs(admin);
     const corrections = async () =>
@@ -898,7 +899,7 @@ describe("getMembershipDetail", () => {
       usable: true,
       owner: { id: member.id, name: "Member" },
       currentPeriodEnd: ONE_MONTH_LATER,
-      extension: { priceCents: 3000, currency: "usd", newEnd: TWO_MONTHS_LATER },
+      extension: { priceCents: 3000, currency: "usd", currentEnd: ONE_MONTH_LATER, newEnd: TWO_MONTHS_LATER },
     });
     expect(detail?.seats).toEqual([expect.objectContaining({ role: "OWNER", user: expect.objectContaining({ id: member.id }), endedAt: null })]);
     expect(detail?.payments[0]).toMatchObject({ id: paymentId, note: "Paid at the desk", recordedByName: "Test User", voidedAt: null });
@@ -910,7 +911,7 @@ describe("getMembershipDetail", () => {
     const { admin, member, membershipId, paymentId } = await manualMembership({ plan });
     const invite = await createMembershipInvite(membershipId, member.id, { createdAt: at(-8 * DAY), expiresAt: at(-DAY) });
     const freeze = await requestFreeze({ userId: member.id, membershipId, firstDay: "2026-12-04", lastDay: "2026-12-05", category: "WORK" });
-    await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     vi.setSystemTime(DEC_4);
 
     signInAs(admin);
@@ -1025,7 +1026,7 @@ describe("getMemberDetail", () => {
       ["Basic", "ACTIVE"],
       ["Gym Trial", "CANCELLED"],
     ]);
-    expect(onBasic?.memberships[0].extension).toEqual({ priceCents: 3000, currency: "usd", newEnd: TWO_MONTHS_LATER });
+    expect(onBasic?.memberships[0].extension).toEqual({ priceCents: 3000, currency: "usd", currentEnd: ONE_MONTH_LATER, newEnd: TWO_MONTHS_LATER });
   });
 
   it("shows a partner's base as a partner seat, and ignores an open base whose period is over", async () => {
@@ -1046,7 +1047,12 @@ describe("getMemberDetail", () => {
       reason: "PARTNER_SEAT",
     });
     expect(partnerDetail?.payments).toEqual([]);
-    expect(ownerDetail?.memberships[0].extension).toEqual({ priceCents: plan.priceCents, currency: plan.currency, newEnd: expect.any(Date) });
+    expect(ownerDetail?.memberships[0].extension).toEqual({
+      priceCents: plan.priceCents,
+      currency: plan.currency,
+      currentEnd: ownerDetail?.memberships[0].currentPeriodEnd,
+      newEnd: expect.any(Date),
+    });
     expect(partnerDetail?.memberships[0]).toMatchObject({ id: membershipId, seat: { role: "PARTNER" }, extension: null });
 
     const lapsedDetail = await getMemberDetail(lapsed.id);
@@ -1101,7 +1107,7 @@ describe("listPayments", () => {
   it("totals per currency without voided payments", async () => {
     const admin = await createUser({ role: "ADMIN" });
     const usd = await manualMembership({ admin });
-    const { paymentId: refunded } = await extendManualMembership({ actorId: admin.id, membershipId: usd.membershipId, method: "WHISH" });
+    const { paymentId: refunded } = await extendFromCurrentEnd({ actorId: admin.id, membershipId: usd.membershipId, method: "WHISH" });
     const voided = await manualMembership({ admin });
     const eur = await manualMembership({ admin, plan: await createPlan({ priceCents: 2500, currency: "eur" }) });
 
@@ -1281,7 +1287,7 @@ describe("getPaymentReceipt", () => {
 
   it("reports a partial and a full refund with the amount and the day", async () => {
     const { admin, member, paymentId, membershipId } = await paidMembership();
-    const { paymentId: second } = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const { paymentId: second } = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     vi.setSystemTime(at(HOUR));
     await refundPayment({ actorId: admin.id, paymentId, amountCents: 1000, reason: "Goodwill" });
     await refundPayment({ actorId: admin.id, paymentId: second, amountCents: 3000, reason: "Moved away" });
@@ -1298,7 +1304,7 @@ describe("getPaymentReceipt", () => {
 
   it("keeps the membership's period start on an extension, so its covered days start after the previous end", async () => {
     const { admin, member, membershipId, periodStart } = await paidMembership();
-    const { paymentId } = await extendManualMembership({ actorId: admin.id, membershipId, method: "WHISH" });
+    const { paymentId } = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "WHISH" });
 
     signInAs(member);
     expect(await getPaymentReceipt(paymentId)).toMatchObject({

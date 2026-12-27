@@ -8,8 +8,12 @@ import { useMembershipForm } from "@/lib/memberships-ui/use-membership-form";
 import { extendMembershipAction } from "./actions";
 import { PaymentFields } from "./payment-fields";
 
-/** Records the payment that extends a running front-desk membership by one billing period. */
-export function ExtendForm({ membershipId }: { membershipId: string }) {
+/**
+ * Records the payment that extends a running front-desk membership by one billing period.
+ * `currentEnd` (ISO) is the period end the page shows. Every refresh passes the new one, so the
+ * next submit carries it while the typed fields stay.
+ */
+export function ExtendForm({ membershipId, currentEnd }: { membershipId: string; currentEnd: string }) {
   const { formRef, state, pending, errors, validate, submit } = useMembershipForm(extendMembershipAction, extendFormSchema);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -23,6 +27,7 @@ export function ExtendForm({ membershipId }: { membershipId: string }) {
   return (
     <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
       <input type="hidden" name="membershipId" value={membershipId} />
+      <input type="hidden" name="shownEnd" value={currentEnd} />
       <PaymentFields idPrefix={`extend-${membershipId}`} errors={errors} />
       <FormAlert tone={state.status === "error" ? "error" : "success"}>{state.message}</FormAlert>
       <div>

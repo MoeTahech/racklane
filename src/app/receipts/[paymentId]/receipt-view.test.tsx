@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { refundPayment, voidPayment } from "@/lib/services/memberships/corrections";
-import { createManualMembership, extendManualMembership } from "@/lib/services/memberships/manual";
+import { createManualMembership } from "@/lib/services/memberships/manual";
 import { resetDatabase } from "../../../../tests/support/database";
 import { createCouplesPlan, createPlan, createSeat, createUser } from "../../../../tests/support/factories";
 import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup, textOf, type MarkupElement } from "../../../../tests/support/markup";
+import { extendFromCurrentEnd } from "../../../../tests/support/memberships";
 import { sessionUser } from "../../../../tests/support/session-user";
 import ReceiptPage from "./page";
 import { ReceiptView } from "./receipt-view";
@@ -193,7 +194,7 @@ describe("receipt page", () => {
 
   it("says how much was refunded and when, in part and in full", async () => {
     const { paymentId, membershipId } = await paidMembership();
-    const { paymentId: extension } = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const { paymentId: extension } = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     await refundPayment({ actorId: admin.id, paymentId, amountCents: 1250, reason: "Goodwill" });
     await refundPayment({ actorId: admin.id, paymentId: extension, amountCents: 3000, reason: "Moved away" });
     signInAs(member);
@@ -209,7 +210,7 @@ describe("receipt page", () => {
 
   it("starts an extension's covered days the day after the previous end, like the email", async () => {
     const { membershipId } = await paidMembership();
-    const { paymentId } = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH" });
+    const { paymentId } = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH" });
     signInAs(member);
 
     expect(lines(await render(paymentId))).toContainEqual(["Covers", "3 Jan to 2 Feb 2027"]);
@@ -217,7 +218,7 @@ describe("receipt page", () => {
 
   it("shows no reference, note, recorder or reason, to an admin either", async () => {
     const { paymentId, membershipId } = await paidMembership();
-    const { paymentId: extension } = await extendManualMembership({ actorId: admin.id, membershipId, method: "CASH", reference: "TX-EXT-88" });
+    const { paymentId: extension } = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH", reference: "TX-EXT-88" });
     await voidPayment({ actorId: admin.id, paymentId: extension, reason: "Recorded twice" });
     await refundPayment({ actorId: admin.id, paymentId, amountCents: 500, reason: "Goodwill gesture" });
 

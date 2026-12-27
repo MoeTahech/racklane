@@ -42,6 +42,8 @@ const createInput = z.object({
 const extendInput = z.object({
   actorId: userIdSchema,
   membershipId: z.uuid(),
+  /** The period end the admin was shown: only compared with the stored one, never used in the calculation. */
+  shownEnd: z.date(),
   method: manualPaymentMethodSchema,
   reference: referenceSchema,
   note: noteSchema,
@@ -286,9 +288,13 @@ export async function createManualMembership(input: CreateManualMembershipInput)
  * plan interval, from its current period end to the end of the day one interval after its last day
  * (`extendPeriod`). The price comes from the plan, even if the plan is no longer active. A lapsed
  * membership is not extended (`MEMBERSHIP_ENDED`). Returns the owner's payment receipt.
+ *
+ * Each extension moves the end, so `shownEnd` accepts one extension per end the admin saw: a second
+ * tab, another admin or a retry still carries the old end and is refused with `PERIOD_CHANGED`,
+ * under the locks and before any write.
  */
 export async function extendManualMembership(input: ExtendManualMembershipInput): Promise<ManualExtensionResult> {
-  const { actorId, membershipId, ipHash, ...fields } = extendInput.parse(input);
+  const { actorId, membershipId, shownEnd, ipHash, ...fields } = extendInput.parse(input);
   const now = new Date();
 
   try {
@@ -301,15 +307,17 @@ export async function extendManualMembership(input: ExtendManualMembershipInput)
       requireActiveAdmin(users, actorId);
       const owner = requireActiveUser(users, ownerId);
 
-      await endOverdueMemberships(tx, ownerId, now, "manual_extend");
       const membership = await lockMembership(tx, membershipId);
       if (isEnded(membership) || isOverdue(membership, now)) throw new MembershipError("MEMBERSHIP_ENDED");
       if (membership.source !== "MANUAL" || membership.plan.billing !== "RECURRING") {
         throw new MembershipError("NOT_EXTENDABLE");
       }
+      const previousEnd = membership.currentPeriodEnd;
+      if (shownEnd.getTime() !== previousEnd.getTime()) throw new MembershipError("PERIOD_CHANGED");
       await assertReferenceUnused(tx, fields);
 
-      const previousEnd = membership.currentPeriodEnd;
+      await endOverdueMemberships(tx, ownerId, now, "manual_extend");
+
       const clock = await getGymClock(tx);
       const period = extendPeriod(membership.plan, previousEnd, clock);
 

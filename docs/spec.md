@@ -305,6 +305,14 @@ Admins can record payments made outside Stripe.
   is still running (`now < currentPeriodEnd`). The new period starts at the current
   period end, so coverage has no gaps. A plan that is no longer active can still be
   extended, at its current price.
+- An extension is recorded only once. The extend form sends the period end the admin was
+  shown, and the server compares it with the stored end under the row locks, before it
+  writes anything. If the end has moved since (a second tab, another admin, a retry after a
+  lost connection, an approved freeze), nothing is recorded and no email is sent: the admin
+  is told the end date has changed, the page refreshes to show the new one, and what they
+  typed stays. A missing or malformed value is refused too. The value is only compared; the
+  new period is always worked out from the stored end. A second, intended extension from the
+  refreshed form works.
 - Manual extensions add months from the current end, not from the start date, so a
   month-end start clamps once and stays there (31 Jan -> 28 Feb -> 28 Mar). This is
   accepted; Stripe billing anchors come in milestone 2b.

@@ -13,10 +13,13 @@ import {
   createOwnedMembership,
   createPlan,
   createSeat,
+  createThreeMonthPlan,
   createUser,
 } from "../../../../tests/support/factories";
 import { expectMembershipError } from "../../../../tests/support/membership-errors";
+import { extendFromCurrentEnd } from "../../../../tests/support/memberships";
 import { MembershipError } from "./errors";
+import { approveFreeze } from "./freezes";
 import {
   createManualMembership,
   extendManualMembership,
@@ -63,8 +66,9 @@ function record(
   return createManualMembership({ actorId: admin.id, userId: member.id, planId: plan.id, method: "CASH", ipHash: "ip", ...overrides });
 }
 
+/** From the stored end, unless `overrides` holds the `shownEnd` of an older page. */
 function extend(admin: { id: string }, membershipId: string, overrides: Partial<ExtendManualMembershipInput> = {}) {
-  return extendManualMembership({ actorId: admin.id, membershipId, method: "CASH", ipHash: "ip", ...overrides });
+  return extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "CASH", ipHash: "ip", ...overrides });
 }
 
 function openBases(userId: string) {
@@ -763,8 +767,99 @@ describe("extendManualMembership", () => {
     for (const actor of [member, await createUser({ role: "ADMIN", twoFactorEnabled: false })]) {
       await expectMembershipError(extend(actor, created.membershipId), "ACTOR_NOT_ADMIN");
     }
-    await expectMembershipError(extend(admin, MISSING_ID), "MEMBERSHIP_NOT_FOUND");
+    await expectMembershipError(extend(admin, MISSING_ID, { shownEnd: ONE_MONTH_LATER }), "MEMBERSHIP_NOT_FOUND");
     await expectMembershipError(extend(admin, created.membershipId, { reference: "CASH-1" }), "DUPLICATE_REFERENCE");
     expect(await db.payment.count()).toBe(1);
+  });
+
+  describe("the shown end", () => {
+    // A second and a third monthly period, at closing time on 2 February and 2 March 2027.
+    const TWO_MONTHS_LATER = new Date("2027-02-02T20:00:00.000Z");
+    const THREE_MONTHS_LATER = new Date("2027-03-02T20:00:00.000Z");
+
+    it.each(["one admin", "two admins"])("records one payment and one period for two calls at the same moment by %s", async (who) => {
+      const { admin, member } = await people();
+      const other = who === "two admins" ? await createUser({ role: "ADMIN" }) : admin;
+      const { membershipId } = await record(admin, member, await createPlan());
+
+      const results = await Promise.allSettled([
+        extend(admin, membershipId, { shownEnd: ONE_MONTH_LATER }),
+        extend(other, membershipId, { shownEnd: ONE_MONTH_LATER }),
+      ]);
+
+      expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+      const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+      expect(rejected?.reason).toBeInstanceOf(MembershipError);
+      expect(rejected?.reason).toMatchObject({ code: "PERIOD_CHANGED" });
+      expect((await getMembership(membershipId)).currentPeriodEnd).toEqual(TWO_MONTHS_LATER);
+      expect(await db.payment.count({ where: { membershipId } })).toBe(2);
+      expect(await auditRows("membership.extended")).toHaveLength(1);
+    });
+
+    it("refuses a retry with the old end, even with the same reference, and writes nothing", async () => {
+      const { admin, member } = await people();
+      const { membershipId } = await record(admin, member, await createPlan());
+      const attempt = { shownEnd: ONE_MONTH_LATER, method: "WHISH", reference: "WH-9" } as const;
+      await extend(admin, membershipId, attempt);
+      const before = { membership: await getMembership(membershipId), payments: await db.payment.count(), audits: await db.auditLog.count() };
+
+      await expectMembershipError(extend(admin, membershipId, attempt), "PERIOD_CHANGED");
+
+      expect({ membership: await getMembership(membershipId), payments: await db.payment.count(), audits: await db.auditLog.count() }).toEqual(before);
+    });
+
+    it("records a second extension that carries the new end", async () => {
+      const { admin, member } = await people();
+      const { membershipId } = await record(admin, member, await createPlan());
+
+      const first = await extend(admin, membershipId, { shownEnd: ONE_MONTH_LATER });
+      const second = await extend(admin, membershipId, { shownEnd: first.newEnd });
+
+      expect(second).toMatchObject({ previousEnd: TWO_MONTHS_LATER, newEnd: THREE_MONTHS_LATER });
+      expect((await getMembership(membershipId)).currentPeriodEnd).toEqual(THREE_MONTHS_LATER);
+      expect(await db.payment.count({ where: { membershipId } })).toBe(3);
+    });
+
+    it("refuses the end from before an approved freeze, and accepts the shifted one", async () => {
+      const { admin, member } = await people();
+      const { membershipId, periodEnd } = await record(admin, member, await createThreeMonthPlan());
+      // 7 days from local midnight on 4 December.
+      const freeze = await createFreeze(membershipId, member.id, {
+        startsAt: new Date("2026-12-03T22:00:00.000Z"),
+        endsAt: new Date("2026-12-10T22:00:00.000Z"),
+      });
+      await approveFreeze({ actorId: admin.id, freezeId: freeze.id, ipHash: "ip" });
+      const shiftedEnd = new Date("2027-03-09T20:00:00.000Z");
+      expect((await getMembership(membershipId)).currentPeriodEnd).toEqual(shiftedEnd);
+
+      await expectMembershipError(extend(admin, membershipId, { shownEnd: periodEnd }), "PERIOD_CHANGED");
+      expect((await getMembership(membershipId)).currentPeriodEnd).toEqual(shiftedEnd);
+      expect(await db.payment.count()).toBe(1);
+
+      await expect(extend(admin, membershipId, { shownEnd: shiftedEnd })).resolves.toMatchObject({ previousEnd: shiftedEnd });
+    });
+
+    it("refuses any other end, later ones and a millisecond's difference too", async () => {
+      const { admin, member } = await people();
+      const { membershipId } = await record(admin, member, await createPlan());
+
+      for (const shownEnd of [new Date(ONE_MONTH_LATER.getTime() - 1), new Date(ONE_MONTH_LATER.getTime() + 1), TWO_MONTHS_LATER]) {
+        await expectMembershipError(extend(admin, membershipId, { shownEnd }), "PERIOD_CHANGED");
+      }
+      expect((await getMembership(membershipId)).currentPeriodEnd).toEqual(ONE_MONTH_LATER);
+      expect(await db.payment.count()).toBe(1);
+    });
+
+    it("refuses a missing or malformed end", async () => {
+      const { admin, member } = await people();
+      const { membershipId } = await record(admin, member, await createPlan());
+
+      for (const shownEnd of [undefined, null, "2027-01-02T20:00:00.000Z", new Date(Number.NaN)]) {
+        const input = { actorId: admin.id, membershipId, method: "CASH", shownEnd } as ExtendManualMembershipInput;
+        await expect(extendManualMembership(input)).rejects.toBeInstanceOf(ZodError);
+      }
+      expect((await getMembership(membershipId)).currentPeriodEnd).toEqual(ONE_MONTH_LATER);
+      expect(await db.payment.count()).toBe(1);
+    });
   });
 });

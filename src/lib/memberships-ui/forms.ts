@@ -95,8 +95,14 @@ export const recordPaymentFormSchema = z.object({
   confirmSwitch: flagField,
 });
 
+/** The period end the extend form was rendered with, exactly as `toISOString()` writes it. */
+const shownEndField = z.iso
+  .datetime({ precision: 3, error: "This page is out of date, so nothing was recorded. Reload the page and try again." })
+  .transform((value) => new Date(value));
+
 export const extendFormSchema = z.object({
   membershipId: idField,
+  shownEnd: shownEndField,
   method: methodField,
   reference: referenceSchema,
   note: noteSchema,

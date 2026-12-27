@@ -13,9 +13,10 @@ import {
   createUser,
 } from "../../../../tests/support/factories";
 import { expectMembershipError } from "../../../../tests/support/membership-errors";
+import { extendFromCurrentEnd } from "../../../../tests/support/memberships";
 import { refundPayment, voidPayment, type RefundPaymentInput, type VoidPaymentInput } from "./corrections";
 import { approveFreeze, requestFreeze } from "./freezes";
-import { createManualMembership, extendManualMembership } from "./manual";
+import { createManualMembership } from "./manual";
 import { remainingUsableMs } from "./rules";
 
 const HOUR = 3_600_000;
@@ -66,7 +67,7 @@ async function extendedMembership(reference = "WH-1", plan?: { id: string }) {
   const member = await createUser();
   plan ??= await createPlan({ priceCents: 3000 });
   const created = await createManualMembership({ actorId: admin.id, userId: member.id, planId: plan.id, method: "CASH" });
-  const extension = await extendManualMembership({ actorId: admin.id, membershipId: created.membershipId, method: "WHISH", reference });
+  const extension = await extendFromCurrentEnd({ actorId: admin.id, membershipId: created.membershipId, method: "WHISH", reference });
   return { admin, member, membershipId: created.membershipId, first: created.paymentId, second: extension.paymentId };
 }
 
@@ -382,12 +383,12 @@ describe("voidPayment", () => {
   it("frees the method and reference for a new payment", async () => {
     const { admin, membershipId, second } = await extendedMembership();
     await expectMembershipError(
-      extendManualMembership({ actorId: admin.id, membershipId, method: "WHISH", reference: "WH-1" }),
+      extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "WHISH", reference: "WH-1" }),
       "DUPLICATE_REFERENCE",
     );
 
     await voidIt(admin, second);
-    const again = await extendManualMembership({ actorId: admin.id, membershipId, method: "WHISH", reference: "WH-1" });
+    const again = await extendFromCurrentEnd({ actorId: admin.id, membershipId, method: "WHISH", reference: "WH-1" });
 
     expect(again.newEnd).toEqual(TWO_MONTHS_LATER);
     expect(await db.payment.count({ where: { method: "WHISH", reference: "WH-1" } })).toBe(2);

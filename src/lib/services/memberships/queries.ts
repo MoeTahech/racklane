@@ -159,12 +159,23 @@ async function creditBalances(memberships: readonly { id: string; plan: Pick<Pla
   return (membershipId: string): number | null => (ids.includes(membershipId) ? (byId.get(membershipId) ?? 0) : null);
 }
 
-export type ExtensionPreview = { priceCents: number; currency: string; newEnd: Date };
+export type ExtensionPreview = {
+  priceCents: number;
+  currency: string;
+  /** The end `newEnd` starts from; the extend form sends it back as `shownEnd`. */
+  currentEnd: Date;
+  newEnd: Date;
+};
 
 /** What `extendManualMembership` would charge and the end it would set, or null when it can't extend. */
 function extensionPreview(m: StatefulMembership, clock: GymClock, now: Date): ExtensionPreview | null {
   if (m.source !== "MANUAL" || m.plan.billing !== "RECURRING" || !isRunning(m, now)) return null;
-  return { priceCents: m.plan.priceCents, currency: m.plan.currency, newEnd: extendPeriod(m.plan, m.currentPeriodEnd, clock).end };
+  return {
+    priceCents: m.plan.priceCents,
+    currency: m.plan.currency,
+    currentEnd: m.currentPeriodEnd,
+    newEnd: extendPeriod(m.plan, m.currentPeriodEnd, clock).end,
+  };
 }
 
 // ─── Effective-status filters (SQL twins of the rules) ───────────────────────

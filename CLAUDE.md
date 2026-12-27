@@ -225,7 +225,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   copy in `messages.ts` says "try again tomorrow" because every membership limit is per day); `errors.ts` `MembershipError(code, details?)` and
   `toMembershipError`, which maps backstop unique-index violations to domain codes;
   `schemas.ts` shared Zod schemas (`noteSchema`/`reasonSchema`: trimmed, max 500, no email
-  or URL; `referenceSchema`, `manualPaymentMethodSchema`); `manual.ts` manual create/extend;
+  or URL; `referenceSchema`, `manualPaymentMethodSchema`); `manual.ts` manual create/extend
+  (`extendManualMembership` needs `shownEnd`, the period end the admin saw: `extension.currentEnd` of
+  the read model, sent as a hidden field. It is compared with the stored end under the locks, before
+  any write, and never used in the calculation; a different end is `PERIOD_CHANGED`, so a second tab,
+  another admin or a retry can't record the extension twice, and the action refreshes the page. Tests
+  extend with `extendFromCurrentEnd` from `tests/support/memberships.ts`);
   `corrections.ts` void and manual refund of manual payments (`correctionOptions` reports which
   corrections a payment accepts); `freezes.ts` request, approve,
   reject, cancel (a request spends the `freezeRequest` limit, 10 a day per user, before its

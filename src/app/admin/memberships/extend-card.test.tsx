@@ -4,7 +4,12 @@ import { ExtendCard } from "./extend-card";
 
 vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
 
-const EXTENSION = { priceCents: 3000, currency: "USD", newEnd: new Date("2027-01-02T08:00:00.000Z") };
+const EXTENSION = {
+  priceCents: 3000,
+  currency: "USD",
+  currentEnd: new Date("2026-12-02T08:00:00.000Z"),
+  newEnd: new Date("2027-01-02T08:00:00.000Z"),
+};
 
 function title(headingLevel?: 2 | 3) {
   const root = renderMarkup(

@@ -154,12 +154,26 @@ describe("recordPaymentFormSchema", () => {
 });
 
 describe("extendFormSchema", () => {
+  const base = { membershipId: ID, method: "WHISH", reference: "W-1", note: "Second month" };
+
   it("parses the extension fields", () => {
-    expect(parseForm(extendFormSchema, form({ membershipId: ID, method: "WHISH", reference: "W-1", note: "Second month" }))).toEqual({
+    const shownEnd = "2026-12-27T20:00:00.000Z";
+    expect(parseForm(extendFormSchema, form({ ...base, shownEnd }))).toEqual({
       success: true,
-      data: { membershipId: ID, method: "WHISH", reference: "W-1", note: "Second month" },
+      data: { ...base, shownEnd: new Date(shownEnd) },
     });
   });
+
+  it.each([undefined, "", "soon", "2026-12-27", "1798401600000", "2026-02-30T20:00:00.000Z", "2026-12-27T20:00:00.000", "2026-12-27T20:00:00.000+02:00"])(
+    "refuses the missing or malformed shown end %j",
+    (shownEnd) => {
+      const fields: Record<string, string> = shownEnd === undefined ? base : { ...base, shownEnd };
+      expect(parseForm(extendFormSchema, form(fields))).toEqual({
+        success: false,
+        fieldErrors: { shownEnd: "This page is out of date, so nothing was recorded. Reload the page and try again." },
+      });
+    },
+  );
 });
 
 describe("refundFormSchema", () => {
