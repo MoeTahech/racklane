@@ -456,6 +456,8 @@ Admin access needs two-factor sign-in (plan `plans/admin-2fa.md`, risks in `secu
 
 ### Rollout
 
+Done on staging on 2026-12-26.
+
 The deploy that carries it closes the admin pages to every admin until they set it up. Members
 notice nothing, the migration only adds, and there is no new variable.
 

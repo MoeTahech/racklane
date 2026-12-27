@@ -695,10 +695,10 @@ In this order:
    staging checks follow the merge (`docs/deploy.md` section 7, and `CRON_SECRET` must be set in
    Vercel before it).
 8. **Security before production** (baseline in `docs/plans/security-baseline.md`, gaps in
-   `docs/security.md`): admin two-factor authentication (own PR; code done, plan in
-   `docs/plans/admin-2fa.md`; the rollout on staging is in `docs/deploy.md` section 12), a
-   manual access check (IDOR) of the actions, read models, pages and routes (done 2026-12-26), and
-   a `/security-review` of the branch.
+   `docs/security.md`). Done (2026-12-27): admin two-factor authentication (plan in
+   `docs/plans/admin-2fa.md`), set up on staging on 2026-12-26 (`docs/deploy.md` section 12); a
+   manual access check (IDOR) of the actions, read models, pages and routes (2026-12-26); and a
+   security review of the whole app, with its findings fixed in PRs #40, #41, #42 and #43.
 9. **Logo and landing page**, then the **production deployment** on the real domain. Before
    the launch, run the accessibility checks deferred from step 6: NVDA and TalkBack runs,
    Windows High Contrast by hand, invite accept with JavaScript off, submitting an invalid
