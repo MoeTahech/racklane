@@ -323,6 +323,11 @@
     background-color: Highlight;
     border-color: Highlight;
   }
+
+  /* SVG fills aren't forced, so the brand orange could be faint on the user's Canvas: one text colour. */
+  [data-slot="logo-mark"] * {
+    fill: currentColor;
+  }
 }
 
 /*

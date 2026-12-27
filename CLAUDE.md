@@ -543,8 +543,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   path, e.g. `/account` vs `/account/membership`; `inSheet: false` keeps an item out of the phone
   menu), the link styles (`navLinkVariants`: `pill`, `sidebar`, `sheet`) and `NAV_ICONS` (every
   item names its icon; only the phone menu shows them). `APP_NAME_PARTS` in `brand.ts` is the
-  name's source and `APP_NAME` its join; `Wordmark` draws the parts as two spans (the second
-  `text-primary`) in a home link whose text is the whole name. `SiteHeader` (near-black bar; user
+  name's source and `APP_NAME` its join; `Wordmark` is a home link that draws `LogoMark` in
+  place of the first letter, then the rest of the parts (the second `text-primary`), all `aria-hidden`
+  next to the whole name in `sr-only` text; the mark is a drawn R, so a test fails if `APP_NAME` starts
+  with another letter. `LogoMark` is an inline SVG with the detailed dumbbell (`label` where no name
+  stands next to it); only the icon files in `src/app/` use the simpler one. `SiteHeader` (near-black bar; user
   part behind `<Suspense>` via `getCurrentUser()`): from `md` a grid of wordmark, a centered pill
   `<nav aria-label="Main">` (`MAIN_NAV`, active item a filled pill) and `AccountPill` (decorative
   `InitialsAvatar` + `shortName`, from `src/lib/display-name.ts`; Account is not in the center
