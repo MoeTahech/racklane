@@ -1,0 +1,256 @@
+# Plan: Public landing page
+
+Branch: `feat/landing-page`, from `main` at `560a6db` (PR #45 merged). Going-live step 9 in
+`docs/spec.md` ("Logo and landing page"). Approved 2026-12-28.
+
+Researched against the Next.js 16.4.6 docs in `node_modules/next/dist/docs/` (`use cache`,
+`use cache: remote`, `cacheLife`, `connection`, `io`, Image, `opengraph-image`, "Preserving UI
+state"), the Next source, and Vercel's Runtime Cache and Image Optimization limits.
+
+## Context
+
+`/` is a headline, one sentence and two buttons, and it promises phone check-in and class booking, which
+don't exist. This PR replaces it with the decided design in `design-kit/landing/` (ignored by Git
+through `.git/info/exclude`): opening, "Pick your spot", "Build your plan" with the Day Pass strip,
+the membership story, the ending and a small footer. The reference is a picture of the result: we
+rebuild it with our components and tokens. No new dependency, no migration.
+
+## Decisions
+
+### Data
+
+| # | Decision |
+|---|---|
+| 1 | **No database at build time.** Each component that needs plans or hours sits in its own `<Suspense>` and starts with `await connection()`, before the cached read. `connection()`, not `io()`: it waits for a real visit, so a prefetch of `/` doesn't query either. The rest of the page is in the static shell. **Proof:** a build with `DATABASE_URL` at `127.0.0.1:1` (step 5). CI's `check` job has no Postgres, so it repeats the proof on every PR. |
+| 2 | **Fallbacks have the final size** because they are the same components with no data: the pass with empty values, the segments as plain text, the hours row with reserved lines (1 from `md`, 3 on phones). |
+| 3 | **Read model:** new `src/lib/services/memberships/public-offer.ts`. A separate file, so "every function in `queries.ts` checks the user first" stays true. `readPublicOffer()` returns only `plans`, `dayPassCents`, `timeZone` and `openingHours: { weekday, opensAtMin, closesAtMin }[]` (through `getGymClock`). One plan is `{ name, classAccess, intervalMonths, priceCents, maxMembers, maxFreezeDaysPerYear }`; its type is defined in `plan-builder.ts` (client-safe) and the read model returns it. **The query does the filtering and the ordering:** active, `BASE`, `RECURRING`, open access, not a trial, in USD, for 1 or 2 people, classes `NONE` or `UNLIMITED`; ordered by `sortOrder`, then name. It selects no id, slug, Stripe field or description, reads no user or session, and takes no arguments, so a visitor can't create new cache entries. |
+| 4 | **Cache:** `getPublicOffer()` wraps it with `"use cache: remote"`, `cacheLife("hours")` and `cacheTag("public-offer")`. Plain `use cache` is per instance memory on Vercel, so it could still mean one query per visit; `remote` uses Vercel's Runtime Cache, shared by all instances in `fra1`. Result: about one read of the three tables per hour, however many visits. After an hour the next visitor gets the cached copy while it refreshes; after a day without visits it reloads first. A deploy starts empty. Locally it is in memory. |
+| 5 | **Staleness is accepted.** Nothing in the app edits plans or hours yet, so a change made in SQL shows within an hour of traffic, a day at most. A future plan editor calls `updateTag("public-offer")`. The front desk always charges the database price. |
+| 6 | **A failed read is never cached, and its details never reach the logs.** Next logs an error thrown inside a `use cache` function in full in production, and Prisma's message can contain the database host. Outside the cache only a generic "Error" arrives, so a wrapper there can't log the class. So `getPublicOffer()` catches inside the cached function and throws a new plain `Error("[landing] offer not loaded: <error class>")`, without `cause`. Next logs that one, also when a background refresh fails. A small wrapper outside (`loadPublicOffer()`) only returns null and logs nothing. If a background refresh fails, the last good copy stays. With no copy, visitors see the fallback for up to 8 s (the connection timeout), then the message in decision 8. |
+
+### Plans and prices
+
+| # | Decision |
+|---|---|
+| 7 | **Choices come from the plans,** in pure functions in `src/lib/memberships-ui/plan-builder.ts`. They take the read model's list as it is, already filtered and ordered (decision 3), and don't check it again: the first plan that matches a choice wins. Lengths are the intervals that exist (1, 3 and 12 in the seed). Start: one person, gym floor, 3 months. The pass title is the 1-month plan's name ("Basic"), else the plan's own name. |
+| 8 | **Missing plans.** An option with no plan for the current choice stays visible but disabled; this is what makes Couples monthly only, with no special case. The wanted length is kept, so going back to "Just me" restores it. No plan at all, or a failed read: "Ask at the front desk for our plans and prices." in the same space, with the account button. Day Pass inactive: no strip. Failed read: the strip without a price. |
+| 9 | **Integer cents.** Monthly price = total / months, rounded **up** to the cent, so it is never understated. Saving = whole percent against the 1-month plan with the same choices, rounded **down**, shown from 1%. The exact total is always shown. The seed gives 10% and 20%. |
+| 10 | **`formatDollars(cents)`** in `money.ts`: `$27`, `$27.50`, `$1,200`. Integer check as in `formatMoney`, which doesn't change. The line under the choices always says "Prices are in US dollars." followed by "You pay at the front desk.", or for two people "Couples plans are paid month by month." |
+| 11 | **The example receipt's $81 also comes from the offer** (one person, gym floor, 3 months), and is left out when that plan is missing. |
+
+### Open or closed
+
+| # | Decision |
+|---|---|
+| 12 | **Pure rule** `openingStatus(now, { timeZone, openingHours })` in new `src/lib/opening-hours.ts` (client-safe, built on `zonedParts` and `localMinutes`): open when `opens <= minute < closes` on the local weekday. Texts: "Open now, until 23:00", "Closed now, opens at 06:00" (later today or tomorrow), "Closed now, opens Monday at 06:00" (further away). Closing at 1440 reads "until midnight"; days that join at midnight count as one opening; all week 0 to 1440 is "Open 24 hours". `openingHoursLines` groups equal neighbouring days ("Monday to Saturday 06:00 to 23:00"). No hours: "Ask at the front desk for our opening hours." |
+| 13 | **No mismatch, no stale tab.** The server passes its current minute as a prop. The client reads the time through `useSyncExternalStore`: the server snapshot is that prop, so hydration matches, then it switches to the browser's minute. It updates every 30 s and on `visibilitychange`. A hidden `<Activity>` stops the timer and coming back refreshes it. |
+
+### Page and header
+
+| # | Decision |
+|---|---|
+| 14 | **Route group `src/app/(landing)/`** holds the page, its sections, photos and `opengraph-image.jpg`. The URL stays `/`. In `src/app/` itself, the image would become the preview of every page, member and invite pages included. |
+| 15 | **One `SiteHeader`, switched by a marker.** Inside `<header>`, behind `<Suspense fallback={null}>`, a client `HeaderLook` renders `<span hidden data-header-look="top\|scrolled">` only when `usePathname() === "/"`. The header styles itself with its own `has-[[data-header-look]]` classes. This isn't the `body:has(...)` the owner ruled out: the marker belongs to the root layout, which is never hidden, and it goes when the path changes. On other pages nothing is rendered, so their markup stays the same. The marker is in `/`'s static shell, so the look doesn't flash. |
+| 16 | **Bar behaviour:** `absolute` at first, `fixed` once the script runs, so without JavaScript it scrolls away instead of covering text. Past 60 px it shrinks to 740 px on `header`. Signed out, from `md`: The gym, Plans, Membership, then Sign in and Join. Signed in: today's nav. Focusable elements and sections get a scroll margin, so the bar never hides focus. |
+| 17 | **Signed-in visitors:** `LandingActions` (`getCurrentUser()` behind `<Suspense>`) is used in the opening, pass and ending. Signed in, it is one "Go to your account" link. The fallback stays empty at the same height, so no wrong button flashes. "See plans" is static. |
+| 18 | **Without JavaScript,** streamed content never appears: React needs a script to put it in place. So the fallbacks carry `<noscript>`: Create an account and Sign in, the header links (only on `/`), "Turn on JavaScript to see our prices, or ask at the front desk.", and the same for the hours. Real prices can't show without JavaScript unless the whole page became dynamic. |
+
+### Look
+
+| # | Decision |
+|---|---|
+| 19 | **Tokens,** the same in `:root` and `.dark` (the contrast test needs both; nothing sets `.dark`): `landing` #111113, `-foreground` #ffffff, `-muted` #c4c4cb, `-surface` #1b1b1f, `-border` #3a3a41, `-accent` #ff8a57, `-photo` #737373, `-hover` #ffd2ba, `-open` #4ade80, `-ice` #7dd3fc, `-pass-1..3` #8a2a12 #4b1a1d #1a1517, `-lane-1..5` #ff8c42 #ffb878 #e84018 #ff543c #ffffff, `-glow-1..3` #ff5c1e #c81846 #ffa03c. `primary`, `ring`, `header-*`, `card` and the status tokens are reused. The canvas reads its colours with `getComputedStyle`. |
+| 20 | **Text over photos.** `landing-photo` is the lightest grey allowed behind text; white on it is 4.74:1 and is in the contrast test. Shades are gradients of `landing`. Step 11 measures the real pixels behind the text against it. Small text over photos is white: the reference's #ececef is only 4.02:1 there. |
+| 21 | **`DisplayTitle`** (`src/components/display-title.tsx`): `as` (`h1`, `h2`, `h3`, `span`) and `size` (`hero`, `ending`, `section`, `item`). It is the one new user of `display-heading`, for the landing page only; CLAUDE.md records it. Figures use `StatValue` with a new `xl` size and `inherit` tone. |
+| 22 | **Shared pieces:** `Button` gets a `landing-outline` variant and an `xl` size (54 px); new `SegmentedControl` (native radios in a `fieldset`). Badges are `StatusBadge`. |
+| 23 | **Photos:** `next/image`, static imports, `fill` inside boxes with a fixed size, and `sizes` per photo. Only the opening's man (`loading="eager"`, `fetchPriority="high"`) and the 13 KB wall behind him load first; the rest are lazy. The man has alt text, the others `alt=""`. Everything is same-origin, so the CSP doesn't change. |
+
+### Motion
+
+| # | Decision |
+|---|---|
+| 24 | **Opening (the owner's answer, 2026-12-28): no text entrance.** Headline, text, buttons and man are visible from the first paint. When the script starts, the lanes fade in and the layers follow scroll and pointer. |
+| 25 | **Other entrances** are set by the script, only on blocks still below the viewport, so nothing visible disappears. |
+| 26 | **`LightLanes`:** one client component on `<canvas aria-hidden>`, used twice (`shape="opening"\|"ending"`). One shared `requestAnimationFrame` loop (`frame-loop.ts`) also drives parallax and card tilt. It runs only while a subscriber is on screen, the tab is visible and motion is allowed. Pixel ratio at most 1.5. Cleanup, which a hidden `<Activity>` triggers too, cancels the frame, observers and listeners and sets the canvas to 0 x 0. Reduced motion draws one still frame, redrawn on resize. |
+| 27 | **Smooth section scrolling** is set on `<html>` by the landing page's client component, with `data-scroll-behavior="smooth"` so Next turns it off for route changes, and removed in cleanup. |
+| 28 | **Story:** the server sends a plain `<ol>` of four steps, each with heading, text, photo and example card. The script pins it only when motion is allowed and the window is at least 768 x 500, or at least 620 high when narrower. So 870 x 530 is pinned as in the reference, while phones in landscape and 1440 x 900 at 200% zoom get the list. |
+| 29 | **Story, accessibility.** Pinning only restyles the same elements; no text gets `visibility: hidden`, so a screen reader always reads all four steps in order. Pinned headings hold a button that scrolls to the step, also on keyboard focus. Every card shows "Example". Its dates have no year, so they don't age. |
+| 30 | **Panels:** four buttons with `aria-pressed`; hover, focus or click opens one. The script hides the closed panels' text only visually. Phones get the swipe row with all text shown. |
+
+### Text and preview
+
+| # | Decision |
+|---|---|
+| 31 | **Text** follows the reference, which mentions neither check-in nor booking. "Gym floor and classes" and "Classes: Unlimited" stay: they describe the plan, and nothing says you can book. New layout description: "Memberships with a free first day, freezes on longer plans, and every receipt in your account." The footer keeps "Prototype with sample prices and hours. Photos: Unsplash and Pexels." |
+| 32 | **Link preview:** `opengraph-image.jpg` with `opengraph-image.alt.txt` (without the app name: the app-name test doesn't scan `.txt` files), and `openGraph` on the page (title "Train today. First day free.", description, `siteName: APP_NAME`). `metadataBase` in the root layout is `env.BETTER_AUTH_URL`, so the image URL is right on each deployment. The tab title stays the app name. Staging protection and `noindex` don't change, so outside services can't fetch a staging preview; we check the tags and image signed in. |
+
+## Files
+
+- New in `src/app/(landing)/`: `page.tsx` and `landing-actions.tsx` (moved from `src/app/`, with the
+  test), `opening.tsx`, `opening-status.tsx`, `gym-panels.tsx`, `plans-section.tsx`,
+  `plan-builder.tsx`, `plan-pass.tsx`, `membership-story.tsx`, `ending.tsx`, `landing-footer.tsx`,
+  `light-lanes.tsx`, `frame-loop.ts`, `landing-motion.tsx`, `photos/` (with `SOURCES.md`),
+  `opengraph-image.*`.
+- New shared: `src/components/{display-title,segmented-control}.tsx`,
+  `src/components/layout/header-look.tsx`, `src/lib/opening-hours.ts`,
+  `src/lib/memberships-ui/plan-builder.ts`, `src/lib/services/memberships/public-offer.ts`.
+- Changed: `src/lib/{money,time}.ts`, `src/app/{layout.tsx,globals.css}`,
+  `src/components/layout/{site-header,signed-out-links}.tsx`, `src/components/ui/button.tsx`,
+  `src/components/stat-tile.tsx`.
+- Reused: `Main`, `LogoMark`, `Wordmark`, `StatusBadge`, `getGymClock`, `zonedParts`,
+  `localMinutes`, `renderMarkup`, `renderServerMarkup`.
+
+## Steps
+
+One step per conversation. Each step runs `npx tsc --noEmit`, `npm run lint` and only the test files
+it touched (in PowerShell), then **stops before committing**. After adding or moving a route, run
+`npx next typegen` first. The owner runs the full suite and one build before the push.
+
+### Step 1: docs. **Sonnet**
+- Save this plan. `docs/spec.md`: a "Landing page" section (sections, data rules, what it may
+  promise) and a link from Going live step 9.
+- Tests: none.
+
+### Step 2: pure helpers. **Sonnet** (rules are fixed in decisions 7 to 10 and 12)
+- `formatDollars`; a minutes-to-`HH:MM` helper in `time.ts`; `opening-hours.ts`; `plan-builder.ts`,
+  which also defines the type of one plan (decision 3).
+- `money.test.ts`: whole dollars, cents, thousands, 0, non-integer refused; `formatMoney` unchanged.
+- `opening-hours.test.ts`, in Beirut time: Monday 05:59, 06:00, 22:59, 23:00; Saturday 23:30 opens
+  at 08:00; Sunday 07:59, 20:00, 23:30; Monday 00:00; closing at midnight; joined days; a closed day;
+  no hours; both clock changes; a host in another time zone; grouped lines.
+- `plan-builder.test.ts`: all 8 seed combinations (name, monthly, total, saving, classes, freeze days);
+  Couples 3 and 12 months disabled; the kept length; a missing plan; a 6-month plan; two plans for
+  one choice (the first in the list wins); uneven division; no plans.
+
+### Step 3: public read model. **Opus** (public, cached, no auth)
+- `public-offer.ts` (decisions 3, 4 and 6).
+- `public-offer.test.ts`, on the test database: exact keys at every level; each filter leaves its
+  plans out (inactive, add-on, one-time, no open access, trial, non-USD, class credits; a plan for more
+  than 2 people can't be stored, `plans_max_members_check`); order by `sortOrder`, then name; a
+  missing Day Pass; no settings row; works with no session and never calls the auth guards;
+  `cacheLife("hours")` and the tag are set. A failed read: the error thrown by `getPublicOffer` holds
+  the error class, none of the original message, and has no `cause`; `loadPublicOffer` returns null
+  and logs nothing.
+
+### Step 4: tokens and shared pieces. **Sonnet**
+- Tokens (19), `DisplayTitle`, `StatValue`, `Button`, `SegmentedControl`. Copy the photos to
+  `src/app/(landing)/photos/`, and save the list in `design-kit/photo-sources.txt` as `SOURCES.md`
+  next to them.
+- `theme-contrast.test.ts` pairs. Text (4.5): foreground on `landing`, `-surface`, `-photo` and
+  `-pass-1`; muted on `landing`, `-surface`, `header` and `-pass-1`; accent on `-surface`; `landing` on
+  foreground; `primary-foreground` on `-hover`. Large text and non-text (3): `primary` on `-pass-1`;
+  `ring` on `landing` and `-surface`; `-open` on `landing`; `-ice` on `header`.
+- Component tests for the new pieces: heading level, legend, disabled radio.
+
+### Step 5: route group and opening. **Opus**
+- Move the page and its test; update the paths in `layout.test.tsx` and `page-titles.test.ts`.
+- `opening.tsx` (no lanes yet), `opening-status.tsx`, `LandingActions` with `<noscript>`. This is the
+  first photo, so check here that Vitest renders `next/image` with `fill`.
+- Tests: signed-in and signed-out links; the shell has headline, text and photo but no hours and no
+  account link outside `<noscript>`; the first client render equals the server text; the failed read.
+- **Proof build,** the one extra build in this plan:
+  ```powershell
+  $env:DATABASE_URL = "postgresql://nobody:nothing@127.0.0.1:1/none"
+  $env:DIRECT_URL = $env:DATABASE_URL
+  npm run build
+  ```
+  It must exit 0, list `/` as partially prerendered, and give a shell with the headline and no hours.
+  `npm run start` with this URL, visited signed out, shows the front-desk message, and the server
+  output has the `[landing] offer not loaded: …` line but never `127.0.0.1`. With the real URL it
+  shows the hours. Use a new terminal afterwards, so the fake URL is gone.
+
+### Step 6: panels, ending, footer, preview. **Sonnet**
+- `gym-panels.tsx`, `ending.tsx`, `landing-footer.tsx`, the preview files, `openGraph`,
+  `metadataBase` and the new description.
+- Tests: four panels with text in the server markup; one `aria-pressed="true"`; three steps; one
+  account link; the footer; metadata without "check-in" or "booking"; the tab title unchanged.
+
+### Step 7: plan builder and Day Pass. **Opus**
+- `plans-section.tsx`, `plan-builder.tsx`, `plan-pass.tsx`, the "See plans" link, and a polite live
+  region that reads the result ("Basic, 3 months: $27 a month, $81 in total").
+- Tests: markup for the start choice, two people and classes; disabled radios; no plans; failed read;
+  no Day Pass; fallback and result share the same layout classes and the fallback holds no price;
+  signed-in pass.
+
+### Step 8: membership story. **Opus**
+- `membership-story.tsx` as the plain list, then the pinned mode, the example cards and the $81.
+- Tests: server markup is a list of four with headings, text, photos and "Example"; no button before
+  pinning; the pure functions for "can pin" and scroll position to step; no $ when the plan is missing.
+
+### Step 9: header. **Opus** (touches every page)
+- `header-look.tsx`, the landing classes, section links, `<noscript>` links, scroll margins.
+- Tests: on `/` the marker and section links when signed out, today's nav when signed in; on
+  `/sign-in`, `/account` and an admin path no marker and the same links and classes as before.
+- By hand: go from `/` to `/sign-in` and back with links and with Back, scrolled and not; compare
+  `/sign-in`, `/account` and an admin page with screenshots taken before the step.
+
+### Step 10: lanes and motion. **Opus**
+- `frame-loop.ts`, `light-lanes.tsx`, `landing-motion.tsx`: parallax, tilt, entrances, count-up,
+  button hover fill, smooth scrolling.
+- Tests: the loop with a fake `requestAnimationFrame` (starts with the first subscriber, stops with
+  the last, on a hidden tab and with reduced motion; cleanup leaves nothing); lane geometry stays
+  finite; the canvas is `aria-hidden`.
+
+### Step 11: checks, measurements, final docs. **Opus**
+- **By hand** (Playwright MCP, then the owner's phone): 320, 390, 870 x 530, 1440 x 900, 200% zoom,
+  keyboard only, forced colours, reduced motion, JavaScript off, `scripts/axe-audit.js` at 390 and
+  1440 (story pinned and as a list). Compare with `design-kit/landing/screens/`.
+- **Layout shift:** no layout-shift entry when the hours, prices and buttons arrive.
+- **Text over photos:** screenshot with the text hidden, brightest pixel behind each text, compared
+  with `landing-photo`.
+- **Lanes with a 4x CPU slowdown:** `next start` in the installed Chrome, CDP
+  `Emulation.setCPUThrottlingRate` at 4, 10 s each on the opening and the ending, at 1440 x 900 and
+  390 x 844 (pixel ratio 3), still and while scrolling. Target: 95% of draws within 12 ms and 95% of
+  frame gaps within 34 ms, and no draws with the canvas off screen, the tab hidden or another route
+  open. If it misses, cut in this order: segments per streak, lanes, pixel ratio 1, 30 fps. Record the
+  numbers here.
+- **Docs:** as listed below.
+
+## Verification before the push (owner)
+
+1. `npm test`, then one build. Run it with the fake `DATABASE_URL` from step 5, so it proves the final
+   page too.
+2. `npm run start` with the real database: change every builder option; sign in and check that every
+   account button changed.
+3. Open each link in `src/app/(landing)/photos/SOURCES.md` and confirm its licence (see Photo rights
+   under Risks).
+
+After the merge, on staging, signed in to Vercel: `/` still sends `X-Robots-Tag: noindex, nofollow`,
+`og:image` points at the staging host and opens, and a second visit runs no new plan query in Neon.
+
+## Docs
+
+- `CLAUDE.md`: the route group, the public offer and its cache tag, `formatDollars`,
+  `opening-hours.ts`, `DisplayTitle` as the recorded `display-heading` exception, landing tokens,
+  `HeaderLook`, `frame-loop`, "nothing on `/` reads the database while prerendering", and one line in
+  the app name rule: a rename also needs a new `opengraph-image.jpg`, which has the wordmark drawn in.
+- `docs/security.md`: the public read model (fields, no user data, cached) and unchanged CSP.
+- `docs/deploy.md`: landing smoke test, and that SQL changes to plans or hours take up to a day.
+- `docs/spec.md`: mark the landing page done.
+
+## Out of scope
+
+Stripe, check-in, class booking, a CMS, analytics, the production deployment, any change to member or
+admin pages, a plan or hours editor, new dependencies, and checking previews with outside services
+(possible only once a public deployment exists).
+
+## Risks
+
+- **Lanes on slow phones.** The reference draws up to about 4,000 strokes a frame. Step 11 has a target
+  and an order of cuts.
+- **Vercel Hobby limits.** The Runtime Cache is paused for up to 30 days past 1M reads a month; visits
+  would then query Neon again, behind the same page. Image Optimization includes 5,000 transformations
+  a month; past that, new sizes fail. Eleven photos are far below it.
+- **Fixed sentences.** "First day free" and "Longer plans cost less each month" are text. Turning off
+  the Gym Trial or changing the discounts means editing them.
+- **Light edges on overscroll.** The body stays light, so iOS can show grey when pulled past the top.
+  Accepted: fixing it needs a page-wide style that other pages would share.
+- **Steps 5 to 9 are unfinished looks.** The page works after each, but only the whole branch is merged.
+- **Photo rights.** The repository is public, so pushing the 11 photos publishes them, and the
+  preview image too, which shows the man from the opening (`man-row.webp`).
+  `design-kit/photo-sources.txt` lists a Pexels or Unsplash source for each of the 11; step 4 saves the
+  list as `SOURCES.md` next to the photos. Before the push, the owner opens each link and confirms the
+  licence. The four Unsplash entries (`wall`, `dumbbells`, `day`, `s4`) link to the image file, which
+  shows no licence, so those need the photo's page on unsplash.com. A photo that can't be confirmed is
+  replaced before the push, because a pushed file stays in the Git history. The people in the photos
+  are never named, quoted, or presented as members or as recommending the gym.
