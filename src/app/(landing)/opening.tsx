@@ -2,6 +2,7 @@ import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
+import { buttonVariants } from "@/components/ui/button";
 import { openingHoursLines } from "@/lib/opening-hours";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
 import type { GymClock } from "@/lib/services/memberships/rules";
@@ -11,6 +12,7 @@ import { LandingContainer } from "./landing-container";
 import { OpeningStatus } from "./opening-status";
 import manRow from "./photos/man-row.webp";
 import wall from "./photos/wall.webp";
+import { SectionLink } from "./section-link";
 
 /** After a failed read: the same message as a gym without opening hours. */
 const NO_HOURS: GymClock = { timeZone: "UTC", openingHours: [] };
@@ -95,8 +97,8 @@ function OpeningPhoto() {
 
 /**
  * The first screen. Words and photo are in the static shell; only the account button and the hours
- * wait for the visit. The button sits below the text until `lg` and beside it from there, never by
- * wrapping, so its width can't move anything when it arrives.
+ * wait for the visit. The buttons sit below the text until `lg` and beside it from there, never by
+ * wrapping. "See plans" is static, on the account button's row from 360 px and below it on narrower ones.
  */
 export function Opening() {
   return (
@@ -112,9 +114,14 @@ export function Opening() {
             Create an account, start your Gym Trial and train until we close. No payment needed, one free day per
             person.
           </p>
-          <Suspense fallback={<LandingActionsFallback />}>
-            <LandingActions />
-          </Suspense>
+          <div className="flex flex-wrap items-start gap-2.5">
+            <Suspense fallback={<LandingActionsFallback place="opening" />}>
+              <LandingActions place="opening" />
+            </Suspense>
+            <SectionLink section="plans" className={buttonVariants({ variant: "landing-outline", size: "xl" })}>
+              See plans
+            </SectionLink>
+          </div>
         </div>
         <Suspense fallback={<OpeningHoursFallback />}>
           <OpeningHours />

@@ -5,6 +5,7 @@ import { Ending } from "./ending";
 import { GymPanels } from "./gym-panels";
 import { LandingFooter } from "./landing-footer";
 import { Opening } from "./opening";
+import { PlansSection } from "./plans-section";
 
 /** The link preview; its image is `opengraph-image.jpg`. The tab keeps the layout's title, the app name. */
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default function Home() {
       <Main className="flex-1 bg-landing text-landing-foreground">
         <Opening />
         <GymPanels />
+        <PlansSection />
         <Ending />
       </Main>
       <LandingFooter />

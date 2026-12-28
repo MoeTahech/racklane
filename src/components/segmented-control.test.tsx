@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { byAttr, byTag, classesOf, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
-import { SegmentedControl } from "./segmented-control";
+import { SegmentedControl, SegmentedControlFallback } from "./segmented-control";
 
 const LENGTHS = [
   { value: 1, label: "1 month" },
@@ -47,6 +47,11 @@ describe("SegmentedControl", () => {
     expect(findAll(control(), byTag("label")).map(textOf)).toEqual(["1 month", "3 months save 10%", "12 months save 20%"]);
   });
 
+  it("asks the browser not to restore an old choice, which the page's state wouldn't know about", () => {
+    // React writes the attribute in camel case; HTML ignores the case.
+    expect(radios().map(({ attrs }) => attrs.autoComplete ?? attrs.autocomplete)).toEqual(["off", "off", "off"]);
+  });
+
   it("hides the radio only visually, so it stays focusable and readable", () => {
     for (const radio of radios()) {
       expect(classesOf(radio)).toEqual(expect.arrayContaining(["opacity-0", "absolute", "inset-0", "size-full"]));
@@ -66,5 +71,28 @@ describe("SegmentedControl", () => {
         "peer-focus-visible:outline-ring",
       ]),
     );
+  });
+});
+
+describe("SegmentedControlFallback", () => {
+  const fallback = (labels?: string[]) =>
+    renderMarkup(<SegmentedControlFallback legend="For how long?" labels={labels} />);
+
+  it("shows the legend and the labels as plain text", () => {
+    const page = fallback(["Just me", "Two of us"]);
+    expect(textOf(find(page, byTag("p"))!)).toBe("For how long?");
+    expect(findAll(page, byTag("span")).map(textOf)).toEqual(["Just me", "Two of us"]);
+    expect(find(page, byTag("input"))).toBeUndefined();
+  });
+
+  it("has the control's legend, track and segments, also without labels", () => {
+    const [real, empty] = [control(), fallback()].map((page) => {
+      const [legend, track] = elements(elements(page)[0]);
+      return { legend: classesOf(legend), track: classesOf(track), segment: classesOf(findAll(track, byTag("span"))[0]) };
+    });
+    expect(empty.legend).toEqual(real.legend);
+    expect(empty.track).toEqual(real.track);
+    expect(empty.segment.length).toBeGreaterThan(0);
+    expect(real.segment).toEqual(expect.arrayContaining(empty.segment));
   });
 });

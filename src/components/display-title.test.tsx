@@ -3,7 +3,7 @@ import { classesOf, elements, renderMarkup, textOf } from "../../tests/support/m
 import { DisplayTitle } from "./display-title";
 
 const LEVELS = ["h1", "h2", "h3", "span"] as const;
-const SIZES = ["hero", "ending", "section", "item", "panel", "panel-open"] as const;
+const SIZES = ["hero", "ending", "section", "item", "panel", "panel-open", "strip", "pass"] as const;
 
 const COMBINATIONS = LEVELS.flatMap((as) => SIZES.map((size) => [as, size] as const));
 

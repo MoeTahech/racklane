@@ -66,7 +66,7 @@ export async function readPublicOffer(): Promise<PublicOffer> {
       select: publicPlanSelect,
     }),
     db.plan.findFirst({
-      where: { ...onSale, billing: "ONE_TIME", durationMode: "CALENDAR_DAYS", durationDays: 1 },
+      where: { ...onSale, billing: "ONE_TIME", durationMode: "CALENDAR_DAYS", durationDays: 1, maxMembers: 1 },
       orderBy: [...displayOrder],
       select: { priceCents: true },
     }),

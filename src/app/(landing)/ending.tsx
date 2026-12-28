@@ -34,8 +34,8 @@ export function Ending() {
             </li>
           ))}
         </ol>
-        <Suspense fallback={<LandingActionsFallback centered />}>
-          <LandingActions />
+        <Suspense fallback={<LandingActionsFallback place="ending" />}>
+          <LandingActions place="ending" />
         </Suspense>
       </LandingContainer>
     </section>

@@ -10,6 +10,12 @@ export type SegmentOption<T extends string | number> = {
   disabled?: boolean;
 };
 
+/** Shared with the placeholder, so both have the same size. */
+const LEGEND = "mb-2 font-semibold text-landing-foreground";
+const TRACK = "grid auto-cols-fr grid-flow-col rounded-full border border-landing-border bg-landing-surface p-1";
+const SEGMENT =
+  "grid min-h-13.5 place-items-center content-center rounded-full px-1.5 text-center text-[15px] leading-tight font-semibold text-landing-muted";
+
 type SegmentedControlProps<T extends string | number> = {
   legend: string;
   /** The radio group's name, unique on the page. */
@@ -35,8 +41,8 @@ export function SegmentedControl<T extends string | number>({
 }: SegmentedControlProps<T>) {
   return (
     <fieldset className={cn("min-w-0", className)}>
-      <legend className="mb-2 font-semibold text-landing-foreground">{legend}</legend>
-      <div className="grid auto-cols-fr grid-flow-col rounded-full border border-landing-border bg-landing-surface p-1">
+      <legend className={LEGEND}>{legend}</legend>
+      <div className={TRACK}>
         {options.map((option) => (
           <label key={option.value} className="group/segment relative grid">
             <input
@@ -44,6 +50,8 @@ export function SegmentedControl<T extends string | number>({
               data-slot="segment"
               name={name}
               value={option.value}
+              // Stops browsers from restoring an old choice after a reload or Back.
+              autoComplete="off"
               checked={option.value === value}
               disabled={option.disabled}
               onChange={() => onChange(option.value)}
@@ -51,7 +59,10 @@ export function SegmentedControl<T extends string | number>({
             />
             <span
               data-slot="segment-label"
-              className="grid min-h-13.5 place-items-center content-center rounded-full px-2.5 text-center text-[15px] leading-tight font-semibold text-landing-muted transition-colors duration-300 peer-checked:bg-landing-foreground peer-checked:text-landing peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-focus-visible:outline-solid peer-disabled:opacity-45"
+              className={cn(
+                SEGMENT,
+                "transition-colors duration-300 peer-checked:bg-landing-foreground peer-checked:text-landing peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-focus-visible:outline-solid peer-disabled:opacity-45",
+              )}
             >
               {option.label}
               {option.note ? (
@@ -67,5 +78,24 @@ export function SegmentedControl<T extends string | number>({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * The control before its options work: the same size, with the labels as plain text. Without labels it
+ * is an empty track.
+ */
+export function SegmentedControlFallback({ legend, labels = [""] }: { legend: string; labels?: readonly string[] }) {
+  return (
+    <div className="min-w-0">
+      <p className={LEGEND}>{legend}</p>
+      <div className={TRACK}>
+        {labels.map((label) => (
+          <span key={label} className={SEGMENT}>
+            {label}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }

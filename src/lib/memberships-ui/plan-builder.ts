@@ -1,4 +1,5 @@
 import type { ClassAccess } from "@/generated/prisma/client";
+import { formatDollars } from "@/lib/money";
 
 /** One plan of the public offer. */
 export type PublicPlan = {
@@ -24,6 +25,8 @@ export type PlanView = {
   totalCents: number;
   savingPercent: number | null;
   freezeDaysPerYear: number;
+  /** The line under the choices. */
+  note: string;
   people: Option<number>[];
   classes: Option<PublicPlan["classAccess"]>[];
   lengths: { months: number; disabled: boolean; savingPercent: number | null }[];
@@ -39,6 +42,13 @@ function savingAgainst(plan: PublicPlan, monthly: PublicPlan | undefined): numbe
   if (full <= 0) return null;
   const percent = Math.floor(((full - plan.priceCents) * 100) / full);
   return percent >= 1 ? percent : null;
+}
+
+/** Says that couples pay month by month only while no plan for two people is longer than a month. */
+function priceNote(plans: readonly PublicPlan[], people: number): string {
+  const monthByMonth = people === 2 && plans.every((p) => p.maxMembers !== 2 || p.intervalMonths === 1);
+  const payment = monthByMonth ? "Couples plans are paid month by month." : "You pay at the front desk.";
+  return `Prices are in US dollars. ${payment}`;
 }
 
 /**
@@ -64,6 +74,7 @@ export function buildPlanView(plans: readonly PublicPlan[], wanted: Readonly<Pla
     totalCents: shown.priceCents,
     savingPercent: savingAgainst(shown, monthly),
     freezeDaysPerYear: shown.maxFreezeDaysPerYear,
+    note: priceNote(plans, people),
     people: PEOPLE.map((value) => ({
       value,
       disabled: !plans.some((p) => p.maxMembers === value && p.classAccess === classAccess),
@@ -81,8 +92,14 @@ export function buildPlanView(plans: readonly PublicPlan[], wanted: Readonly<Pla
   };
 }
 
-/** The line under the choices. */
-export function priceNote(people: number): string {
-  const payment = people > 1 ? "Couples plans are paid month by month." : "You pay at the front desk.";
-  return `Prices are in US dollars. ${payment}`;
+/** "1 month", "3 months". */
+export function lengthText(months: number): string {
+  return months === 1 ? "1 month" : `${months} months`;
+}
+
+/** The result in one sentence, for screen readers. One month has no total: it is the price itself. */
+export function resultText(view: PlanView): string {
+  const { title, choice, monthlyCents, totalCents } = view;
+  const total = choice.months === 1 ? "" : `, ${formatDollars(totalCents)} in total`;
+  return `${title}, ${lengthText(choice.months)}: ${formatDollars(monthlyCents)} a month${total}`;
 }

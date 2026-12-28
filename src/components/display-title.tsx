@@ -8,6 +8,8 @@ const SIZES = {
   item: "text-[clamp(25px,2.8vw,34px)] leading-[.93]",
   panel: "text-[34px] leading-[.95] md:text-[clamp(19px,2.1vw,28px)]",
   "panel-open": "text-[34px] leading-[.95] md:text-[clamp(32px,min(3.2vw,6.4svh),46px)]",
+  strip: "text-[clamp(32px,3.8vw,54px)] leading-[.93]",
+  pass: "text-[25px] leading-none",
 };
 
 type DisplayTitleProps = {

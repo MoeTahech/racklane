@@ -183,6 +183,7 @@ describe("readPublicOffer", () => {
       ["longer than a day", () => createDayPassPlan({ durationMode: "ROLLING", durationDays: 7 })],
       ["trial", () => createGymTrialPlan()],
       ["not in USD", () => createDayPassPlan({ currency: "eur" })],
+      ["for two people", () => createDayPassPlan({ maxMembers: 2 })],
     ])("is null when the only candidate is %s", async (_label, create) => {
       await create();
       expect((await readPublicOffer()).dayPassCents).toBeNull();

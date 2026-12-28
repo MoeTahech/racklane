@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatDollars } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { isEmptyNode } from "./live-regions";
 
@@ -11,6 +12,9 @@ const VALUE_SIZES = {
   default: "text-3xl sm:text-4xl",
   lg: "text-6xl sm:text-7xl",
   xl: "text-[clamp(84px,9vw,118px)] leading-[.85] tabular-nums",
+  "xl-long": "text-[clamp(50px,15.5vw,58px)] leading-[.85] tabular-nums md:text-[clamp(58px,6.4vw,92px)]",
+  strip: "text-[clamp(56px,7vw,92px)] leading-[.85] tabular-nums",
+  "strip-long": "text-[clamp(40px,5vw,66px)] leading-[.85] tabular-nums",
 };
 
 const VALUE_TONES = {
@@ -26,7 +30,7 @@ type StatValueProps = {
    * colour around it, for the landing page's dark surfaces.
    */
   tone?: keyof typeof VALUE_TONES;
-  /** `xl` is the landing page's price. */
+  /** `xl` and `strip` are the landing page's prices, `-long` the same for prices such as $127.50. */
   size?: keyof typeof VALUE_SIZES;
   className?: string;
 };
@@ -35,6 +39,29 @@ type StatValueProps = {
 export function StatValue({ children, tone = "default", size = "default", className }: StatValueProps) {
   return (
     <span className={cn("display-figure", VALUE_SIZES[size], VALUE_TONES[tone], className)}>{children}</span>
+  );
+}
+
+/** The longest price that fits at full size: "$127". Cents or thousands need the smaller one. */
+const FULL_SIZE_LENGTH = 4;
+
+/**
+ * A large US dollar price on the landing page, with a small raised dollar sign: brand orange on the pass,
+ * the text's own colour on the Day Pass strip, whose photo is too light for orange.
+ */
+export function PriceValue({ cents, size }: { cents: number; size: "xl" | "strip" }) {
+  const price = formatDollars(cents);
+  return (
+    <StatValue
+      size={price.length > FULL_SIZE_LENGTH ? `${size}-long` : size}
+      tone="inherit"
+      className="inline-flex items-start whitespace-nowrap"
+    >
+      <span className={cn("mt-[.04em] mr-[.07em] text-[.5em] leading-none", size === "xl" && "text-primary")}>
+        {price.charAt(0)}
+      </span>
+      <span>{price.slice(1)}</span>
+    </StatValue>
   );
 }
 

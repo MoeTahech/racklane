@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPlanView, priceNote, START_CHOICE, type PlanChoice, type PublicPlan } from "./plan-builder";
+import { buildPlanView, lengthText, resultText, START_CHOICE, type PlanChoice, type PublicPlan } from "./plan-builder";
 
 function plan(
   name: string,
@@ -186,12 +186,40 @@ describe("buildPlanView", () => {
   });
 });
 
-describe("priceNote", () => {
+describe("the line under the choices", () => {
+  const FRONT_DESK = "Prices are in US dollars. You pay at the front desk.";
+  const COUPLES_3 = plan("Couples Basic 3 months", "NONE", 3, 13500, 30, 2);
+
   it("says where one person pays", () => {
-    expect(priceNote(1)).toBe("Prices are in US dollars. You pay at the front desk.");
+    expect(view(SEED).note).toBe(FRONT_DESK);
   });
 
-  it("says how couples pay", () => {
-    expect(priceNote(2)).toBe("Prices are in US dollars. Couples plans are paid month by month.");
+  it("says that couples pay month by month while they have only 1-month plans", () => {
+    expect(view(SEED, { people: 2 }).note).toBe("Prices are in US dollars. Couples plans are paid month by month.");
+  });
+
+  it.each(["NONE", "UNLIMITED"] as const)(
+    "says where couples pay as soon as one longer couples plan exists, classes %s",
+    (classAccess) => {
+      expect(view([...SEED, COUPLES_3], { people: 2, classAccess }).note).toBe(FRONT_DESK);
+    },
+  );
+});
+
+describe("lengthText", () => {
+  it("counts months", () => {
+    expect([1, 3, 12].map(lengthText)).toEqual(["1 month", "3 months", "12 months"]);
+  });
+});
+
+describe("resultText", () => {
+  it("reads the plan, the length, the price a month and the total", () => {
+    expect(resultText(view(SEED))).toBe("Basic, 3 months: $27 a month, $81 in total");
+  });
+
+  it("leaves out a total that would repeat the price", () => {
+    expect(resultText(view(SEED, { people: 2, classAccess: "UNLIMITED" }))).toBe(
+      "Couples Premium, 1 month: $85 a month",
+    );
   });
 });

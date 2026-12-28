@@ -73,17 +73,19 @@ const isInside = (node: MarkupElement, tag: string): boolean =>
 const linksIn = (page: MarkupElement) =>
   findAll(page, byTag("a")).map((link) => ({ href: link.attrs.href, text: textOf(link) }));
 
+const SEE_PLANS = { href: "#plans", text: "See plans" };
+
 const paragraphs = (page: MarkupElement) => findAll(page, byTag("p")).map(textOf);
 
 const headings = (page: MarkupElement, tag: string) => findAll(page, byTag(tag)).map(textOf);
 
 describe("page", () => {
-  it("has the opening, the panels and the ending in <main>, and the footer after it", () => {
+  it("has the opening, the panels, the plans and the ending in <main>, and the footer after it", () => {
     const parts = elements(renderMarkup(<Home />)).filter((part) => part.tag !== "link"); // photo preloads
     const [main, footer, ...rest] = parts;
     expect(main.tag).toBe("main");
     expect(headings(main, "h1")).toEqual(["Train today. First day free."]);
-    expect(headings(main, "h2")).toEqual(["Pick your spot", "Built for athletes"]);
+    expect(headings(main, "h2")).toEqual(["Pick your spot", "Build your plan", "Built for athletes"]);
     expect(find(main, byTag("footer"))).toBeUndefined();
     expect(footer.tag).toBe("footer");
     expect(rest).toEqual([]);
@@ -97,16 +99,16 @@ describe("page", () => {
     expect(paragraphs(footer)).toEqual(["Prototype with sample prices and hours. Photos: Unsplash and Pexels."]);
   });
 
-  it("sends a signed-in visitor only to their account, in the opening and in the ending", async () => {
+  it("sends a signed-in visitor only to their account, in the opening, the pass and the ending", async () => {
     session.user = member;
     const main = find(await renderServerMarkup(<Home />), byTag("main"))!;
     const toAccount = { href: "/account", text: "Go to your account" };
-    expect(linksIn(main)).toEqual([toAccount, toAccount]);
+    expect(linksIn(main)).toEqual([toAccount, SEE_PLANS, toAccount, toAccount]);
   });
 
   it("loads only the opening's two photos at once", () => {
     const loading = findAll(renderMarkup(<Home />), byTag("img")).map((photo) => photo.attrs.loading);
-    expect(loading).toEqual(["eager", "eager", "lazy", "lazy", "lazy", "lazy"]);
+    expect(loading).toEqual(["eager", "eager", "lazy", "lazy", "lazy", "lazy", "lazy"]);
   });
 });
 
@@ -137,13 +139,35 @@ it("promises neither check-in nor booking", async () => {
 });
 
 describe("account button", () => {
-  it("offers a signed-out visitor one link, to create an account", async () => {
-    expect(linksIn(await renderServerMarkup(<Opening />))).toEqual([{ href: "/sign-up", text: "Create an account" }]);
+  it("offers a signed-out visitor to create an account, next to the plans", async () => {
+    expect(linksIn(await renderServerMarkup(<Opening />))).toEqual([
+      { href: "/sign-up", text: "Create an account" },
+      SEE_PLANS,
+    ]);
   });
 
-  it("offers a signed-in visitor one link, to their account", async () => {
+  it("offers a signed-in visitor their account, next to the plans", async () => {
     session.user = member;
-    expect(linksIn(await renderServerMarkup(<Opening />))).toEqual([{ href: "/account", text: "Go to your account" }]);
+    expect(linksIn(await renderServerMarkup(<Opening />))).toEqual([
+      { href: "/account", text: "Go to your account" },
+      SEE_PLANS,
+    ]);
+  });
+
+  it("holds the width of both buttons from the start, so See plans never moves", async () => {
+    const slotOf = (page: MarkupElement) => {
+      const seePlans = find(page, byAttr("href", "#plans"))!;
+      return elements(seePlans.parent!)[0];
+    };
+    const copies = (page: MarkupElement) => elements(slotOf(page)).filter(byAttr("aria-hidden", "true"));
+    const [reserved, arrived] = [renderMarkup(<Opening />), await renderServerMarkup(<Opening />)];
+    for (const page of [reserved, arrived]) {
+      expect(copies(page).map(textOf)).toEqual(["Go to your account", "Create an account"]);
+      expect(copies(page).every((copy) => classesOf(copy).includes("invisible"))).toBe(true);
+    }
+    expect(classesOf(slotOf(reserved))).toEqual(classesOf(slotOf(arrived)));
+    const button = find(slotOf(arrived), byTag("a"))!;
+    expect(classesOf(copies(arrived)[0])).toEqual([...classesOf(button), "invisible"]);
   });
 
   it("keeps the same row height before and after it arrives", async () => {
@@ -177,11 +201,13 @@ describe("the opening's static shell", () => {
   it("has no hours and no account link, except for visitors without JavaScript", () => {
     const shell = renderMarkup(<Opening />);
     expect(textOf(shell)).not.toMatch(/\d\d:\d\d|Open now|Closed now/);
-    expect(findAll(shell, byTag("a")).every((link) => isInside(link, "noscript"))).toBe(true);
     expect(linksIn(shell)).toEqual([
       { href: "/sign-up", text: "Create an account" },
       { href: "/sign-in", text: "Sign in" },
+      SEE_PLANS,
     ]);
+    const scripted = findAll(shell, byTag("a")).filter((link) => !isInside(link, "noscript"));
+    expect(scripted.map((link) => link.attrs.href)).toEqual([SEE_PLANS.href]);
     expect(findAll(shell, byTag("noscript")).map(textOf)).toContain(NO_SCRIPT_HOURS);
     expect(findAll(shell, byAttr("aria-hidden", "true")).some((node) => find(node, byTag("noscript")))).toBe(false);
   });
@@ -200,7 +226,7 @@ describe("opening hours", () => {
     loadPublicOffer.mockResolvedValue(null);
     const page = await renderServerMarkup(<Opening />);
     expect(paragraphs(page).slice(1)).toEqual([FRONT_DESK]);
-    expect(linksIn(page)).toHaveLength(1);
+    expect(linksIn(page)).toEqual([{ href: "/sign-up", text: "Create an account" }, SEE_PLANS]);
   });
 
   it("waits for a visit before it reads the offer, and reads the time after it", async () => {
@@ -213,7 +239,7 @@ describe("opening hours", () => {
       vi.setSystemTime(new Date("2027-01-18T23:00:00+02:00"));
       return offer;
     });
-    const page = await renderServerMarkup(<Home />);
+    const page = await renderServerMarkup(<Opening />);
     expect(steps).toEqual(["connection", "offer"]);
     expect(paragraphs(page)).toContain("Closed now, opens tomorrow at 06:00");
   });
@@ -221,7 +247,7 @@ describe("opening hours", () => {
   it("reads nothing while there is no visit", () => {
     connection.mockReturnValue(new Promise(() => {}));
     renderMarkup(<Home />);
-    expect(connection).toHaveBeenCalledOnce();
+    expect(connection).toHaveBeenCalledTimes(2); // the hours and the plans
     expect(loadPublicOffer).not.toHaveBeenCalled();
   });
 
