@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centsToAmountInput, formatMoney, minorUnitDigits, parseAmountToCents } from "./money";
+import { centsToAmountInput, formatDollars, formatMoney, minorUnitDigits, parseAmountToCents } from "./money";
 
 describe("formatMoney", () => {
   it("formats minor units in the currency, case-insensitively", () => {
@@ -17,6 +17,29 @@ describe("formatMoney", () => {
   it("rejects amounts that aren't whole minor units", () => {
     expect(() => formatMoney(12.5, "usd")).toThrow(RangeError);
     expect(() => formatMoney(Number.NaN, "usd")).toThrow(RangeError);
+  });
+});
+
+describe("formatDollars", () => {
+  it.each([
+    [2700, "$27"],
+    [2750, "$27.50"],
+    [2705, "$27.05"],
+    [3334, "$33.34"],
+    [120000, "$1,200"],
+    [123456789, "$1,234,567.89"],
+    [0, "$0"],
+  ])("%d → %s", (cents, text) => {
+    expect(formatDollars(cents)).toBe(text);
+  });
+
+  it("rejects amounts that aren't whole cents", () => {
+    expect(() => formatDollars(12.5)).toThrow(RangeError);
+    expect(() => formatDollars(Number.NaN)).toThrow(RangeError);
+  });
+
+  it("leaves formatMoney as it was", () => {
+    expect(formatMoney(2700, "usd")).toBe("US$27.00");
   });
 });
 

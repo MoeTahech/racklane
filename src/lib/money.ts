@@ -28,6 +28,18 @@ export function formatMoney(cents: number, currency: string): string {
   return formatter(currency).format(cents / 10 ** minorUnitDigits(currency));
 }
 
+const dollarFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  trailingZeroDisplay: "stripIfInteger",
+});
+
+/** US dollar cents as a public price, without ".00" on whole dollars: "$27", "$27.50", "$1,200". */
+export function formatDollars(cents: number): string {
+  assertMinorUnits(cents);
+  return dollarFormatter.format(cents / 100);
+}
+
 /** An amount in minor units as an input value in currency units, without symbol or grouping: 1250 → "12.50". */
 export function centsToAmountInput(cents: number, currency: string): string {
   assertMinorUnits(cents);

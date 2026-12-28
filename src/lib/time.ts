@@ -212,6 +212,16 @@ export function localMinutes(instant: Date, timeZone: string): number {
   return parts.hour * 60 + parts.minute;
 }
 
+/** Minutes since midnight (0–1439) as HH:MM. */
+export function formatMinutes(minutes: number): string {
+  assertInteger("minutes", minutes);
+  if (minutes < 0 || minutes >= 24 * 60) {
+    throw new RangeError(`minutes must be from 0 to 1439, got ${minutes}`);
+  }
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
 /**
  * The time between two instants as the zone's wall clock shows it: a DST shift in between adds
  * or removes nothing (10:00 to 10:00 ten days later is always 10 days). Negative when `to` is

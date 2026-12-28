@@ -42,7 +42,7 @@ rebuild it with our components and tokens. No new dependency, no migration.
 
 | # | Decision |
 |---|---|
-| 12 | **Pure rule** `openingStatus(now, { timeZone, openingHours })` in new `src/lib/opening-hours.ts` (client-safe, built on `zonedParts` and `localMinutes`): open when `opens <= minute < closes` on the local weekday. Texts: "Open now, until 23:00", "Closed now, opens at 06:00" (later today or tomorrow), "Closed now, opens Monday at 06:00" (further away). Closing at 1440 reads "until midnight"; days that join at midnight count as one opening; all week 0 to 1440 is "Open 24 hours". `openingHoursLines` groups equal neighbouring days ("Monday to Saturday 06:00 to 23:00"). No hours: "Ask at the front desk for our opening hours." |
+| 12 | **Pure rule** `openingStatus(now, { timeZone, openingHours })` in new `src/lib/opening-hours.ts` (client-safe, built on `zonedParts` and `localMinutes`): open when `opens <= minute < closes` on the local weekday. Texts: "Open now, until 23:00", "Closed now, opens at 06:00" (later today), "Closed now, opens tomorrow at 06:00" (the next local day, also after closing time), "Closed now, opens Monday at 06:00" (further away). Closing at 1440 reads "until midnight"; days that join at midnight count as one opening; all week 0 to 1440 is "Open 24 hours". `openingHoursLines` groups equal neighbouring days ("Monday to Saturday 06:00 to 23:00"). No hours: "Ask at the front desk for our opening hours." |
 | 13 | **No mismatch, no stale tab.** The server passes its current minute as a prop. The client reads the time through `useSyncExternalStore`: the server snapshot is that prop, so hydration matches, then it switches to the browser's minute. It updates every 30 s and on `visibilitychange`. A hidden `<Activity>` stops the timer and coming back refreshes it. |
 
 ### Page and header
@@ -116,7 +116,7 @@ it touched (in PowerShell), then **stops before committing**. After adding or mo
   which also defines the type of one plan (decision 3).
 - `money.test.ts`: whole dollars, cents, thousands, 0, non-integer refused; `formatMoney` unchanged.
 - `opening-hours.test.ts`, in Beirut time: Monday 05:59, 06:00, 22:59, 23:00; Saturday 23:30 opens
-  at 08:00; Sunday 07:59, 20:00, 23:30; Monday 00:00; closing at midnight; joined days; a closed day;
+  tomorrow at 08:00; Sunday 07:59, 20:00, 23:30; Monday 00:00; closing at midnight; joined days; a closed day;
   no hours; both clock changes; a host in another time zone; grouped lines.
 - `plan-builder.test.ts`: all 8 seed combinations (name, monthly, total, saving, classes, freeze days);
   Couples 3 and 12 months disabled; the kept length; a missing plan; a 6-month plan; two plans for

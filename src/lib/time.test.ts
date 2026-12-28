@@ -8,6 +8,7 @@ import {
   formatLocalDate,
   formatLocalDateParts,
   formatLocalTime,
+  formatMinutes,
   isoDate,
   localDateOf,
   localDaysBetween,
@@ -344,6 +345,22 @@ describe("localMinutes", () => {
     expect(localMinutes(at("2027-03-27T22:00:00Z"), BEIRUT)).toBe(60);
     expect(localMinutes(at("2027-10-30T20:30:00Z"), BEIRUT)).toBe(1410);
     expect(localMinutes(at("2027-10-30T21:30:00Z"), BEIRUT)).toBe(1410);
+  });
+});
+
+describe("formatMinutes", () => {
+  it.each([
+    [0, "00:00"],
+    [5, "00:05"],
+    [360, "06:00"],
+    [1380, "23:00"],
+    [1439, "23:59"],
+  ])("%d → %s", (minutes, text) => {
+    expect(formatMinutes(minutes)).toBe(text);
+  });
+
+  it.each([-1, 1440, 90.5, Number.NaN])("rejects %d", (minutes) => {
+    expect(() => formatMinutes(minutes)).toThrow(RangeError);
   });
 });
 
