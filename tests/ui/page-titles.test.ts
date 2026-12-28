@@ -14,7 +14,7 @@ const ROOT = resolve(__dirname, "../..");
 const APP = join("src", "app");
 
 /** The landing page takes the layout's default title, the app name alone. */
-const ROOT_PAGE = join(APP, "page.tsx");
+const ROOT_PAGE = join(APP, "(landing)", "page.tsx");
 
 /** The first page imported loads the server modules (auth, database client) for the whole file. */
 const IMPORT_TIMEOUT_MS = 30_000;

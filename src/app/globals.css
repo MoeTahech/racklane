@@ -70,7 +70,8 @@
  * WCAG AA contrast by tests/ui/theme-contrast.test.ts; keep values as 6-digit hex.
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate.
  * `landing-*` is for the landing page only and is the same in both blocks: that page is always dark.
- * `landing-photo` is the lightest grey allowed behind text on a photo.
+ * `landing-photo` is the lightest grey allowed behind small text on a photo, `landing-title-photo`
+ * behind large titles.
  */
 :root {
   --radius: 0.75rem;
@@ -135,6 +136,7 @@
   --landing-border: #3a3a41;
   --landing-accent: #ff8a57;
   --landing-photo: #737373;
+  --landing-title-photo: #949494;
   --landing-hover: #ffd2ba;
   --landing-open: #4ade80;
   --landing-ice: #7dd3fc;
@@ -212,6 +214,7 @@
   --landing-border: #3a3a41;
   --landing-accent: #ff8a57;
   --landing-photo: #737373;
+  --landing-title-photo: #949494;
   --landing-hover: #ffd2ba;
   --landing-open: #4ade80;
   --landing-ice: #7dd3fc;
@@ -295,6 +298,7 @@
   --color-landing-border: var(--landing-border);
   --color-landing-accent: var(--landing-accent);
   --color-landing-photo: var(--landing-photo);
+  --color-landing-title-photo: var(--landing-title-photo);
   --color-landing-hover: var(--landing-hover);
   --color-landing-open: var(--landing-open);
   --color-landing-ice: var(--landing-ice);

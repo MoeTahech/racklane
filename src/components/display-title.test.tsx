@@ -12,7 +12,7 @@ describe("DisplayTitle", () => {
     const [title] = elements(renderMarkup(<DisplayTitle as={as} size={size}>Pick your spot</DisplayTitle>));
     expect(title.tag).toBe(as);
     expect(textOf(title)).toBe("Pick your spot");
-    expect(classesOf(title)).toContain("display-heading");
+    expect(classesOf(title)).toEqual(expect.arrayContaining(["display-heading", "will-change-transform"]));
   });
 
   it.each(SIZES)("size %s looks the same on every element", (size) => {
@@ -40,6 +40,11 @@ describe("DisplayTitle", () => {
       ),
     );
     expect(title.attrs.id).toBe("plans-title");
-    expect(classesOf(title)).toEqual(["display-heading", "tracking-[.005em]", "text-[34px]/[.93]"]);
+    expect(classesOf(title)).toEqual([
+      "display-heading",
+      "tracking-[.005em]",
+      "will-change-transform",
+      "text-[34px]/[.93]",
+    ]);
   });
 });
