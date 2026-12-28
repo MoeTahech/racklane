@@ -2,6 +2,7 @@ import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
+import { cn } from "@/lib/utils";
 
 /** As high as one `xl` button. */
 const ROW = "min-h-13.5";
@@ -33,11 +34,11 @@ export async function LandingActions() {
  * Reserves one `xl` button row and shows nothing, so no wrong button flashes before the session is
  * known. The header's links are streamed too, so without JavaScript this row is the only way in.
  */
-export function LandingActionsFallback() {
+export function LandingActionsFallback({ centered = false }: { centered?: boolean }) {
   return (
     <div className={ROW}>
       <noscript>
-        <div className="flex flex-wrap gap-2.5">
+        <div className={cn("flex flex-wrap gap-2.5", centered && "justify-center")}>
           <ActionLink href="/sign-up">Create an account</ActionLink>
           <Link href="/sign-in" className={buttonVariants({ variant: "landing-outline", size: "xl" })}>
             Sign in

@@ -6,10 +6,15 @@ const SIZES = {
   ending: "text-[clamp(58px,9.4vw,136px)] leading-[.93] text-balance",
   section: "text-[clamp(40px,5.4vw,76px)] leading-[.93] text-balance",
   item: "text-[clamp(25px,2.8vw,34px)] leading-[.93]",
+  panel: "text-[34px] leading-[.95] md:text-[clamp(19px,2.1vw,28px)]",
+  "panel-open": "text-[34px] leading-[.95] md:text-[clamp(32px,min(3.2vw,6.4svh),46px)]",
 };
 
 type DisplayTitleProps = {
-  /** The element, chosen for the page's outline. It never follows from `size`. */
+  /**
+   * The element, chosen for the page's outline. It never follows from `size`. A `span` must be a block or
+   * sit in a flex or grid container: `will-change` does nothing on an inline element.
+   */
   as: "h1" | "h2" | "h3" | "span";
   size: keyof typeof SIZES;
   id?: string;

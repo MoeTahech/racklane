@@ -3,7 +3,7 @@ import { classesOf, elements, renderMarkup, textOf } from "../../tests/support/m
 import { DisplayTitle } from "./display-title";
 
 const LEVELS = ["h1", "h2", "h3", "span"] as const;
-const SIZES = ["hero", "ending", "section", "item"] as const;
+const SIZES = ["hero", "ending", "section", "item", "panel", "panel-open"] as const;
 
 const COMBINATIONS = LEVELS.flatMap((as) => SIZES.map((size) => [as, size] as const));
 
@@ -23,7 +23,7 @@ describe("DisplayTitle", () => {
     expect(new Set(looks).size).toBe(1);
   });
 
-  it("has four different sizes", () => {
+  it("has a different look for each size", () => {
     const looks = SIZES.map((size) => {
       const [title] = elements(renderMarkup(<DisplayTitle as="h2" size={size}>Plans</DisplayTitle>));
       return title.attrs.class;

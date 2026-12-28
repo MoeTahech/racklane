@@ -1,10 +1,14 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import type { PublicOffer } from "@/lib/services/memberships/public-offer";
 import {
   byAttr,
   byTag,
   classesOf,
+  elements,
   find,
   findAll,
   renderMarkup,
@@ -13,7 +17,8 @@ import {
   type MarkupElement,
 } from "../../../tests/support/markup";
 import { sessionUser } from "../../../tests/support/session-user";
-import Home from "./page";
+import { Opening } from "./opening";
+import Home, { metadata } from "./page";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 const { connection, loadPublicOffer } = vi.hoisted(() => ({
@@ -70,29 +75,90 @@ const linksIn = (page: MarkupElement) =>
 
 const paragraphs = (page: MarkupElement) => findAll(page, byTag("p")).map(textOf);
 
+const headings = (page: MarkupElement, tag: string) => findAll(page, byTag(tag)).map(textOf);
+
+describe("page", () => {
+  it("has the opening, the panels and the ending in <main>, and the footer after it", () => {
+    const parts = elements(renderMarkup(<Home />)).filter((part) => part.tag !== "link"); // photo preloads
+    const [main, footer, ...rest] = parts;
+    expect(main.tag).toBe("main");
+    expect(headings(main, "h1")).toEqual(["Train today. First day free."]);
+    expect(headings(main, "h2")).toEqual(["Pick your spot", "Built for athletes"]);
+    expect(find(main, byTag("footer"))).toBeUndefined();
+    expect(footer.tag).toBe("footer");
+    expect(rest).toEqual([]);
+  });
+
+  it("has a home link named by the app and the prototype note in the footer", () => {
+    const footer = find(renderMarkup(<Home />), byTag("footer"))!;
+    const link = find(footer, byTag("a"))!;
+    expect(link.attrs.href).toBe("/");
+    expect(textOf(elements(link)[0])).toBe(APP_NAME);
+    expect(paragraphs(footer)).toEqual(["Prototype with sample prices and hours. Photos: Unsplash and Pexels."]);
+  });
+
+  it("sends a signed-in visitor only to their account, in the opening and in the ending", async () => {
+    session.user = member;
+    const main = find(await renderServerMarkup(<Home />), byTag("main"))!;
+    const toAccount = { href: "/account", text: "Go to your account" };
+    expect(linksIn(main)).toEqual([toAccount, toAccount]);
+  });
+
+  it("loads only the opening's two photos at once", () => {
+    const loading = findAll(renderMarkup(<Home />), byTag("img")).map((photo) => photo.attrs.loading);
+    expect(loading).toEqual(["eager", "eager", "lazy", "lazy", "lazy", "lazy"]);
+  });
+});
+
+describe("link preview", () => {
+  it("has a title, a description and the app's name", () => {
+    expect(metadata.openGraph).toEqual({
+      title: "Train today. First day free.",
+      description: "Memberships with a free first day, freezes on longer plans, and every receipt in your account.",
+      siteName: APP_NAME,
+    });
+  });
+
+  it("leaves the tab title and the description to the layout", () => {
+    expect(Object.keys(metadata)).toEqual(["openGraph"]);
+  });
+
+  it("has an image with a description that never holds the app's name", () => {
+    expect(existsSync(join(__dirname, "opengraph-image.jpg"))).toBe(true);
+    const alt = readFileSync(join(__dirname, "opengraph-image.alt.txt"), "utf8");
+    expect(alt.trim()).not.toBe("");
+    expect(alt.toLowerCase()).not.toContain(APP_NAME.toLowerCase());
+  });
+});
+
+it("promises neither check-in nor booking", async () => {
+  const text = `${textOf(await renderServerMarkup(<Home />))} ${JSON.stringify(metadata)} ${APP_DESCRIPTION}`;
+  expect(text).not.toMatch(/check-?\s?in\b|book/i);
+});
+
 describe("account button", () => {
   it("offers a signed-out visitor one link, to create an account", async () => {
-    expect(linksIn(await renderServerMarkup(<Home />))).toEqual([{ href: "/sign-up", text: "Create an account" }]);
+    expect(linksIn(await renderServerMarkup(<Opening />))).toEqual([{ href: "/sign-up", text: "Create an account" }]);
   });
 
   it("offers a signed-in visitor one link, to their account", async () => {
     session.user = member;
-    expect(linksIn(await renderServerMarkup(<Home />))).toEqual([{ href: "/account", text: "Go to your account" }]);
+    expect(linksIn(await renderServerMarkup(<Opening />))).toEqual([{ href: "/account", text: "Go to your account" }]);
   });
 
   it("keeps the same row height before and after it arrives", async () => {
     const rowHeight = "min-h-13.5";
-    const reserved = findAll(renderMarkup(<Home />), byTag("noscript")).map((node) => classesOf(node.parent!));
+    const reserved = findAll(renderMarkup(<Opening />), byTag("noscript")).map((node) => classesOf(node.parent!));
     expect(reserved[0]).toContain(rowHeight);
-    const link = find(await renderServerMarkup(<Home />), byTag("a"))!;
+    const link = find(await renderServerMarkup(<Opening />), byTag("a"))!;
     expect(classesOf(link.parent!)).toContain(rowHeight);
     expect(classesOf(link)).toContain("h-13.5");
   });
 });
 
-describe("static shell", () => {
+describe("the opening's static shell", () => {
   it("has the headline, the text and both photos", () => {
-    const shell = renderMarkup(<Home />);
+    const shell = renderMarkup(<Opening />);
     expect(textOf(find(shell, byTag("h1"))!)).toBe("Train today. First day free.");
     expect(paragraphs(shell)).toEqual([
       "Create an account, start your Gym Trial and train until we close. No payment needed, one free day per person.",
@@ -109,7 +175,7 @@ describe("static shell", () => {
   });
 
   it("has no hours and no account link, except for visitors without JavaScript", () => {
-    const shell = renderMarkup(<Home />);
+    const shell = renderMarkup(<Opening />);
     expect(textOf(shell)).not.toMatch(/\d\d:\d\d|Open now|Closed now/);
     expect(findAll(shell, byTag("a")).every((link) => isInside(link, "noscript"))).toBe(true);
     expect(linksIn(shell)).toEqual([
@@ -123,7 +189,7 @@ describe("static shell", () => {
 
 describe("opening hours", () => {
   it("shows the status and the grouped hours", async () => {
-    expect(paragraphs(await renderServerMarkup(<Home />)).slice(1)).toEqual([
+    expect(paragraphs(await renderServerMarkup(<Opening />)).slice(1)).toEqual([
       "Open now, until 23:00",
       "Monday to Saturday 06:00 to 23:00",
       "Sunday 08:00 to 20:00",
@@ -132,7 +198,7 @@ describe("opening hours", () => {
 
   it("sends visitors to the front desk after a failed read, with the account button still there", async () => {
     loadPublicOffer.mockResolvedValue(null);
-    const page = await renderServerMarkup(<Home />);
+    const page = await renderServerMarkup(<Opening />);
     expect(paragraphs(page).slice(1)).toEqual([FRONT_DESK]);
     expect(linksIn(page)).toHaveLength(1);
   });
@@ -160,8 +226,8 @@ describe("opening hours", () => {
   });
 
   it("reserves the same space before and after the hours arrive", async () => {
-    const reserved = findAll(renderMarkup(<Home />), byTag("noscript")).at(-1)!.parent!;
-    const status = findAll(await renderServerMarkup(<Home />), byTag("p")).find((p) => textOf(p).startsWith("Open now"))!;
+    const reserved = findAll(renderMarkup(<Opening />), byTag("noscript")).at(-1)!.parent!;
+    const status = findAll(await renderServerMarkup(<Opening />), byTag("p")).find((p) => textOf(p).startsWith("Open now"))!;
     expect(classesOf(reserved)).toEqual(expect.arrayContaining(["min-h-19", "min-[53rem]:min-h-6"]));
     expect(classesOf(status.parent!)).toEqual(classesOf(reserved));
   });

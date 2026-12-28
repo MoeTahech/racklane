@@ -7,6 +7,7 @@ import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
 import type { GymClock } from "@/lib/services/memberships/rules";
 import { cn } from "@/lib/utils";
 import { LandingActions, LandingActionsFallback } from "./landing-actions";
+import { LandingContainer } from "./landing-container";
 import { OpeningStatus } from "./opening-status";
 import manRow from "./photos/man-row.webp";
 import wall from "./photos/wall.webp";
@@ -101,7 +102,7 @@ export function Opening() {
   return (
     <div className="relative isolate flex min-h-[clamp(640px,100svh,1100px)] flex-col justify-end pt-21 pb-14 md:min-h-[clamp(500px,100svh,1100px)] md:pb-11">
       <OpeningPhoto />
-      <div className="mx-auto w-full max-w-300 px-[clamp(18px,4vw,48px)]">
+      <LandingContainer>
         <DisplayTitle as="h1" size="hero">
           <span className="block pt-[.04em] whitespace-nowrap">Train today.</span>{" "}
           <span className="block pt-[.04em] whitespace-nowrap">First day free.</span>
@@ -118,7 +119,7 @@ export function Opening() {
         <Suspense fallback={<OpeningHoursFallback />}>
           <OpeningHours />
         </Suspense>
-      </div>
+      </LandingContainer>
     </div>
   );
 }
