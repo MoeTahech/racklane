@@ -61,7 +61,7 @@ rebuild it with our components and tokens. No new dependency, no migration.
 |---|---|
 | 19 | **Tokens,** the same in `:root` and `.dark` (the contrast test needs both; nothing sets `.dark`): `landing` #111113, `-foreground` #ffffff, `-muted` #c4c4cb, `-surface` #1b1b1f, `-border` #3a3a41, `-accent` #ff8a57, `-photo` #737373, `-hover` #ffd2ba, `-open` #4ade80, `-ice` #7dd3fc, `-pass-1..3` #8a2a12 #4b1a1d #1a1517, `-lane-1..5` #ff8c42 #ffb878 #e84018 #ff543c #ffffff, `-glow-1..3` #ff5c1e #c81846 #ffa03c. `primary`, `ring`, `header-*`, `card` and the status tokens are reused. The canvas reads its colours with `getComputedStyle`. |
 | 20 | **Text over photos.** `landing-photo` is the lightest grey allowed behind text; white on it is 4.74:1 and is in the contrast test. Shades are gradients of `landing`. Step 11 measures the real pixels behind the text against it. Small text over photos is white: the reference's #ececef is only 4.02:1 there. |
-| 21 | **`DisplayTitle`** (`src/components/display-title.tsx`): `as` (`h1`, `h2`, `h3`, `span`) and `size` (`hero`, `ending`, `section`, `item`). It is the one new user of `display-heading`, for the landing page only; CLAUDE.md records it. Figures use `StatValue` with a new `xl` size and `inherit` tone. |
+| 21 | **`DisplayTitle`** (`src/components/display-title.tsx`): `as` (`h1`, `h2`, `h3`, `span`) and `size` (`hero`, `ending`, `section`, `item`). It is the one new user of `display-heading`, for the landing page only; CLAUDE.md records it. Figures use `StatValue` with a new `xl` size and `inherit` tone. A step that needs another title or figure size adds a named size to the component, never a text size through `className`. |
 | 22 | **Shared pieces:** `Button` gets a `landing-outline` variant and an `xl` size (54 px); new `SegmentedControl` (native radios in a `fieldset`). Badges are `StatusBadge`. |
 | 23 | **Photos:** `next/image`, static imports, `fill` inside boxes with a fixed size, and `sizes` per photo. Only the opening's man (`loading="eager"`, `fetchPriority="high"`) and the 13 KB wall behind him load first; the rest are lazy. The man has alt text, the others `alt=""`. Everything is same-origin, so the CSP doesn't change. |
 
@@ -187,6 +187,7 @@ it touched (in PowerShell), then **stops before committing**. After adding or mo
 ### Step 10: lanes and motion. **Opus**
 - `frame-loop.ts`, `light-lanes.tsx`, `landing-motion.tsx`: parallax, tilt, entrances, count-up,
   button hover fill, smooth scrolling.
+- `SegmentedControl`: the highlight slides to the selected option, as in the reference.
 - Tests: the loop with a fake `requestAnimationFrame` (starts with the first subscriber, stops with
   the last, on a hidden tab and with reduced motion; cleanup leaves nothing); lane geometry stays
   finite; the canvas is `aria-hidden`.

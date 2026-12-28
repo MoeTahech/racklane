@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import { byTag, classesOf, find, renderMarkup } from "../../../tests/support/markup";
 import { Button, buttonVariants } from "./button";
 
-const VARIANTS = ["default", "outline", "secondary", "ghost", "destructive", "header", "link"] as const;
+const VARIANTS = [
+  "default",
+  "outline",
+  "secondary",
+  "ghost",
+  "destructive",
+  "header",
+  "landing-outline",
+  "link",
+] as const;
 
 function buttonClasses(variant: (typeof VARIANTS)[number]): string[] {
   return classesOf(find(renderMarkup(<Button variant={variant}>Go</Button>), byTag("button")));
@@ -23,6 +32,17 @@ describe("Button", () => {
   it("draws the outline edge in a token colour", () => {
     expect(buttonClasses("outline")).toContain("border-border-strong");
     expect(buttonClasses("outline")).not.toContain("border-transparent");
+  });
+
+  it("draws the landing outline edge over the base transparent border", () => {
+    expect(buttonClasses("landing-outline")).toContain("border-landing-foreground/55");
+    expect(buttonClasses("landing-outline")).not.toContain("border-transparent");
+  });
+
+  it("keeps the border and the focus outline at size xl, with its own text size", () => {
+    const classes = buttonVariants({ size: "xl" }).split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["h-13.5", "text-[17px]", "border", "border-transparent", ...FOCUS_OUTLINE]));
+    expect(classes).not.toContain("text-sm");
   });
 });
 
@@ -67,9 +87,10 @@ describe("touch target size", () => {
   it.each([
     ["default", "pointer-coarse:h-11"],
     ["sm", "pointer-coarse:h-10"],
+    ["xl", "pointer-coarse:h-13.5"],
     ["icon", "pointer-coarse:size-11"],
     ["icon-sm", "pointer-coarse:size-10"],
-  ] as const)("%s grows on a coarse pointer", (size, coarse) => {
+  ] as const)("%s has its touch size on a coarse pointer", (size, coarse) => {
     expect(buttonVariants({ size }).split(/\s+/)).toContain(coarse);
   });
 });

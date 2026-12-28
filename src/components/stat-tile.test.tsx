@@ -51,4 +51,19 @@ describe("StatValue", () => {
   it("is foreground-coloured by default", () => {
     expect(classesOf(find(renderMarkup(<StatValue>30</StatValue>), byTag("span")))).toContain("text-foreground");
   });
+
+  it("keeps the exact classes of the sizes and tones the member pages use", () => {
+    const classNames = [<StatValue key="a">30</StatValue>, <StatValue key="b" tone="link" size="lg">61</StatValue>].map(
+      (value) => find(renderMarkup(value), byTag("span"))?.attrs.class,
+    );
+    expect(classNames).toEqual([
+      "display-figure text-3xl sm:text-4xl text-foreground",
+      "display-figure text-6xl sm:text-7xl text-link",
+    ]);
+  });
+
+  it("has an xl size, and an inherit tone that sets no colour", () => {
+    const value = find(renderMarkup(<StatValue size="xl" tone="inherit">$27</StatValue>), byTag("span"));
+    expect(value?.attrs.class).toBe("display-figure text-[clamp(84px,9vw,118px)] leading-[.85] tabular-nums");
+  });
 });

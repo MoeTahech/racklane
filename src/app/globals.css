@@ -69,6 +69,8 @@
  * Design tokens. Every text/background pair and every focus/input boundary is checked for
  * WCAG AA contrast by tests/ui/theme-contrast.test.ts; keep values as 6-digit hex.
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate.
+ * `landing-*` is for the landing page only and is the same in both blocks: that page is always dark.
+ * `landing-photo` is the lightest grey allowed behind text on a photo.
  */
 :root {
   --radius: 0.75rem;
@@ -125,6 +127,28 @@
   --status-cancelled-foreground: #5b21b6;
   --status-pending: #fef3c7;
   --status-pending-foreground: #92400e;
+
+  --landing: #111113;
+  --landing-foreground: #ffffff;
+  --landing-muted: #c4c4cb;
+  --landing-surface: #1b1b1f;
+  --landing-border: #3a3a41;
+  --landing-accent: #ff8a57;
+  --landing-photo: #737373;
+  --landing-hover: #ffd2ba;
+  --landing-open: #4ade80;
+  --landing-ice: #7dd3fc;
+  --landing-pass-1: #8a2a12;
+  --landing-pass-2: #4b1a1d;
+  --landing-pass-3: #1a1517;
+  --landing-lane-1: #ff8c42;
+  --landing-lane-2: #ffb878;
+  --landing-lane-3: #e84018;
+  --landing-lane-4: #ff543c;
+  --landing-lane-5: #ffffff;
+  --landing-glow-1: #ff5c1e;
+  --landing-glow-2: #c81846;
+  --landing-glow-3: #ffa03c;
 }
 
 .dark {
@@ -180,6 +204,28 @@
   --status-cancelled-foreground: #c4b5fd;
   --status-pending: #422006;
   --status-pending-foreground: #fde047;
+
+  --landing: #111113;
+  --landing-foreground: #ffffff;
+  --landing-muted: #c4c4cb;
+  --landing-surface: #1b1b1f;
+  --landing-border: #3a3a41;
+  --landing-accent: #ff8a57;
+  --landing-photo: #737373;
+  --landing-hover: #ffd2ba;
+  --landing-open: #4ade80;
+  --landing-ice: #7dd3fc;
+  --landing-pass-1: #8a2a12;
+  --landing-pass-2: #4b1a1d;
+  --landing-pass-3: #1a1517;
+  --landing-lane-1: #ff8c42;
+  --landing-lane-2: #ffb878;
+  --landing-lane-3: #e84018;
+  --landing-lane-4: #ff543c;
+  --landing-lane-5: #ffffff;
+  --landing-glow-1: #ff5c1e;
+  --landing-glow-2: #c81846;
+  --landing-glow-3: #ffa03c;
 }
 
 @theme inline {
@@ -242,6 +288,27 @@
   --color-status-cancelled-foreground: var(--status-cancelled-foreground);
   --color-status-pending: var(--status-pending);
   --color-status-pending-foreground: var(--status-pending-foreground);
+  --color-landing: var(--landing);
+  --color-landing-foreground: var(--landing-foreground);
+  --color-landing-muted: var(--landing-muted);
+  --color-landing-surface: var(--landing-surface);
+  --color-landing-border: var(--landing-border);
+  --color-landing-accent: var(--landing-accent);
+  --color-landing-photo: var(--landing-photo);
+  --color-landing-hover: var(--landing-hover);
+  --color-landing-open: var(--landing-open);
+  --color-landing-ice: var(--landing-ice);
+  --color-landing-pass-1: var(--landing-pass-1);
+  --color-landing-pass-2: var(--landing-pass-2);
+  --color-landing-pass-3: var(--landing-pass-3);
+  --color-landing-lane-1: var(--landing-lane-1);
+  --color-landing-lane-2: var(--landing-lane-2);
+  --color-landing-lane-3: var(--landing-lane-3);
+  --color-landing-lane-4: var(--landing-lane-4);
+  --color-landing-lane-5: var(--landing-lane-5);
+  --color-landing-glow-1: var(--landing-glow-1);
+  --color-landing-glow-2: var(--landing-glow-2);
+  --color-landing-glow-3: var(--landing-glow-3);
 }
 
 @utility display-heading {
@@ -322,6 +389,20 @@
     forced-color-adjust: none;
     background-color: Highlight;
     border-color: Highlight;
+  }
+
+  [data-slot="segment"]:checked + [data-slot="segment-label"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    outline-color: CanvasText;
+  }
+
+  /* GrayText says "disabled" here; the dimming on top of it could make the text too faint. */
+  [data-slot="segment"]:disabled:not(:checked) + [data-slot="segment-label"],
+  [data-slot="segment"]:disabled:not(:checked) + [data-slot="segment-label"] * {
+    color: GrayText;
+    opacity: 1;
   }
 
   /* SVG fills aren't forced, so the brand orange could be faint on the user's Canvas: one text colour. */

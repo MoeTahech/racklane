@@ -7,27 +7,34 @@ function isLineList(sub: StatTileProps["sub"]): sub is readonly ReactNode[] {
   return Array.isArray(sub);
 }
 
+const VALUE_SIZES = {
+  default: "text-3xl sm:text-4xl",
+  lg: "text-6xl sm:text-7xl",
+  xl: "text-[clamp(84px,9vw,118px)] leading-[.85] tabular-nums",
+};
+
+const VALUE_TONES = {
+  default: "text-foreground",
+  link: "text-link",
+  inherit: "",
+};
+
 type StatValueProps = {
   children: ReactNode;
-  /** `link` is the brand-orange text used for the period card's big number. */
-  tone?: "default" | "link";
-  size?: "default" | "lg";
+  /**
+   * `link` is the brand-orange text used for the period card's big number; `inherit` takes the
+   * colour around it, for the landing page's dark surfaces.
+   */
+  tone?: keyof typeof VALUE_TONES;
+  /** `xl` is the landing page's price. */
+  size?: keyof typeof VALUE_SIZES;
   className?: string;
 };
 
 /** A figure in the display font (`display-figure`: not a heading, so it keeps its case). */
 export function StatValue({ children, tone = "default", size = "default", className }: StatValueProps) {
   return (
-    <span
-      className={cn(
-        "display-figure",
-        size === "lg" ? "text-6xl sm:text-7xl" : "text-3xl sm:text-4xl",
-        tone === "link" ? "text-link" : "text-foreground",
-        className,
-      )}
-    >
-      {children}
-    </span>
+    <span className={cn("display-figure", VALUE_SIZES[size], VALUE_TONES[tone], className)}>{children}</span>
   );
 }
 
