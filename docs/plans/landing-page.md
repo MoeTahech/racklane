@@ -280,9 +280,32 @@ count and scrolling):
 - The CSS for screens is the same as before the `pinned` change, compared rule by rule.
 - The build with the fake `DATABASE_URL` passes, without the "CJS module can't be async" warning.
 
-**Speed of the lanes: not measured yet.** The Playwright MCP server didn't connect on 2026-12-29. The target above is
-open, and nothing was cut. The checks for no drawing off screen, with a hidden tab and on another route in a real
-browser are open too; `frame-loop.test.ts` covers them with a fake one.
+**Speed of the lanes** (production build, 2026-12-29). The target is met in the ending and still missed in the opening.
+Nothing was cut. Chrome 159 in a visible window over CDP, 4x CPU slowdown, 4 seconds per case instead of the 10 above,
+one run each. The 95th percentile, with the median in brackets:
+
+| Size | Section | Page | Draw before | Draw after (target 12 ms) | Gap before | Gap after (target 34 ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1440 x 900, pixel ratio 1 | Opening | Still | 63.8 ms (35.4) | **14.0 ms** (10.8) | 66.9 ms (49.4) | 17.5 ms (16.7) |
+| 1440 x 900, pixel ratio 1 | Opening | Scrolling | 68.3 ms (42.4) | **24.9 ms** (16.5) | 133.5 ms (79.7) | **66.8 ms** (49.9) |
+| 1440 x 900, pixel ratio 1 | Ending | Still | 50.7 ms (31.6) | 10.3 ms (7.9) | 50.1 ms (33.3) | 16.9 ms (16.7) |
+| 1440 x 900, pixel ratio 1 | Ending | Scrolling | 49.0 ms (30.7) | 9.5 ms (8.0) | 66.6 ms (49.9) | 33.2 ms (16.7) |
+| 390 x 844, pixel ratio 3 | Opening | Still | 42.8 ms (33.6) | **12.6 ms** (10.1) | 50.1 ms (33.3) | 17.3 ms (16.7) |
+| 390 x 844, pixel ratio 3 | Opening | Scrolling | 73.6 ms (42.1) | **21.9 ms** (14.6) | 116.6 ms (66.7) | **66.6 ms** (33.3) |
+| 390 x 844, pixel ratio 3 | Ending | Still | 61.3 ms (35.3) | 9.3 ms (8.0) | 66.7 ms (33.4) | 16.9 ms (16.7) |
+| 390 x 844, pixel ratio 3 | Ending | Scrolling | 45.3 ms (31.0) | 9.7 ms (8.3) | 66.5 ms (49.7) | 17.6 ms (16.7) |
+
+Bold misses the target.
+
+- **Cause:** a frame has about 3,000 strokes, and each set a new `rgba()` text as its colour, which the browser parses.
+- **Fix:** the colour is set as `rgb()` once per line and per streak, and the strokes fade with `globalAlpha`. The
+  picture is the same: on a dark background, no pixel differs by more than 4 of 255.
+- **A harsh test:** the target was measured on a slow laptop (Intel Core i5-6300U, HD Graphics 520) with a 4x slowdown on
+  top. A real phone is checked on staging.
+- "Draw" is the script's part of a frame. While the opening scrolls, the gap is much longer than that, so part of the
+  time goes to something other than drawing the lanes. Not looked into.
+- Nothing is drawn while paused, off screen, with a hidden tab or on `/sign-in` (checked before the fix).
+- Left as it is: where the canvas only touches the window's edge, it still draws; one pixel further, it stops.
 
 ## Verification before the push (owner)
 
@@ -294,7 +317,8 @@ browser are open too; `frame-loop.test.ts` covers them with a fake one.
    under Risks).
 
 After the merge, on staging, signed in to Vercel: `/` still sends `X-Robots-Tag: noindex, nofollow`,
-`og:image` points at the staging host and opens, and a second visit runs no new plan query in Neon.
+`og:image` points at the staging host and opens, and a second visit runs no new plan query in Neon. On a
+real phone, the lanes run smoothly in the opening and the ending, still and while scrolling.
 
 ## Docs
 
@@ -320,8 +344,8 @@ admin pages, a plan or hours editor, new dependencies, and checking previews wit
 
 ## Risks
 
-- **Lanes on slow phones.** The reference draws up to about 4,000 strokes a frame. Step 11 has a target
-  and an order of cuts, not measured yet.
+- **Lanes on slow phones.** The lanes draw about 3,000 strokes a frame. With a 4x CPU slowdown the opening still
+  misses step 11's target, most of all while scrolling. A real phone is checked on staging; the cuts are in step 11.
 - **Vercel Hobby limits.** The Runtime Cache is paused for up to 30 days past 1M reads a month; visits
   would then query Neon again, behind the same page. Image Optimization includes 5,000 transformations
   a month; past that, new sizes fail. Twelve photos are far below it.

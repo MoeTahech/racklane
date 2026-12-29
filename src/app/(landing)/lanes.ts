@@ -110,6 +110,7 @@ type Context = Pick<
   | "bezierCurveTo"
   | "stroke"
   | "globalCompositeOperation"
+  | "globalAlpha"
   | "fillStyle"
   | "strokeStyle"
   | "lineWidth"
@@ -127,6 +128,8 @@ export function drawLanes(
   context.globalCompositeOperation = "source-over";
   context.clearRect(0, 0, width, height);
   context.globalCompositeOperation = "lighter";
+  // The strokes fade with globalAlpha, not rgba(): parsing a new colour for each of about 3,000 is most of a frame.
+  context.globalAlpha = 1;
 
   const glow = (t: number, radius: number, color: string, alpha: number) => {
     const [x, y] = [curveAt(middle.x, t), curveAt(middle.y, t)];
@@ -146,12 +149,14 @@ export function drawLanes(
     context.beginPath();
     context.moveTo(x[0], y[0]);
     context.bezierCurveTo(x[1], y[1], x[2], y[2], x[3], y[3]);
-    context.strokeStyle = `rgba(${colors.line},.13)`;
+    context.strokeStyle = `rgb(${colors.line})`;
+    context.globalAlpha = 0.13;
     context.lineWidth = 1;
     context.stroke();
 
     for (const streak of streaks) {
       const head = ((streak.offset + time * streak.speed) % 1) * (1 + streak.length);
+      context.strokeStyle = `rgb(${colors.streaks[streak.color]})`;
       let from: [number, number] | null = null;
       for (let segment = 0; segment <= SEGMENTS; segment++) {
         const part = segment / SEGMENTS;
@@ -168,10 +173,10 @@ export function drawLanes(
           context.beginPath();
           context.moveTo(...from);
           context.lineTo(...to);
-          context.strokeStyle = `rgba(${colors.streaks[streak.color]},${0.12 * alpha})`;
+          context.globalAlpha = 0.12 * alpha;
           context.lineWidth = size * 5;
           context.stroke();
-          context.strokeStyle = `rgba(${colors.streaks[streak.color]},${0.95 * alpha})`;
+          context.globalAlpha = 0.95 * alpha;
           context.lineWidth = size;
           context.stroke();
         }

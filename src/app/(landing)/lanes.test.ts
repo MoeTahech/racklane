@@ -43,41 +43,71 @@ describe("lanes", () => {
 });
 
 describe("drawLanes", () => {
-  it("draws finite numbers and known colours, early and after hours", () => {
+  /** Draws an early frame, a later one and one after hours on one context, and returns what it was given. */
+  function drawFrames(shape: LanesShape) {
     const numbers: number[] = [];
-    const colors: string[] = [];
+    const glowColors: string[] = [];
+    const strokeColors: string[] = [];
+    const alphas: number[] = [];
+    const glowAlphas: number[] = [];
+    let strokes = 0;
+    let alpha = 1;
     const record = (...values: number[]) => void numbers.push(...values);
     const context = {
       clearRect: record,
-      fillRect: record,
+      fillRect: (...values: number[]) => {
+        record(...values);
+        glowAlphas.push(alpha);
+      },
       moveTo: record,
       lineTo: record,
       bezierCurveTo: record,
       beginPath: () => {},
-      stroke: () => {},
+      stroke: () => void strokes++,
       createRadialGradient: (...values: number[]) => {
         record(...values);
-        return { addColorStop: (_at: number, color: string) => void colors.push(color) };
+        return { addColorStop: (_at: number, color: string) => void glowColors.push(color) };
       },
       globalCompositeOperation: "source-over",
       fillStyle: "",
-      set strokeStyle(color: string) {
-        colors.push(color);
+      set globalAlpha(value: number) {
+        alpha = value;
+        alphas.push(value);
       },
-      lineWidth: 1,
+      set strokeStyle(color: string) {
+        strokeColors.push(color);
+      },
+      set lineWidth(value: number) {
+        record(value);
+      },
     };
-    const palette = { streaks: STREAK_TOKENS.map(() => "1,2,3"), line: "1,2,3", glows: ["1,2,3", "1,2,3", "1,2,3"] };
-    for (const time of [0, 6, 90_000]) {
-      drawLanes(context as never, "opening", createLanes("opening"), palette as never, {
-        width: 1440,
-        height: 900,
-        pointerX: 0.2,
-        pointerY: -0.1,
-        time,
-      });
+    const palette = { streaks: STREAK_TOKENS.map(() => "1,2,3"), line: "4,5,6", glows: ["7,8,9", "7,8,9", "7,8,9"] };
+    const lanes = createLanes(shape);
+    const times = [0, 6, 90_000];
+    for (const time of times) {
+      drawLanes(context as never, shape, lanes, palette as never, { width: 1440, height: 900, pointerX: 0.2, pointerY: -0.1, time });
     }
+    return { numbers, glowColors, strokeColors, alphas, glowAlphas, strokes, lanes, frames: times.length };
+  }
+
+  it.each(SHAPES)("draws the %s with finite numbers and known colours", (shape) => {
+    const { numbers, glowColors, strokeColors } = drawFrames(shape);
     expect(numbers.every(Number.isFinite)).toBe(true);
-    expect(colors.filter((color) => !/^rgba\(1,2,3,[\d.e-]+\)$/.test(color))).toEqual([]);
+    expect(glowColors.filter((color) => !/^rgba\(7,8,9,[\d.]+\)$/.test(color))).toEqual([]);
+    expect(new Set(strokeColors)).toEqual(new Set(["rgb(4,5,6)", "rgb(1,2,3)"]));
+  });
+
+  it.each(SHAPES)("fades the %s's strokes with an alpha between 0 and 1, and leaves none for the next frame's glows", (shape) => {
+    const { alphas, glowAlphas, frames } = drawFrames(shape);
+    expect(alphas.filter((alpha) => !(alpha >= 0 && alpha <= 1))).toEqual([]);
+    expect(glowAlphas).toEqual(Array(3 * frames).fill(1));
+  });
+
+  it.each(SHAPES)("sets the %s's stroke colour at most once per line and once per streak", (shape) => {
+    const { strokeColors, strokes, lanes, frames } = drawFrames(shape);
+    const most = lanes.reduce((sum, lane) => sum + 1 + lane.streaks.length, 0) * frames;
+    expect(strokeColors.length).toBeLessThanOrEqual(most);
+    expect(strokes).toBeGreaterThan(5 * most);
   });
 });
 
