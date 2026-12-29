@@ -2,37 +2,48 @@ import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
+import { HOW_TO_JOIN } from "@/components/layout/nav";
+import { SectionLink } from "@/components/section-link";
 import { PriceValue } from "@/components/stat-tile";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
-import { LandingActions, LandingActionsFallback } from "./landing-actions";
+import { cn } from "@/lib/utils";
+import { LandingActions, LandingActionsFallback, SECOND_BUTTON } from "./landing-actions";
 import { LandingContainer } from "./landing-container";
 import { DriftLayers, Entrance } from "./landing-motion";
 import day from "./photos/day.webp";
 import { PlanBuilder, PlanBuilderFallback } from "./plan-builder";
 
 /** The container's width, or on phones the width that fills the photo's box, higher than the strip. */
-const DAY_SIZES = "(min-width: 75rem) 1104px, max(92vw, 510px)";
+const DAY_SIZES = "(min-width: 75rem) 1104px, max(92vw, 720px)";
 
-/** The Day Pass over its photo. It has the same height with and without the price. */
-function DayPassStrip({ children }: { children?: ReactNode }) {
+/**
+ * The Day Pass over its photo: the words left and the price and link right, or on phones the words low in the
+ * photo and the price and link on one row below them. It has the same height with and without the price. The
+ * shade is darkest behind the words, and keeps the photo no lighter than `landing-photo` behind them and the
+ * link's text wherever it has drifted to.
+ */
+function DayPassStrip({ price }: { price?: ReactNode }) {
   return (
     <Entrance className="mt-[clamp(28px,4vw,48px)]">
-      <DriftLayers className="relative isolate flex min-h-[clamp(170px,19vw,230px)] items-center justify-between gap-5 overflow-hidden rounded-3xl bg-landing-surface p-[clamp(20px,3vw,40px)] max-[22.5rem]:flex-col max-[22.5rem]:items-start max-[22.5rem]:justify-center max-[22.5rem]:gap-3">
-        {/*
-         * On phones a larger crop from the lower right: it puts darker parts behind the words, without more shade.
-         * It has little to spare at the bottom, so it drifts less there.
-         */}
-        <div className="absolute inset-x-0 -top-[90%] -bottom-[10%] -z-10 translate-y-[calc(var(--drift,0)*4%)] will-change-[translate] md:-inset-y-[30%] md:translate-y-[calc(var(--drift,0)*16%)]">
-          <Image src={day} alt="" fill sizes={DAY_SIZES} className="object-cover object-[100%_90%] md:object-center" />
+      <DriftLayers className="relative isolate flex min-h-75 flex-col justify-end gap-5 overflow-hidden rounded-3xl bg-landing-surface p-[clamp(20px,3vw,40px)] md:min-h-[clamp(170px,19vw,230px)] md:flex-row md:items-center md:justify-between">
+        <div className="absolute inset-x-0 -inset-y-[30%] -z-10 translate-y-[calc(var(--drift,0)*16%)] will-change-[translate]">
+          <Image src={day} alt="" fill sizes={DAY_SIZES} className="object-cover" />
         </div>
-        <div className="absolute inset-0 -z-10 bg-linear-to-r from-landing/93 from-20% to-landing/25" />
-        <div>
+        <div className="absolute inset-0 -z-10 bg-linear-to-t from-landing/95 from-35% to-landing/30 md:bg-linear-to-r md:from-landing/93 md:from-20% md:via-landing/50 md:via-58% md:to-landing/74" />
+        <div className="max-w-100">
           <DisplayTitle as="h3" size="strip">
             Just visiting?
           </DisplayTitle>
-          <p className="mt-1.5">A Day Pass lasts until closing.</p>
+          <p className="mt-1.5 text-balance">
+            Used your free day? A Day Pass lasts until closing. Pay at the front desk.
+          </p>
         </div>
-        {children}
+        <div className="flex items-center gap-[clamp(16px,2.6vw,36px)]">
+          {price}
+          <SectionLink section={HOW_TO_JOIN.section} className={cn(SECOND_BUTTON, "ml-auto")}>
+            {HOW_TO_JOIN.label}
+          </SectionLink>
+        </div>
       </DriftLayers>
     </Entrance>
   );
@@ -54,7 +65,7 @@ export async function PlansOffer() {
         }
       />
       {offer && dayPassCents === null ? null : (
-        <DayPassStrip>{dayPassCents === null ? null : <PriceValue cents={dayPassCents} size="strip" />}</DayPassStrip>
+        <DayPassStrip price={dayPassCents === null ? null : <PriceValue cents={dayPassCents} size="strip" />} />
       )}
     </>
   );

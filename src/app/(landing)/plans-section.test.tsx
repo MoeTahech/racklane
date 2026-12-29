@@ -39,6 +39,8 @@ const offer: PublicOffer = { timeZone: "Asia/Beirut", openingHours: [], plans: P
 
 const NO_PLANS = "Ask at the front desk for our plans and prices.";
 const NO_SCRIPT = "Turn on JavaScript to see our prices, or ask at the front desk.";
+const DAY_PASS = "Just visiting?Used your free day? A Day Pass lasts until closing. Pay at the front desk.";
+const HOW_TO_JOIN_LINK = ["#how-to-join", "How to join"];
 
 beforeEach(() => {
   connection.mockResolvedValue(undefined);
@@ -85,6 +87,12 @@ describe("the static shell", () => {
     ]);
   });
 
+  it("has the Day Pass text and the link to how to join, without a price", () => {
+    const dayPass = strip(renderMarkup(<PlansSection />))!;
+    expect(textOf(dayPass)).toBe(`${DAY_PASS}How to join`);
+    expect(linksIn(dayPass)).toEqual([HOW_TO_JOIN_LINK]);
+  });
+
   it("reads nothing while there is no visit", () => {
     connection.mockReturnValue(new Promise(() => {}));
     renderMarkup(<PlansSection />);
@@ -114,7 +122,11 @@ describe("with an offer", () => {
     const page = await loaded();
     expect(textOf(pass(page))).toContain("$27 a month");
     expect(textOf(pass(page))).toContain("$81 for 3 months");
-    expect(textOf(strip(page)!)).toBe("Just visiting?A Day Pass lasts until closing.$10");
+    expect(textOf(strip(page)!)).toBe(`${DAY_PASS}$10How to join`);
+  });
+
+  it("links the Day Pass to how to join, after the price", async () => {
+    expect(linksIn(strip(await loaded())!)).toEqual([HOW_TO_JOIN_LINK]);
   });
 
   it("has no strip while no Day Pass is on sale", async () => {
@@ -123,7 +135,7 @@ describe("with an offer", () => {
 
   it("offers a visitor an account and a member theirs, once, across the pass", async () => {
     const page = await loaded();
-    expect(linksIn(page)).toEqual([["/sign-up", "Create an account"]]);
+    expect(linksIn(page)).toEqual([["/sign-up", "Create an account"], HOW_TO_JOIN_LINK]);
     expect(classesOf(find(page, byTag("a")))).toContain("w-full");
     session.user = sessionUser({
       id: "00000000-0000-4000-8000-000000000000",
@@ -145,7 +157,7 @@ describe("without plans", () => {
   it("sends visitors to the front desk, with the account button and the Day Pass price", async () => {
     const page = await loaded({ plans: [] });
     expect(messages(page)).toContain(NO_PLANS);
-    expect(linksIn(page)).toEqual([["/sign-up", "Create an account"]]);
+    expect(linksIn(page)).toEqual([["/sign-up", "Create an account"], HOW_TO_JOIN_LINK]);
     expect(textOf(strip(page)!)).toContain("$10");
   });
 
@@ -153,8 +165,8 @@ describe("without plans", () => {
     loadPublicOffer.mockResolvedValue(null);
     const page = await renderServerMarkup(<PlansSection />);
     expect(messages(page)).toContain(NO_PLANS);
-    expect(linksIn(page)).toHaveLength(1);
-    expect(textOf(strip(page)!)).toBe("Just visiting?A Day Pass lasts until closing.");
+    expect(linksIn(page)).toEqual([["/sign-up", "Create an account"], HOW_TO_JOIN_LINK]);
+    expect(textOf(strip(page)!)).toBe(`${DAY_PASS}How to join`);
     expect(textOf(page)).not.toContain("$");
   });
 

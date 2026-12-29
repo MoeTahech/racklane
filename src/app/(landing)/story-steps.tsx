@@ -49,8 +49,8 @@ const STEPS: Step[] = [
     title: "Life happens. Freeze it",
     text: "Ask for a freeze from your account. Once we approve it, those days are added to the end.",
     photo: s2,
-    position: "object-[0_50%]",
-    sizes: PHOTO_SIZES,
+    position: "object-[50%_12%]",
+    sizes: PORTRAIT_SIZES,
   },
   {
     title: "Train together",

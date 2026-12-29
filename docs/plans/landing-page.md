@@ -137,6 +137,44 @@ New panel: title at least 4.98:1, text at least 7.50:1 (390, 768, 870, 1366 and 
 - **Place:** the free space under the section's last line, at the container's right edge, so it moves nothing when it
   arrives. It isn't in the server's HTML and isn't there with reduced motion. 40 px, 44 px on touch.
 
+### Polish round (2026-12-29)
+
+| # | Decision |
+|---|---|
+| 36 | **The owner's second round.** Reference: `design-kit/landing-round-2/`. It replaces the footer text in 31 and the Day Pass strip's layout, and where it differs from another decision above, it wins. |
+
+- **Glow:** `landing-glow.tsx`, a server component around the panels and the plans: three soft gradients and nine still
+  lines, hidden from screen readers, without script or motion. It fades in over 220 px, so the opening has no edge under
+  it. The wrapper must never clip with `overflow-hidden`: as a scroll container it would stop the pass from sticking on
+  phones (decision 8). The lines are weaker below `md`, and hidden in print and forced colours.
+- **Freeze step:** another photo, a portrait like the first step's, with the same `sizes`.
+- **Day Pass strip:** "Used your free day? A Day Pass lasts until closing. Pay at the front desk.", and a "How to join"
+  link beside the price. The link is also there in the fallback and after a failed read, in the same place. Below `md` the
+  words sit low in the photo with the price and the link on one row under them, 300 px high in total. The photo shows its
+  middle at every width now, and the shade comes from below on phones.
+- **"How to join"** (`HOW_TO_JOIN` in `nav.ts`) goes to the ending's title and steps, not to the section's top: from there
+  the mark would push the steps and the button out of a low window.
+- **Footer:** the wordmark with "Your first day is free.", "Opening hours", "Visit us" with a sample address, and
+  "Explore", a nav with the page's sections and "How to join". Four columns from `md`, two below. The note reads "Prototype
+  with sample prices, hours and address. Photos: Unsplash and Pexels." The hours come from the same cached read as the
+  opening's (`gym-hours.ts`), in their own `<Suspense>`, with the same two sentences when there are none or no JavaScript.
+
+Lowest contrast (Chrome, `next dev`, text hidden, brightest pixel behind each text; the strip at nine scroll positions, so
+the photo drifts). Needed: 4.5:1 for small text, 3:1 for the strip's title and price.
+
+| Window | Small text on the glow | Small text in the strip | Title and price in the strip |
+|---|---|---|---|
+| 320 x 640 | 5.82 | 8.69 | 5.09 |
+| 390 x 760 | 5.91 | 11.87 | 6.78 |
+| 600 x 800 | 8.10 | 11.97 | 6.78 |
+| 767 x 1024 | 10.30 | 12.41 | 6.58 |
+| 768 x 1024 | 6.73 | 9.81 | 4.78 |
+| 1024 x 768 | 10.31 | 11.36 | 6.93 |
+| 1366 x 717 | 10.31 | 12.23 | 6.97 |
+| 1920 x 1080 | 10.54 | 12.19 | 6.97 |
+
+Small text in the footer: at least 8.16:1.
+
 ## Files
 
 - New in `src/app/(landing)/`: `page.tsx` and `landing-actions.tsx` (moved from `src/app/`, with the

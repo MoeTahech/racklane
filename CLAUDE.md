@@ -221,6 +221,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     styles the header by it, so other pages keep their markup.
   - `frame-loop.ts` is the page's only continuous `requestAnimationFrame` loop: new motion subscribes with `onFrames`.
     What moves by itself passes `continuous: true`, so `PauseButton` stops it (WCAG 2.2.2).
+  - `LandingGlow` wraps the panels and the plans; never give it `overflow-hidden`, which would stop the plan card from sticking on phones.
 - Business logic goes in `src/lib/services/`; route handlers stay thin.
 - Audit rows: `audit(tx, entry)` from `src/lib/services/audit.ts`, always with the
   transaction of the change.

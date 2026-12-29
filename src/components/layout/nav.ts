@@ -52,6 +52,9 @@ export const LANDING_SECTIONS = [
   { section: "membership", label: "Membership" },
 ] as const;
 
+/** The title and steps in the landing page's ending. Linked from the Day Pass and the footer, not from the header. */
+export const HOW_TO_JOIN = { section: "how-to-join", label: "How to join" } as const;
+
 export const MAIN_NAV: readonly NavItem[] = [
   { href: "/account/membership", label: "Membership", icon: "membership" },
   { href: "/admin/users", label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },
