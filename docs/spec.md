@@ -526,6 +526,29 @@ reminder job.
 - Class fill rate and no-show rate.
 - Memberships expiring soon.
 
+### 7. Landing page
+The public page at `/`, for people who aren't members yet (plan in `docs/plans/landing-page.md`).
+- **Sections:** an opening ("Own your lane. Get stronger.") with the opening hours and whether the
+  gym is open now; "Pick your spot", four areas of the gym and its classes; "Build your plan", where a visitor
+  chooses who it is for, gym floor or gym floor and classes, and how long, and sees the price, with
+  the Day Pass under it; what a membership does, in four steps with example cards marked "Example";
+  and an ending with how to join and a small footer.
+- **Prices, savings and freeze days** come from the active plans, never from the page's text or
+  code. The price per month is rounded up and the saving rounded down, and the total for the period
+  is always shown. A choice with no plan is shown but can't be picked, so Couples plans are monthly
+  only as long as no longer one exists.
+- **Opening hours** come from the gym's settings, in its time zone, and "open now" stays current
+  while the page is open.
+- The page shows only public plan and gym data, no user data. Plans and hours are cached, so a
+  change to them can take up to a day to show; the front desk charges the current price. If they
+  can't be loaded, the page says to ask at the front desk.
+- **Signed-in visitors** get one link to their account instead of "Create an account" and "Sign in".
+- **It promises only what exists.** No phone check-in or class booking until those modules ship, no
+  member quotes and no invented numbers. The people in the photos are never presented as members.
+- It works without JavaScript, except that prices and hours are replaced by a line that says to turn
+  it on or ask at the front desk. With reduced motion nothing moves; everyone else can pause the moving
+  background with a button in the opening or the ending.
+
 ## Data model
 Source of truth: `prisma/schema.prisma`. CHECK constraints and partial unique
 indexes live as raw SQL in the migrations.
@@ -699,10 +722,11 @@ In this order:
    `docs/plans/admin-2fa.md`), set up on staging on 2026-12-26 (`docs/deploy.md` section 12); a
    manual access check (IDOR) of the actions, read models, pages and routes (2026-12-26); and a
    security review of the whole app, with its findings fixed in PRs #40, #41, #42 and #43.
-9. **Logo and landing page**, then the **production deployment** on the real domain. Before
-   the launch, run the accessibility checks deferred from step 6: NVDA and TalkBack runs,
-   Windows High Contrast by hand, invite accept with JavaScript off, submitting an invalid
-   reset link, and the Android keyboard and dialog height.
+9. **Logo and landing page.** Done (logo in PR #45; landing page plan in
+   `docs/plans/landing-page.md`, behaviour in module 7). Then the **production deployment** on
+   the real domain. Before the launch, run the accessibility checks deferred from step 6: NVDA
+   and TalkBack runs, Windows High Contrast by hand, invite accept with JavaScript off,
+   submitting an invalid reset link, and the Android keyboard and dialog height.
 
 ### Remaining milestones
 In this order:

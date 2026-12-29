@@ -6,6 +6,7 @@ import { CenteredPage } from "@/components/centered-card";
 import { MAIN_CONTENT_ID } from "@/components/main";
 import { PageContainer } from "@/components/page-container";
 import { byAttr, byTag, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import Home from "./(landing)/page";
 import AdminMemberPage from "./admin/members/[userId]/page";
 import AdminMembersPage from "./admin/members/page";
 import AdminMembershipPage from "./admin/memberships/[id]/page";
@@ -15,7 +16,6 @@ import AdminTrainersPage from "./admin/trainers/page";
 import AdminUsersPage from "./admin/users/page";
 import RootLayout from "./layout";
 import NotFound from "./not-found";
-import Home from "./page";
 
 vi.mock("next/font/google", () => {
   const font = (name: string) => () => ({ className: name, variable: `--font-${name}`, style: { fontFamily: name } });

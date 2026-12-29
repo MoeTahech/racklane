@@ -3,7 +3,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Metadata } from "next";
 import { describe, expect, it, vi } from "vitest";
-import { APP_NAME } from "@/lib/brand";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
+import { env } from "@/lib/env";
 
 vi.mock("next/font/google", () => {
   const font = () => () => ({ className: "", variable: "", style: { fontFamily: "" } });
@@ -14,7 +15,7 @@ const ROOT = resolve(__dirname, "../..");
 const APP = join("src", "app");
 
 /** The landing page takes the layout's default title, the app name alone. */
-const ROOT_PAGE = join(APP, "page.tsx");
+const ROOT_PAGE = join(APP, "(landing)", "page.tsx");
 
 /** The first page imported loads the server modules (auth, database client) for the whole file. */
 const IMPORT_TIMEOUT_MS = 30_000;
@@ -55,6 +56,17 @@ describe("page titles", () => {
     async () => {
       expect((await metadataOf(ROOT_PAGE))?.title).toBeUndefined();
       expect((await metadataOf(join(APP, "layout.tsx")))?.title).toEqual({ default: APP_NAME, template: `%s · ${APP_NAME}` });
+    },
+    IMPORT_TIMEOUT_MS,
+  );
+
+  it(
+    "the layout gives every page the app's description and a full address for preview images",
+    async () => {
+      const layout = await metadataOf(join(APP, "layout.tsx"));
+      expect(layout?.description).toBe(APP_DESCRIPTION);
+      expect(String(layout?.metadataBase)).toBe(new URL(env.BETTER_AUTH_URL).href);
+      expect(layout?.openGraph).toBeUndefined();
     },
     IMPORT_TIMEOUT_MS,
   );

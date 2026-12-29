@@ -28,6 +28,25 @@ export function formatMoney(cents: number, currency: string): string {
   return formatter(currency).format(cents / 10 ** minorUnitDigits(currency));
 }
 
+function dollarFormatter(fractionDigits: number): Intl.NumberFormat {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  });
+}
+
+// Not `trailingZeroDisplay`: Firefox before 116 ignores it, so its text would differ from the server's.
+const wholeDollars = dollarFormatter(0);
+const dollarsAndCents = dollarFormatter(2);
+
+/** US dollar cents as a public price, without ".00" on whole dollars: "$27", "$27.50", "$1,200". */
+export function formatDollars(cents: number): string {
+  assertMinorUnits(cents);
+  return (cents % 100 === 0 ? wholeDollars : dollarsAndCents).format(cents / 100);
+}
+
 /** An amount in minor units as an input value in currency units, without symbol or grouping: 1250 → "12.50". */
 export function centsToAmountInput(cents: number, currency: string): string {
   assertMinorUnits(cents);

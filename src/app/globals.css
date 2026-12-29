@@ -66,9 +66,32 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * The landing page's membership story while it is pinned (`story-steps.tsx`): the section and
+ * everything in it, and what is inside a step other than the shown one. Print gets the plain list.
+ */
+@custom-variant pinned {
+  @media not print {
+    &:where([data-pinned], [data-pinned] *) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant pinned-closed {
+  @media not print {
+    &:where([data-pinned] [data-step]:not([data-active]) *) {
+      @slot;
+    }
+  }
+}
+
+/*
  * Design tokens. Every text/background pair and every focus/input boundary is checked for
  * WCAG AA contrast by tests/ui/theme-contrast.test.ts; keep values as 6-digit hex.
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate.
+ * `landing-*` is for the landing page only and is the same in both blocks: that page is always dark.
+ * `landing-photo` is the lightest grey allowed behind small text on a photo, `landing-title-photo`
+ * behind large titles.
  */
 :root {
   --radius: 0.75rem;
@@ -125,6 +148,29 @@
   --status-cancelled-foreground: #5b21b6;
   --status-pending: #fef3c7;
   --status-pending-foreground: #92400e;
+
+  --landing: #111113;
+  --landing-foreground: #ffffff;
+  --landing-muted: #c4c4cb;
+  --landing-surface: #1b1b1f;
+  --landing-border: #3a3a41;
+  --landing-accent: #ff8a57;
+  --landing-photo: #737373;
+  --landing-title-photo: #949494;
+  --landing-hover: #ffd2ba;
+  --landing-open: #4ade80;
+  --landing-ice: #7dd3fc;
+  --landing-pass-1: #8a2a12;
+  --landing-pass-2: #4b1a1d;
+  --landing-pass-3: #1a1517;
+  --landing-lane-1: #ff8c42;
+  --landing-lane-2: #ffb878;
+  --landing-lane-3: #e84018;
+  --landing-lane-4: #ff543c;
+  --landing-lane-5: #ffffff;
+  --landing-glow-1: #ff5c1e;
+  --landing-glow-2: #c81846;
+  --landing-glow-3: #ffa03c;
 }
 
 .dark {
@@ -180,6 +226,29 @@
   --status-cancelled-foreground: #c4b5fd;
   --status-pending: #422006;
   --status-pending-foreground: #fde047;
+
+  --landing: #111113;
+  --landing-foreground: #ffffff;
+  --landing-muted: #c4c4cb;
+  --landing-surface: #1b1b1f;
+  --landing-border: #3a3a41;
+  --landing-accent: #ff8a57;
+  --landing-photo: #737373;
+  --landing-title-photo: #949494;
+  --landing-hover: #ffd2ba;
+  --landing-open: #4ade80;
+  --landing-ice: #7dd3fc;
+  --landing-pass-1: #8a2a12;
+  --landing-pass-2: #4b1a1d;
+  --landing-pass-3: #1a1517;
+  --landing-lane-1: #ff8c42;
+  --landing-lane-2: #ffb878;
+  --landing-lane-3: #e84018;
+  --landing-lane-4: #ff543c;
+  --landing-lane-5: #ffffff;
+  --landing-glow-1: #ff5c1e;
+  --landing-glow-2: #c81846;
+  --landing-glow-3: #ffa03c;
 }
 
 @theme inline {
@@ -242,6 +311,93 @@
   --color-status-cancelled-foreground: var(--status-cancelled-foreground);
   --color-status-pending: var(--status-pending);
   --color-status-pending-foreground: var(--status-pending-foreground);
+  --color-landing: var(--landing);
+  --color-landing-foreground: var(--landing-foreground);
+  --color-landing-muted: var(--landing-muted);
+  --color-landing-surface: var(--landing-surface);
+  --color-landing-border: var(--landing-border);
+  --color-landing-accent: var(--landing-accent);
+  --color-landing-photo: var(--landing-photo);
+  --color-landing-title-photo: var(--landing-title-photo);
+  --color-landing-hover: var(--landing-hover);
+  --color-landing-open: var(--landing-open);
+  --color-landing-ice: var(--landing-ice);
+  --color-landing-pass-1: var(--landing-pass-1);
+  --color-landing-pass-2: var(--landing-pass-2);
+  --color-landing-pass-3: var(--landing-pass-3);
+  --color-landing-lane-1: var(--landing-lane-1);
+  --color-landing-lane-2: var(--landing-lane-2);
+  --color-landing-lane-3: var(--landing-lane-3);
+  --color-landing-lane-4: var(--landing-lane-4);
+  --color-landing-lane-5: var(--landing-lane-5);
+  --color-landing-glow-1: var(--landing-glow-1);
+  --color-landing-glow-2: var(--landing-glow-2);
+  --color-landing-glow-3: var(--landing-glow-3);
+}
+
+/*
+ * Dims the opening's light lanes behind the header's links and the words: on phones from the headline down, which
+ * starts at most 490 px above the bottom, on the narrowest ones. From `md` it is all of the left side up to the man's face,
+ * where a lane shows when he moves with the pointer, and further right from the headline down, because "lane."
+ * ends beside his neck. A white lane at full strength is as light as the words.
+ *
+ * From `md` the last three layers are 0 where the lanes are dimmed and 1 elsewhere; the flat one under the header's
+ * raises that 0 to 0.5. `--headline-top` is the headline's distance from the bottom: its two lines, in the size
+ * `DisplayTitle` gives them, and everything below them, which is less from `lg`, with the buttons beside the text.
+ */
+@utility mask-opening-lanes {
+  mask-image:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.5) 72px, #000 120px),
+    linear-gradient(to top, rgb(0 0 0 / 0.5) 490px, #000 570px);
+  mask-composite: intersect;
+
+  @media (width >= 48rem) {
+    --below-headline: 260px;
+    --headline-top: calc(var(--below-headline) + 1.84 * clamp(52px, min(10.4vw, 21svh), 156px));
+    mask-image:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.5) 72px, #000 150px),
+      linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)),
+      linear-gradient(to right, transparent 62%, #000 72%),
+      linear-gradient(to right, transparent 78%, #000 85%),
+      linear-gradient(to top, transparent var(--headline-top), #000 calc(var(--headline-top) + 60px));
+    mask-composite: intersect, add, intersect, add;
+  }
+
+  @media (width >= 64rem) {
+    --below-headline: 185px;
+  }
+}
+
+/*
+ * The landing page's large buttons: on hover a circle grows from where the mouse came in (`landing-motion.tsx` sets
+ * `--x` and `--y`), else from the middle. It is wide enough to cover the button from any corner, and takes the
+ * place of the variant's own hover background. `--hover-fill` changes its colour.
+ */
+@utility hover-fill {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: var(--y, 50%);
+    left: var(--x, 50%);
+    width: 230%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--hover-fill, var(--landing-hover));
+    translate: -50% -50%;
+    scale: 0;
+    transition: scale 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @media (hover: hover) {
+    &:hover::before {
+      scale: 1;
+    }
+  }
 }
 
 @utility display-heading {
@@ -270,6 +426,52 @@
 
   body {
     @apply bg-background font-sans text-foreground;
+  }
+}
+
+/*
+ * The header on the landing page: a bar over the photo, filled and then smaller once the page scrolls. The marker
+ * comes from `header-look.tsx`, only on `/`, and lives in the root layout, so no hidden route can hold it.
+ * The styles are here, not in the header's classes, so every other page keeps its markup.
+ */
+header:has(> [data-header-look]) {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 20;
+  padding: 12px clamp(10px, 2vw, 24px);
+  border: 0;
+  background: none;
+  pointer-events: none;
+
+  &:has(> [data-fixed]) {
+    position: fixed;
+  }
+
+  & > div {
+    max-width: 75rem;
+    height: 60px;
+    padding: 7px 7px 7px 18px;
+    border: 1px solid transparent;
+    border-radius: 30px;
+    pointer-events: auto;
+  }
+
+  &:not(:has(> [data-header-look="top"])) > div {
+    border-color: var(--landing-border);
+    background: var(--header);
+    box-shadow: 0 14px 40px -12px color-mix(in srgb, var(--landing) 50%, transparent);
+  }
+
+  &:has(> [data-header-look="scrolled"]) > div {
+    max-width: 740px;
+  }
+
+  &:has(> [data-live]) > div {
+    transition:
+      max-width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 0.5s,
+      border-color 0.5s,
+      box-shadow 0.5s;
   }
 }
 
@@ -322,6 +524,20 @@
     forced-color-adjust: none;
     background-color: Highlight;
     border-color: Highlight;
+  }
+
+  [data-slot="segment"]:checked + [data-slot="segment-label"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    outline-color: CanvasText;
+  }
+
+  /* GrayText says "disabled" here; the dimming on top of it could make the text too faint. */
+  [data-slot="segment"]:disabled:not(:checked) + [data-slot="segment-label"],
+  [data-slot="segment"]:disabled:not(:checked) + [data-slot="segment-label"] * {
+    color: GrayText;
+    opacity: 1;
   }
 
   /* SVG fills aren't forced, so the brand orange could be faint on the user's Canvas: one text colour. */

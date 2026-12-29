@@ -56,6 +56,8 @@ export function renderMarkup(element: ReactElement): MarkupElement {
 export async function renderServerMarkup(element: ReactElement): Promise<MarkupElement> {
   let failure: { error: unknown } | undefined;
   const { prelude } = await prerenderToNodeStream(element, {
+    // On a long page React would move finished boundaries to the end and leave their fallbacks in place.
+    progressiveChunkSize: Number.MAX_SAFE_INTEGER,
     onError(error) {
       failure ??= { error };
     },

@@ -18,6 +18,8 @@ const buttonStyles = cva(
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         header:
           "text-header-foreground hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10",
+        "landing-outline":
+          "border-landing-foreground/55 bg-header/45 text-landing-foreground hover:bg-landing-foreground hover:text-landing",
         link: "h-auto px-0 text-link underline underline-offset-4 hover:text-link-hover",
       },
       size: {
@@ -25,6 +27,7 @@ const buttonStyles = cva(
           "h-10 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 pointer-coarse:h-11",
         sm: "h-8 gap-1 px-3 text-xs has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-3.5 pointer-coarse:h-10",
         lg: "h-11 gap-2 px-5 text-base has-data-[icon=inline-end]:pr-4 has-data-[icon=inline-start]:pl-4",
+        xl: "h-13.5 gap-2.5 px-5 text-[17px] max-[25rem]:px-4 md:px-6.5 [&_svg:not([class*='size-'])]:size-4.5 pointer-coarse:h-13.5",
         icon: "size-10 pointer-coarse:size-11",
         "icon-sm": "size-8 pointer-coarse:size-10",
       },

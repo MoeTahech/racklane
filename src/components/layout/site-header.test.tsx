@@ -29,13 +29,38 @@ async function headerLinks(pathname: string) {
 }
 
 describe("SiteHeader signed out", () => {
-  it("shows the wordmark, Sign in and Join on the home page", async () => {
+  it("shows the page's sections, then Sign in and Join on the landing page", async () => {
     const links = await headerLinks("/");
-    expect(links.map(({ href }) => href)).toEqual(["/", "/sign-in", "/sign-up"]);
+    expect(links.slice(1).map(({ href, text }) => [href, text])).toEqual([
+      ["#gym", "The gym"],
+      ["#plans", "Plans"],
+      ["#membership", "Membership"],
+      ["/sign-in", "Sign in"],
+      ["/sign-up", "Join"],
+    ]);
+    expect(links[0].href).toBe("/");
   });
 
-  it("draws Join as the filled pill, the same height as Sign in", async () => {
-    const links = await headerLinks("/");
+  it("keeps the sections off phones, in a labelled nav without Sign in and Join", async () => {
+    const [, section, , , signIn] = await headerLinks("/");
+    const nav = section.link.parent!;
+    expect([nav.tag, nav.attrs["aria-label"]]).toEqual(["nav", "Main"]);
+    expect(classesOf(nav)).toEqual(expect.arrayContaining(["hidden", "md:flex"]));
+    expect(signIn.link.parent).not.toBe(nav);
+  });
+
+  it("draws Join as the filled pill, the same height as Sign in, also on the landing page", async () => {
+    for (const [pathname, height] of [["/", "h-11"], ["/invite/trainer/abc", "h-9"]]) {
+      const links = await headerLinks(pathname);
+      for (const href of ["/sign-in", "/sign-up"]) {
+        expect(classesOf(links.find((link) => link.href === href)?.link)).toContain(height);
+      }
+    }
+  });
+
+  it("has the same Sign in and Join on every page without its own", async () => {
+    const links = await headerLinks("/invite/trainer/abc");
+    expect(links.map(({ href }) => href)).toEqual(["/", "/sign-in", "/sign-up"]);
     const signIn = classesOf(links.find(({ href }) => href === "/sign-in")?.link);
     const join = classesOf(links.find(({ href }) => href === "/sign-up")?.link);
     expect(join).toEqual(expect.arrayContaining(["bg-primary", "text-primary-foreground", "rounded-full", "h-9"]));
@@ -52,11 +77,22 @@ describe("SiteHeader signed out", () => {
   });
 
   it("has no main nav, account pill or menu", async () => {
-    state.pathname = "/";
+    state.pathname = "/sign-in";
     const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
     expect(find(header, byTag("nav"))).toBeUndefined();
     expect(find(header, byAttr("aria-label", "Open menu"))).toBeUndefined();
     expect(badges.adminNavBadges).not.toHaveBeenCalled();
+  });
+});
+
+describe("SiteHeader signed in on the landing page", () => {
+  it("has today's nav, account pill and phone menu, and no sections", async () => {
+    state.user = sessionUser({ id: "u1", name: "Sami Khan", email: "sami@example.test", ...accessOf("MEMBER") });
+    const links = await headerLinks("/");
+    expect(links.map(({ href }) => href)).toEqual(["/", "/account/membership", "/account"]);
+    const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
+    expect(find(header, byAttr("aria-label", "Open menu"))).toBeDefined();
+    expect(find(header, byAttr("data-header-look"))).toBeDefined();
   });
 });
 

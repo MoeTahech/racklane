@@ -42,6 +42,16 @@ export type NavItem = {
   roles?: readonly AppRole[];
 };
 
+/** The landing page. */
+export const HOME_HREF = "/";
+
+/** The landing page's sections in its header, by the section's id. */
+export const LANDING_SECTIONS = [
+  { section: "gym", label: "The gym" },
+  { section: "plans", label: "Plans" },
+  { section: "membership", label: "Membership" },
+] as const;
+
 export const MAIN_NAV: readonly NavItem[] = [
   { href: "/account/membership", label: "Membership", icon: "membership" },
   { href: "/admin/users", label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },
@@ -96,6 +106,8 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
   variants: {
     variant: {
       pill: "h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted hover:bg-header-foreground/10 hover:text-header-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
+      // The landing page's bar, signed out: white, because it can lie over the photo.
+      bar: "h-11 rounded-full border border-transparent px-3 text-[15px] whitespace-nowrap text-header-foreground hover:bg-header-foreground/10",
       sidebar:
         "h-9 pointer-coarse:h-11 gap-2 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
       // font-semibold is the non-colour cue: primary on popover is 2.84:1, so not in the contrast test.

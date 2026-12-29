@@ -206,7 +206,21 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   a one-line edit in `brand.ts`. Lowercase `fitgate` internal identifiers (cookie prefix, keyedHash
   prefix, lock keys, DB names) are not the brand and must not follow a rename. The guard scans only
   `.ts`/`.tsx` under `src/` and `tests/`, and `GymSettings.name` (seeded in `prisma/seed.ts`) is
-  the gym's name, not the product name, so it does not follow a rename.
+  the gym's name, not the product name, so it does not follow a rename. A rename also needs a new
+  `src/app/(landing)/opengraph-image.jpg`, which has the wordmark drawn in.
+- Landing page (`/`, plan `docs/plans/landing-page.md`): route group `src/app/(landing)/` holds the page, its
+  sections, photos (`photos/SOURCES.md`) and link preview image.
+  - Nothing on `/` reads the database while prerendering: a component that needs plans or hours sits in its own
+    `<Suspense>` and starts with `await connection()`, then `loadPublicOffer()` (null when it can't be read).
+  - Public offer: `src/lib/services/memberships/public-offer.ts`, the one read model without a user check: no
+    arguments, no user data, `"use cache: remote"` for hours. A future plan or hours editor calls
+    `updateTag(PUBLIC_OFFER_TAG)`.
+  - `src/lib/memberships-ui/plan-builder.ts` (choices, monthly price, savings) and `src/lib/opening-hours.ts`
+    (`openingStatus`, `openingHoursLines`) are pure and client-safe.
+  - `HeaderLook` (`src/components/layout/header-look.tsx`) renders a marker in the header only on `/`; `globals.css`
+    styles the header by it, so other pages keep their markup.
+  - `frame-loop.ts` is the page's only continuous `requestAnimationFrame` loop: new motion subscribes with `onFrames`.
+    What moves by itself passes `continuous: true`, so `PauseButton` stops it (WCAG 2.2.2).
 - Business logic goes in `src/lib/services/`; route handlers stay thin.
 - Audit rows: `audit(tx, entry)` from `src/lib/services/audit.ts`, always with the
   transaction of the change.
@@ -327,7 +341,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   have removed the form, e.g. an invite created but not emailed), so focus moves to the results
   message instead of dropping to `<body>`).
 - `src/lib/money.ts`: `formatMoney`, `parseAmountToCents` (strict decimal, currency-aware),
-  `centsToAmountInput`. Forms take currency units.
+  `centsToAmountInput`. Forms take currency units. `formatDollars` (`$27`, `$27.50`) is for the landing page only.
 - `getRequestIp()` (`src/lib/request-ip.ts`): raw client IP, only for `startTrialAction`'s
   rate-limit identifier (hashed by the limiter). Never store, audit or log it; use
   `getRequestIpHash()`. It reads `CLIENT_IP_HEADER` through `clientIpFromHeaders` in
@@ -483,7 +497,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
-  `CardTitle` and `CardTitleHeading`; pages never use it. `display-figure` is the same font without
+  `CardTitle` and `CardTitleHeading`; pages never use it. The one exception is `DisplayTitle`, for the landing
+  page only, as are the `landing-*` tokens (always dark, the same in `:root` and `.dark`). `display-figure` is the same font without
   the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
   (`rounded-full`) and every variant keeps `border border-transparent`. Their focus indicator is
@@ -600,7 +615,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   - Print: the only print rules are the receipt block at the end of `globals.css`, scoped to a
     visible `[data-print="receipt"]` (the `:not([style*="display: none"] …)` skips a receipt kept
     in a hidden `<Activity>`) and a named `@page receipt`, so other pages print as before. Another
-    printable page gets its own `data-print` value there, never unscoped `@media print` rules.
+    printable page gets its own `data-print` value there, never unscoped `@media print` rules. The landing
+    page's `pinned` and `pinned-closed` variants apply only `@media not print`, so its story prints as a list.
   - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons
     `size-11`/`size-10`) and nav links are `h-11`; a new interactive style adds its
     `pointer-coarse:` size (44 px aim, 24 px minimum).

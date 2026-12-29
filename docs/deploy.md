@@ -292,6 +292,17 @@ led to #24 (invite accept).
       see it (section 5, step 2).
 - [ ] Neon → Monitoring: connection count stays low (no pool leak).
 
+**Landing page** (plan `plans/landing-page.md`), signed in to Vercel:
+
+- [ ] `/` signed out shows the opening hours, "Open now" or "Closed now", and prices that match the `plans` table.
+      Signed in, every account button reads "Go to your account".
+- [ ] `/` still sends `X-Robots-Tag: noindex, nofollow`, and its `og:image` address starts with the staging host and opens.
+- [ ] A second visit runs no new query on `plans` in Neon (Monitoring → Query performance).
+
+A change to plans, prices or opening hours made with SQL reaches the landing page within an hour of traffic, and
+after a day at most (decision 5 in that plan). A new deployment starts with an empty cache. The front desk always
+charges the database price.
+
 **Notification emails** (plan `plans/email-notifications.md`, decision 12). Resend test mode
 delivers only to your own address, so these checks use your real account as the recipient. All six
 emails are tested against Mailpit; staging checks only the emails that reach your own address.

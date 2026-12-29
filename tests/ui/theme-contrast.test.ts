@@ -44,6 +44,24 @@ const PAIRS: [string, string, number][] = [
   ["ring", "header", NON_TEXT],
   ["input", "background", NON_TEXT],
   ["input", "card", NON_TEXT],
+  // Landing page. Large text (`primary` on the pass, titles over a photo) needs 3:1, like non-text.
+  ["landing-foreground", "landing", TEXT],
+  ["landing-foreground", "landing-surface", TEXT],
+  ["landing-foreground", "landing-photo", TEXT],
+  ["landing-foreground", "landing-pass-1", TEXT],
+  ["landing-muted", "landing", TEXT],
+  ["landing-muted", "landing-surface", TEXT],
+  ["landing-muted", "header", TEXT],
+  ["landing-muted", "landing-pass-1", TEXT],
+  ["landing-accent", "landing-surface", TEXT],
+  ["landing", "landing-foreground", TEXT],
+  ["primary-foreground", "landing-hover", TEXT],
+  ["landing-foreground", "landing-title-photo", NON_TEXT],
+  ["primary", "landing-pass-1", NON_TEXT],
+  ["ring", "landing", NON_TEXT],
+  ["ring", "landing-surface", NON_TEXT],
+  ["landing-open", "landing", TEXT],
+  ["landing-ice", "header", NON_TEXT],
 ];
 
 function block(selector: string): Map<string, string> {
