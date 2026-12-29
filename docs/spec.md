@@ -528,8 +528,8 @@ reminder job.
 
 ### 7. Landing page
 The public page at `/`, for people who aren't members yet (plan in `docs/plans/landing-page.md`).
-- **Sections:** an opening ("Train today. First day free.") with the opening hours and whether the
-  gym is open now; "Pick your spot", four areas of the gym; "Build your plan", where a visitor
+- **Sections:** an opening ("Own your lane. Get stronger.") with the opening hours and whether the
+  gym is open now; "Pick your spot", four areas of the gym and its classes; "Build your plan", where a visitor
   chooses who it is for, gym floor or gym floor and classes, and how long, and sees the price, with
   the Day Pass under it; what a membership does, in four steps with example cards marked "Example";
   and an ending with how to join and a small footer.

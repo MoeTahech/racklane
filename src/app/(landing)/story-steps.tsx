@@ -27,37 +27,46 @@ type Step = {
   photo: StaticImageData;
   /** The part of the photo that stays in the tall frame. */
   position: string;
+  sizes: string;
 };
+
+/** `object-cover` fills the frame's height, so a photo is drawn 1.5 times as wide as the frame is high. */
+const PHOTO_SIZES = "(min-width: 48rem) max(720px, min(150vh - 195px, 990px)), max(630px, 150vh - 504px)";
+
+/** A portrait photo is drawn as wide as the frame, or two thirds of its height where the frame is taller. */
+const PORTRAIT_SIZES =
+  "(min-width: 48rem) max(min(42.5vw, 510px), min(67vh - 87px, 440px)), max(100vw - 36px, 67vh - 224px)";
 
 const STEPS: Step[] = [
   {
     title: "Know where you stand",
     text: "See the days you have left and your last day, on any phone. We email you before your membership ends.",
     photo: s1,
-    position: "object-[8%_50%]",
+    position: "object-[50%_30%]",
+    sizes: PORTRAIT_SIZES,
   },
   {
     title: "Life happens. Freeze it",
     text: "Ask for a freeze from your account. Once we approve it, those days are added to the end.",
     photo: s2,
     position: "object-[0_50%]",
+    sizes: PHOTO_SIZES,
   },
   {
     title: "Train together",
     text: "On a Couples plan, invite your partner by email. You each get your own account.",
     photo: s3,
     position: "object-[28%_50%]",
+    sizes: PHOTO_SIZES,
   },
   {
     title: "Every receipt, kept",
     text: "Each payment is listed in your account, with a receipt you can open and print.",
     photo: s4,
     position: "object-[46%_0]",
+    sizes: PHOTO_SIZES,
   },
 ];
-
-/** `object-cover` fills the frame's height, so a photo is drawn 1.5 times as wide as the frame is high. */
-const PHOTO_SIZES = "(min-width: 48rem) max(720px, min(150vh - 195px, 990px)), max(630px, 150vh - 504px)";
 
 /** The distance the section scrolls while its view stays in place. */
 function travelOf(section: HTMLElement, view: HTMLElement): number {
@@ -244,7 +253,7 @@ export function StorySteps({ receiptAmount }: { receiptAmount: ReactNode }) {
                       src={step.photo}
                       alt=""
                       fill
-                      sizes={PHOTO_SIZES}
+                      sizes={step.sizes}
                       className={cn(
                         "object-cover pinned:transition-[scale] pinned:duration-1600 pinned:ease-[cubic-bezier(.2,.8,.2,1)] pinned-closed:scale-112 pinned-closed:delay-800 pinned-closed:duration-0",
                         step.position,

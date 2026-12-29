@@ -18,7 +18,7 @@ import {
   type MarkupElement,
 } from "../../../tests/support/markup";
 import { sessionUser } from "../../../tests/support/session-user";
-import { Opening } from "./opening";
+import { Opening, OpeningHours, OpeningStatusNow } from "./opening";
 import Home, { metadata } from "./page";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -52,7 +52,9 @@ const offer: PublicOffer = {
   dayPassCents: null,
 };
 
+const HEADLINE = "Own your lane. Get stronger.";
 const FRONT_DESK = "Ask at the front desk for our opening hours.";
+const FREE_DAY = "Your first day is free. Create an account and train until we close. No payment needed.";
 const NO_SCRIPT_HOURS = "Turn on JavaScript to see our opening hours, or ask at the front desk.";
 
 beforeEach(() => {
@@ -78,6 +80,8 @@ const SEE_PLANS = { href: "#plans", text: "See plans" };
 
 const paragraphs = (page: MarkupElement) => findAll(page, byTag("p")).map(textOf);
 
+const statusSlot = (page: MarkupElement) => find(page, byAttr("data-slot", "opening-status"))!;
+
 const headings = (page: MarkupElement, tag: string) => findAll(page, byTag(tag)).map(textOf);
 
 describe("page", () => {
@@ -86,7 +90,7 @@ describe("page", () => {
     const parts = elements(renderMarkup(<Home />)).filter((part) => part.tag !== "link" && part.tag !== "noscript");
     const [main, footer, ...rest] = parts;
     expect(main.tag).toBe("main");
-    expect(headings(main, "h1")).toEqual(["Train today. First day free."]);
+    expect(headings(main, "h1")).toEqual([HEADLINE]);
     expect(headings(main, "h2")).toEqual([
       "Pick your spot",
       "Build your plan",
@@ -133,14 +137,14 @@ describe("page", () => {
 
   it("loads only the opening's two photos at once", () => {
     const loading = findAll(renderMarkup(<Home />), byTag("img")).map((photo) => photo.attrs.loading);
-    expect(loading).toEqual(["eager", "eager", ...Array(9).fill("lazy")]);
+    expect(loading).toEqual(["eager", "eager", ...Array(10).fill("lazy")]);
   });
 });
 
 describe("link preview", () => {
   it("has a title, a description and the app's name", () => {
     expect(metadata.openGraph).toEqual({
-      title: "Train today. First day free.",
+      title: HEADLINE,
       description: "Memberships with a free first day, freezes on longer plans, and every receipt in your account.",
       siteName: APP_NAME,
     });
@@ -150,10 +154,10 @@ describe("link preview", () => {
     expect(Object.keys(metadata)).toEqual(["openGraph"]);
   });
 
-  it("has an image with a description that never holds the app's name", () => {
+  it("has an image, whose description has the headline and never holds the app's name", () => {
     expect(existsSync(join(__dirname, "opengraph-image.jpg"))).toBe(true);
     const alt = readFileSync(join(__dirname, "opengraph-image.alt.txt"), "utf8");
-    expect(alt.trim()).not.toBe("");
+    expect(alt).toContain(HEADLINE);
     expect(alt.toLowerCase()).not.toContain(APP_NAME.toLowerCase());
   });
 });
@@ -208,10 +212,9 @@ describe("account button", () => {
 describe("the opening's static shell", () => {
   it("has the headline, the text and both photos", () => {
     const shell = renderMarkup(<Opening />);
-    expect(textOf(find(shell, byTag("h1"))!)).toBe("Train today. First day free.");
-    expect(paragraphs(shell)).toEqual([
-      "Create an account, start your Gym Trial and train until we close. No payment needed, one free day per person.",
-    ]);
+    expect(textOf(find(shell, byTag("h1"))!)).toBe(HEADLINE);
+    expect(paragraphs(shell)).toEqual([FREE_DAY]);
+    expect(textOf(find(find(shell, byTag("p"))!, byTag("strong"))!)).toBe("Your first day is free.");
     const [wall, man] = findAll(shell, byTag("img"));
     expect(wall.attrs).toMatchObject({ alt: "", loading: "eager" });
     expect(man.attrs).toMatchObject({
@@ -239,18 +242,36 @@ describe("the opening's static shell", () => {
 });
 
 describe("opening hours", () => {
-  it("shows the status and the grouped hours", async () => {
-    expect(paragraphs(await renderServerMarkup(<Opening />)).slice(1)).toEqual([
-      "Open now, until 23:00",
+  it("shows the status above the headline and the grouped hours below the text", async () => {
+    const page = await renderServerMarkup(<Opening />);
+    expect(paragraphs(page)).toEqual([
+      "Open now until 23:00",
+      FREE_DAY,
       "Monday to Saturday 06:00 to 23:00",
       "Sunday 08:00 to 20:00",
     ]);
+    const title = find(page, byTag("h1"))!;
+    const parts = elements(title.parent!);
+    expect(parts.indexOf(statusSlot(page))).toBe(parts.indexOf(title) - 1);
   });
 
-  it("sends visitors to the front desk after a failed read, with the account button still there", async () => {
-    loadPublicOffer.mockResolvedValue(null);
+  it("sets the times apart from the days", async () => {
     const page = await renderServerMarkup(<Opening />);
-    expect(paragraphs(page).slice(1)).toEqual([FRONT_DESK]);
+    const lines = findAll(page, byTag("p")).filter((p) => textOf(p).includes(" to "));
+    expect(lines.map((line) => classesOf(line))).toEqual([["text-landing-muted"], ["text-landing-muted"]]);
+    const times = lines.map((line) => find(line, byTag("strong"))!);
+    expect(times.map(textOf)).toEqual(["06:00 to 23:00", "08:00 to 20:00"]);
+    expect(times.every((time) => classesOf(time).includes("text-landing-foreground"))).toBe(true);
+  });
+
+  it.each([
+    ["after a failed read", null],
+    ["without opening hours", { ...offer, openingHours: [] }],
+  ])("sends visitors to the front desk %s, with no pill and the account button still there", async (_name, loaded) => {
+    loadPublicOffer.mockResolvedValue(loaded);
+    const page = await renderServerMarkup(<Opening />);
+    expect(paragraphs(page)).toEqual([FREE_DAY, FRONT_DESK]);
+    expect(elements(statusSlot(page))).toEqual([]);
     expect(linksIn(page)).toEqual([{ href: "/sign-up", text: "Create an account" }, SEE_PLANS]);
   });
 
@@ -264,22 +285,31 @@ describe("opening hours", () => {
       vi.setSystemTime(new Date("2027-01-18T23:00:00+02:00"));
       return offer;
     });
-    const page = await renderServerMarkup(<Opening />);
+    const page = await renderServerMarkup(<OpeningStatusNow />);
     expect(steps).toEqual(["connection", "offer"]);
-    expect(paragraphs(page)).toContain("Closed now, opens tomorrow at 06:00");
+    expect(paragraphs(page)).toEqual(["Closed now opens tomorrow at 06:00"]);
+
+    steps.length = 0;
+    await renderServerMarkup(<OpeningHours />);
+    expect(steps).toEqual(["connection", "offer"]);
   });
 
   it("reads nothing while there is no visit", () => {
     connection.mockReturnValue(new Promise(() => {}));
     renderMarkup(<Home />);
-    expect(connection).toHaveBeenCalledTimes(3); // the hours, the plans and the receipt's amount
+    expect(connection).toHaveBeenCalledTimes(4); // the status, the hours, the plans and the receipt's amount
     expect(loadPublicOffer).not.toHaveBeenCalled();
   });
 
-  it("reserves the same space before and after the hours arrive", async () => {
-    const reserved = findAll(renderMarkup(<Opening />), byTag("noscript")).at(-1)!.parent!;
-    const status = findAll(await renderServerMarkup(<Opening />), byTag("p")).find((p) => textOf(p).startsWith("Open now"))!;
-    expect(classesOf(reserved)).toEqual(expect.arrayContaining(["min-h-19", "min-[53rem]:min-h-6"]));
-    expect(classesOf(status.parent!)).toEqual(classesOf(reserved));
+  it("reserves the same space before and after the status and the hours arrive", async () => {
+    const [shell, arrived] = [renderMarkup(<Opening />), await renderServerMarkup(<Opening />)];
+    expect(elements(statusSlot(shell))).toEqual([]);
+    expect(classesOf(statusSlot(shell))).toEqual(expect.arrayContaining(["min-h-9.5", "md:min-h-10.5"]));
+    expect(classesOf(statusSlot(arrived))).toEqual(classesOf(statusSlot(shell)));
+
+    const reserved = findAll(shell, byTag("noscript")).at(-1)!.parent!;
+    const line = findAll(arrived, byTag("p")).find((p) => textOf(p).startsWith("Monday"))!;
+    expect(classesOf(reserved)).toEqual(expect.arrayContaining(["min-h-12.5", "md:min-h-6"]));
+    expect(classesOf(line.parent!)).toEqual(classesOf(reserved));
   });
 });

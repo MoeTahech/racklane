@@ -14,7 +14,7 @@ import { PlansSection } from "./plans-section";
 /** The link preview; its image is `opengraph-image.jpg`. The tab keeps the layout's title, the app name. */
 export const metadata: Metadata = {
   openGraph: {
-    title: "Train today. First day free.",
+    title: "Own your lane. Get stronger.",
     description: APP_DESCRIPTION,
     siteName: APP_NAME,
   },

@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const SIZES = {
-  hero: "text-[min(14.9vw,92px)] leading-[.88] md:text-[clamp(52px,min(10.4vw,21svh),156px)]",
+  hero: "text-[min(14.3vw,92px)] leading-[.88] md:text-[clamp(52px,min(10.4vw,21svh),156px)]",
   ending: "text-[clamp(58px,9.4vw,136px)] leading-[.93] text-balance",
   section: "text-[clamp(40px,5.4vw,76px)] leading-[.93] text-balance",
   item: "text-[clamp(25px,2.8vw,34px)] leading-[.93]",
-  panel: "text-[34px] leading-[.95] md:text-[clamp(19px,2.1vw,28px)]",
+  panel: "text-[34px] leading-[.95] md:text-[clamp(16px,1.9vw,26px)]",
   "panel-open": "text-[34px] leading-[.95] md:text-[clamp(32px,min(3.2vw,6.4svh),46px)]",
   /** Smaller in the pinned story's closed steps. The variant reads the page, so it is right before the script runs. */
   step: "text-[min(9vw,34px)] leading-[.93] md:text-[clamp(31px,3.4vw,47px)] md:pinned-closed:text-[clamp(25px,2.9vw,40px)]",

@@ -84,6 +84,46 @@ rebuild it with our components and tokens. No new dependency, no migration.
 | 31 | **Text** follows the reference, which mentions neither check-in nor booking. "Gym floor and classes" and "Classes: Unlimited" stay: they describe the plan, and nothing says you can book. New layout description: "Memberships with a free first day, freezes on longer plans, and every receipt in your account." The footer keeps "Prototype with sample prices and hours. Photos: Unsplash and Pexels." |
 | 32 | **Link preview:** `opengraph-image.jpg` with `opengraph-image.alt.txt` (without the app name: the app-name test doesn't scan `.txt` files), and `openGraph` on the page (title "Train today. First day free.", description, `siteName: APP_NAME`). `metadataBase` in the root layout is `env.BETTER_AUTH_URL`, so the image URL is right on each deployment. The tab title stays the app name. Staging protection and `noindex` don't change, so outside services can't fetch a staging preview; we check the tags and image signed in. |
 
+### Changes after looking at the page
+
+| # | Decision |
+|---|---|
+| 33 | **The owner's changes of 2026-12-29,** between steps 10 and 11. Where they differ from a decision above (2, 12, 20, 23, 30, 31, 32), they win. |
+
+- **Headline:** "Own your lane." / "Get stronger." instead of "Train today." / "First day free.", also in the
+  metadata and the preview image. The first line is now the widest: 14.3vw below `md`, which leaves 16.8 px beside
+  the full stop at 320 px. Below it: "**Your first day is free.** Create an account and train until we close. No
+  payment needed."
+- **Status:** a pill above the headline, "Open now" in green or "Closed now" in white, then the time.
+  `openingStatus` returns `label` and `detail` apart, and null without hours: then there is no pill, and the front
+  desk sentence is in the hours row. Below 360 px it is under the buttons, because it would cover the man's face.
+  Its space is there from the start and stays empty without hours. The longest text, "Closed now opens Wednesday
+  at 06:00", fits on one line on a 320 px phone, because the text shrinks from 15 to 13 px there. In a window
+  that narrow with a scrollbar it wraps inside the pill.
+- **Hours:** days in `landing-muted`, times in semibold white, 16 px; two lines below `md`, one from there.
+  `openingHoursLines` returns `days` and `hours` apart.
+- **Panels:** a fifth one, "Classes", "Train in a group, led by a coach.". It promises nothing about booking. The
+  open panel grows 3.4 times as wide, and closed titles are 16 to 26 px. The texts are 15 to 17 px and as wide as
+  the open panel allows, so none is cut off or wraps from 768 px and the closed titles stay at one height.
+- **Story:** another photo for "Know where you stand". It is a portrait, so its `sizes` follow the frame's width.
+- **Lanes:** also dimmed to half from the headline down, up to 78% of the width, because "LANE." ends beside the
+  man's neck. Next to his face they stay bright. Below 360 px the shade over the photo reaches higher, because the
+  words do.
+
+Lowest contrast behind the letters, lanes moving, 14 to 20 moments with the mouse in all four corners (Chrome,
+signed out; phones without a mouse). Needed: 3:1 for the headline, 4.5:1 for the rest.
+
+| Window | Headline | Small text in the opening | Header |
+|---|---|---|---|
+| 320 x 640 | 3.98 | 8.59 | 5.32 |
+| 320 x 640, with a scrollbar | 3.40 | 6.10 | 5.32 |
+| 390 x 664 | 7.37 | 8.90 | 5.45 |
+| 870 x 530 | 3.69 | 10.01 | 6.22 |
+| 1366 x 717 | 3.50 | 10.74 | 7.19 |
+| 1440 x 900 | 5.57 | 10.74 | 8.05 |
+
+New panel: title at least 4.98:1, text at least 7.50:1 (390, 768, 870, 1366 and 1440 px wide).
+
 ## Files
 
 - New in `src/app/(landing)/`: `page.tsx` and `landing-actions.tsx` (moved from `src/app/`, with the
@@ -242,15 +282,15 @@ admin pages, a plan or hours editor, new dependencies, and checking previews wit
   and an order of cuts.
 - **Vercel Hobby limits.** The Runtime Cache is paused for up to 30 days past 1M reads a month; visits
   would then query Neon again, behind the same page. Image Optimization includes 5,000 transformations
-  a month; past that, new sizes fail. Eleven photos are far below it.
-- **Fixed sentences.** "First day free" and "Longer plans cost less each month" are text. Turning off
+  a month; past that, new sizes fail. Twelve photos are far below it.
+- **Fixed sentences.** "Your first day is free" and "Longer plans cost less each month" are text. Turning off
   the Gym Trial or changing the discounts means editing them.
 - **Light edges on overscroll.** The body stays light, so iOS can show grey when pulled past the top.
   Accepted: fixing it needs a page-wide style that other pages would share.
 - **Steps 5 to 9 are unfinished looks.** The page works after each, but only the whole branch is merged.
-- **Photo rights.** The repository is public, so pushing the 11 photos publishes them, and the
+- **Photo rights.** The repository is public, so pushing the 12 photos publishes them, and the
   preview image too, which shows the man from the opening (`man-row.webp`).
-  `design-kit/photo-sources.txt` lists a Pexels or Unsplash source for each of the 11; step 4 saves the
+  `design-kit/photo-sources.txt` lists a Pexels or Unsplash source for each of the 12; step 4 saves the
   list as `SOURCES.md` next to the photos. Before the push, the owner opens each link and confirms the
   licence. The four Unsplash entries (`wall`, `dumbbells`, `day`, `s4`) link to the image file, which
   shows no licence, so those need the photo's page on unsplash.com. A photo that can't be confirmed is

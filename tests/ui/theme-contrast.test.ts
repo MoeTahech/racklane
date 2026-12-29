@@ -60,7 +60,7 @@ const PAIRS: [string, string, number][] = [
   ["primary", "landing-pass-1", NON_TEXT],
   ["ring", "landing", NON_TEXT],
   ["ring", "landing-surface", NON_TEXT],
-  ["landing-open", "landing", NON_TEXT],
+  ["landing-open", "landing", TEXT],
   ["landing-ice", "header", NON_TEXT],
 ];
 

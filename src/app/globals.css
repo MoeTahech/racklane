@@ -324,8 +324,13 @@
 
 /*
  * Dims the opening's light lanes behind the header's links and the words: on phones from the headline down, which
- * is at the same distance from the bottom on all of them, and from `md` left of the man's face, where a lane shows
- * when he moves with the pointer. A white lane at full strength is as light as the words.
+ * starts at most 490 px above the bottom, on the narrowest ones. From `md` it is all of the left side up to the man's face,
+ * where a lane shows when he moves with the pointer, and further right from the headline down, because "lane."
+ * ends beside his neck. A white lane at full strength is as light as the words.
+ *
+ * From `md` the last three layers are 0 where the lanes are dimmed and 1 elsewhere; the flat one under the header's
+ * raises that 0 to 0.5. `--headline-top` is the headline's distance from the bottom: its two lines, in the size
+ * `DisplayTitle` gives them, and everything below them, which is less from `lg`, with the buttons beside the text.
  */
 @utility mask-opening-lanes {
   mask-image:
@@ -334,9 +339,19 @@
   mask-composite: intersect;
 
   @media (width >= 48rem) {
+    --below-headline: 260px;
+    --headline-top: calc(var(--below-headline) + 1.84 * clamp(52px, min(10.4vw, 21svh), 156px));
     mask-image:
       linear-gradient(to bottom, rgb(0 0 0 / 0.5) 72px, #000 150px),
-      linear-gradient(to right, rgb(0 0 0 / 0.5) 62%, #000 72%);
+      linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)),
+      linear-gradient(to right, transparent 62%, #000 72%),
+      linear-gradient(to right, transparent 78%, #000 85%),
+      linear-gradient(to top, transparent var(--headline-top), #000 calc(var(--headline-top) + 60px));
+    mask-composite: intersect, add, intersect, add;
+  }
+
+  @media (width >= 64rem) {
+    --below-headline: 185px;
   }
 }
 

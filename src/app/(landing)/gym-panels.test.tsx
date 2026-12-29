@@ -7,21 +7,22 @@ const section = renderMarkup(<GymPanels />);
 const buttons = findAll(section, byTag("button"));
 
 describe("GymPanels, before the script runs", () => {
-  it("has four buttons, each with its title and its text", () => {
+  it("has five buttons, each with its title and its text", () => {
     expect(buttons.map(textOf)).toEqual([
       "Dumbbells Light to heavy, all in one row.",
       "Machines Guided weights when you want control.",
       "Cardio Treadmills by the window.",
       "Barbells Squat, press and pull.",
+      "Classes Train in a group, led by a coach.",
     ]);
     expect(buttons.every((button) => button.attrs.type === "button")).toBe(true);
   });
 
   it("has the first panel open, and only that one", () => {
-    expect(buttons.map((button) => button.attrs["aria-pressed"])).toEqual(["true", "false", "false", "false"]);
+    expect(buttons.map((button) => button.attrs["aria-pressed"])).toEqual(["true", "false", "false", "false", "false"]);
   });
 
-  it("hides no text and gives the four panels the same width", () => {
+  it("hides no text and gives the five panels the same width", () => {
     const classes = findAll(section, () => true).flatMap(classesOf);
     // The entrance's class needs an attribute that only the script sets.
     const hiding = classes.filter((name) => /opacity-0$|(^|:)(hidden|invisible|sr-only)$/.test(name));
@@ -32,7 +33,7 @@ describe("GymPanels, before the script runs", () => {
 
   it("loads the photos late, with an empty alt and their own sizes", () => {
     const photos = findAll(section, byTag("img"));
-    expect(photos).toHaveLength(4);
+    expect(photos).toHaveLength(5);
     for (const photo of photos) {
       expect(photo.attrs).toMatchObject({ alt: "", loading: "lazy", "data-nimg": "fill" });
       expect(photo.attrs.sizes).toMatch(/600px$/);
