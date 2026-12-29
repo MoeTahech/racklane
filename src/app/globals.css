@@ -322,6 +322,56 @@
   --color-landing-glow-3: var(--landing-glow-3);
 }
 
+/*
+ * Dims the opening's light lanes behind the header's links and the words: on phones from the headline down, which
+ * is at the same distance from the bottom on all of them, and from `md` left of the man's face, where a lane shows
+ * when he moves with the pointer. A white lane at full strength is as light as the words.
+ */
+@utility mask-opening-lanes {
+  mask-image:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.5) 72px, #000 120px),
+    linear-gradient(to top, rgb(0 0 0 / 0.5) 490px, #000 570px);
+  mask-composite: intersect;
+
+  @media (width >= 48rem) {
+    mask-image:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.5) 72px, #000 150px),
+      linear-gradient(to right, rgb(0 0 0 / 0.5) 62%, #000 72%);
+  }
+}
+
+/*
+ * The landing page's large buttons: on hover a circle grows from where the mouse came in (`landing-motion.tsx` sets
+ * `--x` and `--y`), else from the middle. It is wide enough to cover the button from any corner, and takes the
+ * place of the variant's own hover background. `--hover-fill` changes its colour.
+ */
+@utility hover-fill {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: var(--y, 50%);
+    left: var(--x, 50%);
+    width: 230%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--hover-fill, var(--landing-hover));
+    translate: -50% -50%;
+    scale: 0;
+    transition: scale 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @media (hover: hover) {
+    &:hover::before {
+      scale: 1;
+    }
+  }
+}
+
 @utility display-heading {
   @apply font-display font-extrabold uppercase leading-none;
   letter-spacing: 0.01em;

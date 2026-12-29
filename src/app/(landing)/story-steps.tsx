@@ -3,6 +3,7 @@
 import Image, { type StaticImageData } from "next/image";
 import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
+import { MOTION_QUERY } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { CouplesCard, DaysLeftCard, FreezeCard, ReceiptCard } from "./example-cards";
 import { LandingContainer } from "./landing-container";
@@ -12,7 +13,6 @@ import s3 from "./photos/s3.webp";
 import s4 from "./photos/s4.webp";
 import {
   canPin,
-  MOTION_QUERY,
   PIN_SCRIPT,
   stepAt,
   stepFill,

@@ -11,6 +11,7 @@ import {
   type PlanChoice,
   type PublicPlan,
 } from "@/lib/memberships-ui/plan-builder";
+import { Tilt } from "./landing-motion";
 import { PeekingPass } from "./peeking-pass";
 import { PassSurface, PlanPass } from "./plan-pass";
 
@@ -123,6 +124,7 @@ export function PlanBuilder({ plans, action }: { plans: readonly PublicPlan[]; a
               options={view.people.map(({ value, disabled }) => ({ value, disabled, label: peopleLabel(value) }))}
               value={view.choice.people}
               onChange={(people) => choose({ people })}
+              slides={changed}
             />
             <SegmentedControl
               legend={LEGENDS.classes}
@@ -130,6 +132,7 @@ export function PlanBuilder({ plans, action }: { plans: readonly PublicPlan[]; a
               options={view.classes.map(({ value, disabled }) => ({ value, disabled, label: CLASS_LABELS[value] }))}
               value={view.choice.classAccess}
               onChange={(classAccess) => choose({ classAccess })}
+              slides={changed}
             />
             <SegmentedControl
               legend={LEGENDS.months}
@@ -142,13 +145,16 @@ export function PlanBuilder({ plans, action }: { plans: readonly PublicPlan[]; a
               }))}
               value={view.choice.months}
               onChange={(months) => choose({ months })}
+              slides={changed}
             />
           </>
         }
         note={view.note}
         pass={
           <PeekingPass>
-            <PlanPass view={view} action={action} />
+            <Tilt>
+              <PlanPass view={view} action={action} chosen={changed} />
+            </Tilt>
           </PeekingPass>
         }
       />

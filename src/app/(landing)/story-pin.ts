@@ -1,8 +1,9 @@
+import { MOTION_QUERY } from "@/lib/motion";
+
 export const STEP_COUNT = 4;
 
 /** `md`, as a media query: the pinned story has the two columns of the wide layout from here. */
 export const WIDE_QUERY = "(min-width: 48rem)";
-export const MOTION_QUERY = "(prefers-reduced-motion: no-preference)";
 
 /** The lowest window the pinned story fits in, in px. Narrow windows stack photo and text. */
 const MIN_HEIGHT = { wide: 500, narrow: 620 };

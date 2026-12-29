@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { MOTION_QUERY } from "@/lib/motion";
 import {
   canPin,
-  MOTION_QUERY,
   PIN_SCRIPT,
   STEP_COUNT,
   stepAt,

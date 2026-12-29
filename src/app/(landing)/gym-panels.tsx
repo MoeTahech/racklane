@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { cn } from "@/lib/utils";
 import { LandingContainer } from "./landing-container";
+import { Entrance } from "./landing-motion";
 import barbells from "./photos/barbells.webp";
 import cardio from "./photos/cardio.webp";
 import dumbbells from "./photos/dumbbells.webp";
@@ -60,27 +61,31 @@ export function GymPanels() {
       className="scroll-mt-21 py-[clamp(64px,8vw,120px)] outline-none"
     >
       <LandingContainer>
-        <DisplayTitle as="h2" size="section" id="gym-title">
-          Pick your spot
-        </DisplayTitle>
-        <p className="mt-3.5 max-w-120 text-[clamp(16px,1.4vw,19px)] leading-normal text-pretty text-landing-muted">
-          Start with whatever you came for.
-        </p>
-        {/* A scrolling row clips the focus outline, so below `md` it has 4 px of its own above and below. */}
-        <div
-          ref={row}
-          className="-mx-[clamp(18px,4vw,48px)] mt-5 -mb-1 flex snap-x snap-mandatory scroll-px-[clamp(18px,4vw,48px)] scroll-py-1 gap-2.5 overflow-x-auto scroll-smooth px-[clamp(18px,4vw,48px)] py-1 [scrollbar-width:none] md:mx-0 md:mt-[clamp(24px,3vw,42px)] md:mb-0 md:h-[clamp(300px,56svh,520px)] md:overflow-visible md:p-0"
-        >
-          {PANELS.map((panel, index) => (
-            <PanelButton
-              key={panel.title}
-              panel={panel}
-              pressed={index === open}
-              scriptRuns={scriptRuns}
-              onOpen={() => setOpen(index)}
-            />
-          ))}
-        </div>
+        <Entrance>
+          <DisplayTitle as="h2" size="section" id="gym-title">
+            Pick your spot
+          </DisplayTitle>
+          <p className="mt-3.5 max-w-120 text-[clamp(16px,1.4vw,19px)] leading-normal text-pretty text-landing-muted">
+            Start with whatever you came for.
+          </p>
+        </Entrance>
+        <Entrance className="mt-5 md:mt-[clamp(24px,3vw,42px)]">
+          {/* A scrolling row clips the focus outline, so below `md` it has 4 px of its own above and below. */}
+          <div
+            ref={row}
+            className="-mx-[clamp(18px,4vw,48px)] -mb-1 flex snap-x snap-mandatory scroll-px-[clamp(18px,4vw,48px)] scroll-py-1 gap-2.5 overflow-x-auto scroll-smooth px-[clamp(18px,4vw,48px)] py-1 [scrollbar-width:none] md:mx-0 md:mb-0 md:h-[clamp(300px,56svh,520px)] md:overflow-visible md:p-0"
+          >
+            {PANELS.map((panel, index) => (
+              <PanelButton
+                key={panel.title}
+                panel={panel}
+                pressed={index === open}
+                scriptRuns={scriptRuns}
+                onOpen={() => setOpen(index)}
+              />
+            ))}
+          </div>
+        </Entrance>
       </LandingContainer>
     </section>
   );

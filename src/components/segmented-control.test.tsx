@@ -60,6 +60,21 @@ describe("SegmentedControl", () => {
     }
   });
 
+  it("shows the checked option with CSS alone, below the labels, so it also works before the script runs", () => {
+    const fills = findAll(control(), byAttr("data-slot", "segment-fill"));
+    expect(fills).toHaveLength(LENGTHS.length);
+    for (const fill of fills) {
+      expect(fill.attrs["aria-hidden"]).toBe("true");
+      expect(classesOf(fill)).toEqual(expect.arrayContaining(["invisible", "peer-checked:visible", "-z-10"]));
+    }
+  });
+
+  it("keeps each label right after its radio, as the rules for forced colours need", () => {
+    for (const label of findAll(control(), byTag("label"))) {
+      expect(elements(label).map(({ attrs }) => attrs["data-slot"])).toEqual(["segment", "segment-label", "segment-fill"]);
+    }
+  });
+
   it("shows focus as a solid offset outline on segments of 54 px", () => {
     const segment = find(control(), byAttr("data-slot", "segment-label"));
     expect(classesOf(segment)).toEqual(

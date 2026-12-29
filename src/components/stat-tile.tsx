@@ -50,12 +50,16 @@ export function StatValue({ children, tone = "default", size = "default", classN
 /** The longest price that fits at full size: "$127". Cents or thousands need the smaller one. */
 const FULL_SIZE_LENGTH = 4;
 
+type PriceValueProps = { cents: number; shownCents?: number; size: "xl" | "strip" };
+
 /**
  * A large US dollar price on the landing page, with a small raised dollar sign: brand orange on the pass,
- * the text's own colour on the Day Pass strip, whose photo is too light for orange.
+ * the text's own colour on the Day Pass strip, whose photo is too light for orange. `shownCents` is the figure
+ * on the way to `cents`, at the size `cents` has.
  */
-export function PriceValue({ cents, size }: { cents: number; size: "xl" | "strip" }) {
+export function PriceValue({ cents, shownCents = cents, size }: PriceValueProps) {
   const price = formatDollars(cents);
+  const shown = formatDollars(shownCents);
   return (
     <StatValue
       size={price.length > FULL_SIZE_LENGTH ? `${size}-long` : size}
@@ -63,9 +67,9 @@ export function PriceValue({ cents, size }: { cents: number; size: "xl" | "strip
       className="inline-flex items-start whitespace-nowrap"
     >
       <span className={cn("mt-[.04em] mr-[.07em] text-[.5em] leading-none", size === "xl" && "text-primary")}>
-        {price.charAt(0)}
+        {shown.charAt(0)}
       </span>
-      <span>{price.slice(1)}</span>
+      <span>{shown.slice(1)}</span>
     </StatValue>
   );
 }

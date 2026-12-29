@@ -23,7 +23,10 @@ describe("GymPanels, before the script runs", () => {
 
   it("hides no text and gives the four panels the same width", () => {
     const classes = findAll(section, () => true).flatMap(classesOf);
-    expect(classes.filter((name) => /opacity-0$|(^|:)(hidden|invisible|sr-only)$/.test(name))).toEqual([]);
+    // The entrance's class needs an attribute that only the script sets.
+    const hiding = classes.filter((name) => /opacity-0$|(^|:)(hidden|invisible|sr-only)$/.test(name));
+    expect(hiding.filter((name) => name !== "not-print:data-waiting:opacity-0")).toEqual([]);
+    expect(findAll(section, (element) => "data-waiting" in element.attrs)).toEqual([]);
     expect(new Set(buttons.map((button) => button.attrs.class)).size).toBe(1);
   });
 

@@ -89,4 +89,10 @@ describe("PriceValue", () => {
     expect(look(12750)).not.toBe(look(2700));
     expect([2750, 120000].map(look)).toEqual([look(12750), look(12750)]);
   });
+
+  it("keeps the final price's size while it counts", () => {
+    const counting = find(renderMarkup(<PriceValue cents={12750} shownCents={3000} size="xl" />), byTag("span"))!;
+    expect(textOf(counting)).toBe("$30");
+    expect(counting.attrs.class).toBe(price(12750, "xl").attrs.class);
+  });
 });

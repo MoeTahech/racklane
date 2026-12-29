@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { LogoMark } from "@/components/layout/logo-mark";
-import { PriceValue } from "@/components/stat-tile";
 import { StatusBadge } from "@/components/status-badge";
 import { lengthText, type PlanView } from "@/lib/memberships-ui/plan-builder";
 import { formatDollars } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { CountingPrice } from "./counting-price";
 
 /** The pass's dark card with its red glow. */
 export function PassSurface({ className, children }: { className: string; children: ReactNode }) {
@@ -38,9 +38,10 @@ function totalText({ choice, totalCents }: PlanView): string {
 
 /**
  * The membership pass for the shown plan. Without `view` it has the same size and no values. `action` is
- * the account button, a server component, so the client builder gets it as a prop.
+ * the account button, a server component, so the client builder gets it as a prop. `chosen` says that the
+ * visitor chose this plan, so its price counts up.
  */
-export function PlanPass({ view, action }: { view?: PlanView; action: ReactNode }) {
+export function PlanPass({ view, action, chosen = false }: { view?: PlanView; action: ReactNode; chosen?: boolean }) {
   return (
     <PassSurface className="grid gap-3.5 max-md:mx-auto max-md:w-full max-md:max-w-95">
       <div className="flex min-h-7 items-center justify-between gap-2.5">
@@ -55,10 +56,10 @@ export function PlanPass({ view, action }: { view?: PlanView; action: ReactNode 
         {view ? <StatusBadge tone="active">{lengthText(view.choice.months)}</StatusBadge> : null}
       </div>
       {/* As high as the `xl` price, also while it is empty or shows the smaller size. */}
-      <p className="mt-1.5 flex min-h-[calc(.85*clamp(84px,9vw,118px))] flex-wrap content-end items-baseline gap-x-2">
+      <p className="relative mt-1.5 flex min-h-[calc(.85*clamp(84px,9vw,118px))] flex-wrap content-end items-baseline gap-x-2">
         {view ? (
           <>
-            <PriceValue cents={view.monthlyCents} size="xl" /> <span>a month</span>
+            <CountingPrice cents={view.monthlyCents} counts={chosen} /> <span>a month</span>
           </>
         ) : null}
       </p>

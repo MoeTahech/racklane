@@ -13,8 +13,14 @@ type Target = keyof typeof LABELS;
 type Place = "opening" | "pass" | "ending";
 
 function buttonClass(place: Place) {
-  return cn(buttonVariants({ size: "xl" }), place === "pass" && "w-full");
+  return cn(buttonVariants({ size: "xl" }), "hover-fill hover:bg-primary", place === "pass" && "w-full");
 }
+
+/** The second button beside the account button, e.g. "See plans". */
+export const SECOND_BUTTON = cn(
+  buttonVariants({ variant: "landing-outline", size: "xl" }),
+  "hover-fill [--hover-fill:var(--landing-foreground)] hover:bg-header/45",
+);
 
 /** The arrow gives way on narrow phones, so "See plans" stays on the same row from 360 px. */
 function ButtonContent({ href, place }: { href: Target; place: Place }) {
@@ -78,7 +84,7 @@ export function LandingActionsFallback({ place }: { place: Place }) {
       <noscript>
         <div className={NO_SCRIPT_ROW[place]}>
           <ActionLink href="/sign-up" place={place} />
-          <Link href="/sign-in" className={buttonVariants({ variant: "landing-outline", size: "xl" })}>
+          <Link href="/sign-in" className={SECOND_BUTTON}>
             Sign in
           </Link>
         </div>

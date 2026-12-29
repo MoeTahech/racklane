@@ -3,13 +3,14 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { SectionLink } from "@/components/section-link";
-import { buttonVariants } from "@/components/ui/button";
 import { openingHoursLines } from "@/lib/opening-hours";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
 import type { GymClock } from "@/lib/services/memberships/rules";
 import { cn } from "@/lib/utils";
-import { LandingActions, LandingActionsFallback } from "./landing-actions";
+import { LandingActions, LandingActionsFallback, SECOND_BUTTON } from "./landing-actions";
 import { LandingContainer } from "./landing-container";
+import { OpeningLayers } from "./landing-motion";
+import { LightLanes } from "./light-lanes";
 import { OpeningStatus } from "./opening-status";
 import manRow from "./photos/man-row.webp";
 import wall from "./photos/wall.webp";
@@ -63,19 +64,27 @@ export function OpeningHoursFallback() {
 }
 
 /**
- * Wall, man, then shades that keep the photo no lighter than `landing-title-photo` behind the
- * headline and `landing-photo` behind the small text. They count on the man's softened highlights.
+ * Wall, light lanes, man, then shades that keep the photo no lighter than `landing-title-photo` behind the
+ * headline and `landing-photo` behind the small text. They count on the man's softened highlights. The man
+ * moves more than the wall with the pointer, and less when the page scrolls, so he stands in front of it.
  */
 function OpeningPhoto() {
   return (
-    <div className="absolute inset-0 -z-10 overflow-hidden">
-      <div className={cn(PHOTO_BOX, "scale-106 brightness-42 md:mask-l-from-58%")}>
-        <Image src={wall} alt="" fill sizes="100vw" loading="eager" className="object-cover object-[50%_20%] md:object-[50%_24%]" />
-      </div>
+    <OpeningLayers className="absolute inset-0 -z-10 overflow-hidden">
       <div
         className={cn(
           PHOTO_BOX,
-          "scale-102 drop-shadow-[0_0_46px_var(--landing-glow-1)] drop-shadow-landing-glow-1/35 md:mask-l-from-84%",
+          "translate-x-[calc(var(--pointer-x,0)*-10px)] translate-y-[calc(var(--pointer-y,0)*-8px+var(--scrolled,0)*14%)] scale-106 brightness-42 will-change-[translate] md:mask-l-from-58%",
+        )}
+      >
+        <Image src={wall} alt="" fill sizes="100vw" loading="eager" className="object-cover object-[50%_20%] md:object-[50%_24%]" />
+      </div>
+      <LightLanes shape="opening" className="mask-opening-lanes" />
+      <div
+        className={cn(
+          PHOTO_BOX,
+          "translate-x-[calc(var(--pointer-x,0)*-34px)] translate-y-[calc(var(--pointer-y,0)*-20px+var(--scrolled,0)*5%)] scale-[calc(1.02+var(--scrolled,0)*.1)] will-change-[translate,scale]",
+          "drop-shadow-[0_0_46px_var(--landing-glow-1)] drop-shadow-landing-glow-1/35 md:mask-l-from-84%",
         )}
       >
         <Image
@@ -91,7 +100,7 @@ function OpeningPhoto() {
       <div className="absolute inset-0 hidden bg-linear-to-r from-landing/92 from-8% via-landing/60 via-36% to-landing/0 to-62% md:block" />
       <div className="absolute inset-0 bg-linear-to-t from-landing from-22% via-landing/70 via-44% to-landing/0 to-68% md:from-landing/90 md:from-0% md:via-landing/35 md:via-34% md:to-58%" />
       <div className="absolute inset-0 bg-linear-to-b from-landing/60 to-landing/0 to-14% md:from-landing/72 md:to-17%" />
-    </div>
+    </OpeningLayers>
   );
 }
 
@@ -118,7 +127,7 @@ export function Opening() {
             <Suspense fallback={<LandingActionsFallback place="opening" />}>
               <LandingActions place="opening" />
             </Suspense>
-            <SectionLink section="plans" className={buttonVariants({ variant: "landing-outline", size: "xl" })}>
+            <SectionLink section="plans" className={SECOND_BUTTON}>
               See plans
             </SectionLink>
           </div>
