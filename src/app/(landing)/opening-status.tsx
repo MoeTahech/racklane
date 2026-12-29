@@ -27,7 +27,7 @@ export function subscribeToMinute(onChange: () => void): () => void {
   };
 }
 
-type OpeningStatusProps =GymClock & {
+type OpeningStatusProps = GymClock & {
   /** The server's time in ms. Hydration uses it too, so the first text always matches the server's. */
   serverNow: number;
 };

@@ -6,6 +6,7 @@ import { LandingActions, LandingActionsFallback } from "./landing-actions";
 import { LandingContainer } from "./landing-container";
 import { Entrance } from "./landing-motion";
 import { LightLanes } from "./light-lanes";
+import { PauseButton } from "./pause-button";
 
 const STEPS = [
   { title: "Create your account", text: "Sign up with your email and confirm it." },
@@ -51,6 +52,7 @@ export function Ending() {
           </Suspense>
         </Entrance>
       </LandingContainer>
+      <PauseButton />
     </section>
   );
 }

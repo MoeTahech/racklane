@@ -44,7 +44,13 @@ describe("DisplayTitle", () => {
       "display-heading",
       "tracking-[.005em]",
       "will-change-transform",
+      "forced-colors:leading-[1.2]",
       "text-[34px]/[.93]",
     ]);
+  });
+
+  it.each(SIZES)("size %s gets taller lines in forced colours, so no line's background covers the next text", (size) => {
+    const [title] = elements(renderMarkup(<DisplayTitle as="h2" size={size}>Plans</DisplayTitle>));
+    expect(classesOf(title)).toContain("forced-colors:leading-[1.2]");
   });
 });

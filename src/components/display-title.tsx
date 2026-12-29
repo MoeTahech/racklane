@@ -31,8 +31,16 @@ type DisplayTitleProps = {
 /** A landing page title in the display font. It takes the text colour around it. */
 export function DisplayTitle({ as: Tag, size, id, className, children }: DisplayTitleProps) {
   // `will-change-transform`: its own layer, so Windows draws plain greyscale edges, not ClearType's coloured ones.
+  // Forced colours put a solid background behind every line of text: at the tight line heights it covers what follows.
   return (
-    <Tag id={id} className={cn("display-heading tracking-[.005em] will-change-transform", SIZES[size], className)}>
+    <Tag
+      id={id}
+      className={cn(
+        "display-heading tracking-[.005em] will-change-transform forced-colors:leading-[1.2]",
+        SIZES[size],
+        className,
+      )}
+    >
       {children}
     </Tag>
   );

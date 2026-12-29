@@ -14,7 +14,7 @@ export type Motion = {
   strength: number;
 };
 
-/** The one frame that is drawn with reduced motion. */
+/** The one frame that is drawn with reduced motion, paused or not. */
 export const STILL: Motion = { time: 6, scrollY: 0, scrollAhead: 0, pointerX: 0, pointerY: 0, strength: 0 };
 
 type Subscriber = {
@@ -22,6 +22,8 @@ type Subscriber = {
   /** Moves by itself. The others only need frames until the page and the pointer are at rest. */
   continuous: boolean;
   visible: boolean;
+  /** Came on screen and hasn't been drawn since. */
+  stale: boolean;
 };
 
 type Options = { continuous?: boolean; margin?: string };
@@ -36,8 +38,30 @@ let request = 0;
 let lastFrame = 0;
 let allowed: MediaQueryList | null = null;
 
+/** The frame that everything continuous shows while the visitor has paused it. Kept until a reload. */
+let held: Motion | null = null;
+const pauseListeners = new Set<() => void>();
+
 /** Where everything is now, for an element that joins between two frames. */
 export const currentMotion = (): Motion => motion;
+
+export const isPaused = (): boolean => held !== null;
+
+/** Stops what moves by itself, on the frame it shows, or lets it go on from there. The rest still follows the visitor. */
+export function setPaused(paused: boolean) {
+  if (paused === isPaused()) return;
+  if (held) motion = { ...motion, time: held.time };
+  held = paused ? motion : null;
+  wake();
+  pauseListeners.forEach((listener) => listener());
+}
+
+export function onPauseChange(listener: () => void): () => void {
+  pauseListeners.add(listener);
+  return () => {
+    pauseListeners.delete(listener);
+  };
+}
 
 const visible = () => [...subscribers].filter((subscriber) => subscriber.visible);
 
@@ -71,8 +95,12 @@ function frame(now: number) {
   }
 
   const drawn = visible();
-  for (const subscriber of drawn) subscriber.draw(motion);
-  if (!rest || drawn.some((subscriber) => subscriber.continuous)) wake();
+  for (const subscriber of drawn) {
+    if (!held || !subscriber.continuous) subscriber.draw(motion);
+    else if (subscriber.stale) subscriber.draw(held);
+    subscriber.stale = false;
+  }
+  if (!rest || (!held && drawn.some((subscriber) => subscriber.continuous))) wake();
 }
 
 /** Asks for the next frame, but only while something on screen can move. */
@@ -127,6 +155,7 @@ function stop() {
 /**
  * Calls `draw` on every frame while `element` is on screen, from one loop for the whole page. Nothing runs
  * with a hidden tab, with nothing on screen, or with reduced motion, which gets the `STILL` frame once.
+ * While paused, a `continuous` one is drawn only when it comes on screen, always with the held frame.
  * Returns the cleanup, which also runs when the route is kept in a hidden `<Activity>`.
  */
 export function onFrames(
@@ -135,7 +164,7 @@ export function onFrames(
   { continuous = false, margin = "0px" }: Options = {},
 ): () => void {
   if (subscribers.size === 0) start();
-  const subscriber: Subscriber = { draw, continuous, visible: false };
+  const subscriber: Subscriber = { draw, continuous, visible: false, stale: false };
   subscribers.add(subscriber);
   if (!allowed?.matches) draw(STILL);
 
@@ -149,6 +178,7 @@ export function onFrames(
       }
       // Nothing followed the page in the meantime: go on from here, not from where it was last seen.
       if (alone) motion = { ...motion, scrollY: window.scrollY, scrollAhead: 0 };
+      subscriber.stale = true;
       wake();
     },
     { rootMargin: margin },

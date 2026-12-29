@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onFrames, STILL, type Motion } from "./frame-loop";
+import { isPaused, onFrames, setPaused, STILL, type Motion } from "./frame-loop";
 
 /** The parts of a browser the loop uses, with frames, visibility and the motion setting moved by hand. */
 function fakeBrowser() {
@@ -77,6 +77,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setPaused(false);
   cleanups.splice(0).forEach((stop) => stop());
   expect(browser.leftovers()).toBe(0);
   vi.unstubAllGlobals();
@@ -170,6 +171,106 @@ describe("onFrames", () => {
     browser.run(300);
     expect(browser.waiting()).toBe(0);
     expect(draw.mock.lastCall![0]).toMatchObject({ pointerX: 0.5, pointerY: 0, scrollAhead: 0, strength: 1 });
+  });
+
+  describe("paused", () => {
+    const mouse = { pointerType: "mouse", clientX: 900, clientY: 100 };
+
+    it("rests on the frame the lanes show, also while the page scrolls and the mouse moves", () => {
+      const lanes = box();
+      const { draw } = subscribe(lanes, { continuous: true });
+      browser.show(lanes);
+      browser.run(100);
+      setPaused(true);
+      browser.page.scrollY = 300;
+      browser.emit("window:scroll");
+      browser.emit("window:pointermove", mouse);
+      browser.run(300);
+      expect(draw).toHaveBeenCalledTimes(100);
+      expect(browser.waiting()).toBe(0);
+    });
+
+    it("lets everything that follows the visitor go on, then rests", () => {
+      const [lanes, card] = [box(), box()];
+      const first = subscribe(lanes, { continuous: true });
+      const second = subscribe(card);
+      browser.show(lanes);
+      browser.show(card);
+      browser.run(100);
+      setPaused(true);
+      browser.emit("window:pointermove", mouse);
+      browser.run(300);
+      expect(first.draw).toHaveBeenCalledTimes(100);
+      expect(second.draw.mock.calls.length).toBeGreaterThan(100);
+      expect(second.draw.mock.lastCall![0]).toMatchObject({ pointerX: 0.4, pointerY: -0.375 });
+      expect(browser.waiting()).toBe(0);
+    });
+
+    it("draws lanes that come on screen once, with the frame the others stopped on", () => {
+      const [opening, ending] = [box(), box()];
+      const first = subscribe(opening, { continuous: true });
+      const second = subscribe(ending, { continuous: true });
+      browser.show(opening);
+      browser.run(100);
+      const shown = first.draw.mock.lastCall![0];
+      setPaused(true);
+      browser.emit("window:pointermove", mouse);
+      browser.run(300);
+      browser.show(opening, false);
+      browser.show(ending);
+      browser.run(300);
+      expect(second.draw.mock.calls).toEqual([[shown]]);
+      browser.show(opening);
+      browser.run(300);
+      expect(first.draw).toHaveBeenCalledTimes(101);
+      expect(first.draw).toHaveBeenLastCalledWith(shown);
+      expect(browser.waiting()).toBe(0);
+    });
+
+    it("survives leaving the page and coming back", () => {
+      const first = subscribe(box(), { continuous: true });
+      setPaused(true);
+      first.stop();
+      expect(browser.leftovers()).toBe(0);
+      const lanes = box();
+      const { draw } = subscribe(lanes, { continuous: true });
+      browser.show(lanes);
+      browser.run(300);
+      expect(isPaused()).toBe(true);
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(browser.waiting()).toBe(0);
+    });
+
+    it("goes on from the frame it stopped on", () => {
+      const [lanes, card] = [box(), box()];
+      const { draw } = subscribe(lanes, { continuous: true });
+      subscribe(card);
+      browser.show(lanes);
+      browser.show(card);
+      browser.run(100);
+      const stoppedAt = draw.mock.lastCall![0].time;
+      setPaused(true);
+      browser.emit("window:pointermove", mouse);
+      browser.run(300);
+      setPaused(false);
+      browser.run(1);
+      const wentOnAt = draw.mock.lastCall![0].time;
+      expect(wentOnAt).toBeGreaterThan(stoppedAt);
+      expect(wentOnAt - stoppedAt).toBeLessThan(0.1);
+      expect(browser.waiting()).toBe(1);
+    });
+
+    it("changes nothing with reduced motion, which has its own still frame", () => {
+      browser.media.matches = false;
+      const lanes = box();
+      const { draw } = subscribe(lanes, { continuous: true });
+      browser.show(lanes);
+      setPaused(true);
+      setPaused(false);
+      browser.run(5);
+      expect(draw.mock.calls).toEqual([[STILL]]);
+      expect(browser.waiting()).toBe(0);
+    });
   });
 
   it("ignores touch", () => {

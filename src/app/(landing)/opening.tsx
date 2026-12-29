@@ -11,6 +11,7 @@ import { LandingContainer } from "./landing-container";
 import { OpeningLayers } from "./landing-motion";
 import { LightLanes } from "./light-lanes";
 import { OpeningStatus } from "./opening-status";
+import { PauseButton } from "./pause-button";
 import manRow from "./photos/man-row.webp";
 import wall from "./photos/wall.webp";
 
@@ -164,6 +165,7 @@ export function Opening() {
           </Suspense>
         </div>
       </LandingContainer>
+      <PauseButton />
     </div>
   );
 }

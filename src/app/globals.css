@@ -67,10 +67,23 @@
 
 /*
  * The landing page's membership story while it is pinned (`story-steps.tsx`): the section and
- * everything in it, and what is inside a step other than the shown one.
+ * everything in it, and what is inside a step other than the shown one. Print gets the plain list.
  */
-@custom-variant pinned (&:where([data-pinned], [data-pinned] *));
-@custom-variant pinned-closed (&:where([data-pinned] [data-step]:not([data-active]) *));
+@custom-variant pinned {
+  @media not print {
+    &:where([data-pinned], [data-pinned] *) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant pinned-closed {
+  @media not print {
+    &:where([data-pinned] [data-step]:not([data-active]) *) {
+      @slot;
+    }
+  }
+}
 
 /*
  * Design tokens. Every text/background pair and every focus/input boundary is checked for
