@@ -2,6 +2,7 @@ import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
+import { SectionLink } from "@/components/section-link";
 import { buttonVariants } from "@/components/ui/button";
 import { openingHoursLines } from "@/lib/opening-hours";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
@@ -12,7 +13,6 @@ import { LandingContainer } from "./landing-container";
 import { OpeningStatus } from "./opening-status";
 import manRow from "./photos/man-row.webp";
 import wall from "./photos/wall.webp";
-import { SectionLink } from "./section-link";
 
 /** After a failed read: the same message as a gym without opening hours. */
 const NO_HOURS: GymClock = { timeZone: "UTC", openingHours: [] };

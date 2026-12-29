@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { LiveRegions } from "@/components/live-regions";
 import { SegmentedControl, SegmentedControlFallback } from "@/components/segmented-control";
 import {
@@ -31,20 +31,12 @@ type BuilderLayoutProps = { questions: ReactNode; note: ReactNode; pass: ReactNo
  * keeps a focused one above the peeking pass.
  */
 function BuilderLayout({ questions, note, pass, ref }: BuilderLayoutProps) {
-  // Firefox leaves a choice that is only partly covered where it is. Not on a tap: the page would move under it.
-  function showFocusedChoice({ target }: FocusEvent<HTMLElement>) {
-    if (target.matches(":focus-visible")) target.scrollIntoView({ block: "nearest" });
-  }
-
   return (
     <div
       ref={ref}
       className="isolate flex flex-col gap-[clamp(24px,4vw,64px)] md:grid md:grid-cols-[1.25fr_1fr] md:items-center"
     >
-      <div
-        onFocus={showFocusedChoice}
-        className="isolate grid gap-5 max-md:[@media(min-height:500px)]:[&_input]:scroll-mb-41"
-      >
+      <div className="isolate grid gap-5 max-md:[@media(min-height:500px)]:[&_input]:scroll-mb-41">
         {questions}
         <p className="min-h-12 text-[15px] leading-6 text-landing-muted lg:min-h-6">{note}</p>
       </div>

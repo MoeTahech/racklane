@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LANDING_SECTIONS } from "@/components/layout/nav";
 import type { SessionUser } from "@/lib/auth/guards";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import type { PublicOffer } from "@/lib/services/memberships/public-offer";
@@ -81,7 +82,8 @@ const headings = (page: MarkupElement, tag: string) => findAll(page, byTag(tag))
 
 describe("page", () => {
   it("has the opening, the panels, the plans, the membership and the ending in <main>, and the footer after it", () => {
-    const parts = elements(renderMarkup(<Home />)).filter((part) => part.tag !== "link"); // photo preloads
+    // Without the photo preloads and the links for visitors without JavaScript.
+    const parts = elements(renderMarkup(<Home />)).filter((part) => part.tag !== "link" && part.tag !== "noscript");
     const [main, footer, ...rest] = parts;
     expect(main.tag).toBe("main");
     expect(headings(main, "h1")).toEqual(["Train today. First day free."]);
@@ -109,6 +111,24 @@ describe("page", () => {
     const main = find(await renderServerMarkup(<Home />), byTag("main"))!;
     const toAccount = { href: "/account", text: "Go to your account" };
     expect(linksIn(main)).toEqual([toAccount, SEE_PLANS, toAccount, toAccount]);
+  });
+
+  it("gives visitors without JavaScript the header's links", () => {
+    const noScript = elements(renderMarkup(<Home />)).find((part) => part.tag === "noscript")!;
+    expect(linksIn(noScript).map(({ href }) => href)).toEqual(["#gym", "#plans", "#membership", "/sign-in", "/sign-up"]);
+  });
+
+  it("has every section the header links to, able to take focus and clear of the bar", () => {
+    const page = renderMarkup(<Home />);
+    for (const { section } of LANDING_SECTIONS) {
+      const target = find(page, byAttr("id", section))!;
+      expect(target.attrs.tabindex, section).toBe("-1");
+      expect(classesOf(target), section).toContain("scroll-mt-21");
+    }
+  });
+
+  it("keeps a focused control clear of the bar", () => {
+    expect(classesOf(find(renderMarkup(<Home />), byTag("main")))).toContain("[&_:is(a,button,input)]:scroll-mt-21");
   });
 
   it("loads only the opening's two photos at once", () => {

@@ -352,6 +352,52 @@
 }
 
 /*
+ * The header on the landing page: a bar over the photo, filled and then smaller once the page scrolls. The marker
+ * comes from `header-look.tsx`, only on `/`, and lives in the root layout, so no hidden route can hold it.
+ * The styles are here, not in the header's classes, so every other page keeps its markup.
+ */
+header:has(> [data-header-look]) {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 20;
+  padding: 12px clamp(10px, 2vw, 24px);
+  border: 0;
+  background: none;
+  pointer-events: none;
+
+  &:has(> [data-fixed]) {
+    position: fixed;
+  }
+
+  & > div {
+    max-width: 75rem;
+    height: 60px;
+    padding: 7px 7px 7px 18px;
+    border: 1px solid transparent;
+    border-radius: 30px;
+    pointer-events: auto;
+  }
+
+  &:not(:has(> [data-header-look="top"])) > div {
+    border-color: var(--landing-border);
+    background: var(--header);
+    box-shadow: 0 14px 40px -12px color-mix(in srgb, var(--landing) 50%, transparent);
+  }
+
+  &:has(> [data-header-look="scrolled"]) > div {
+    max-width: 740px;
+  }
+
+  &:has(> [data-live]) > div {
+    transition:
+      max-width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 0.5s,
+      border-color 0.5s,
+      box-shadow 0.5s;
+  }
+}
+
+/*
  * Reduced motion: enter/exit animations (tw-animate-css), `animate-pulse` and transitions finish
  * at once. A near-zero duration instead of `none`, so `animationend`/`transitionend` still fire
  * and Base UI's dialogs and Sheet still unmount after their exit animation.

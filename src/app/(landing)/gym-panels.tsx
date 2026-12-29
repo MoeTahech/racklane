@@ -53,7 +53,12 @@ export function GymPanels() {
   }, []);
 
   return (
-    <section id="gym" aria-labelledby="gym-title" className="py-[clamp(64px,8vw,120px)]">
+    <section
+      id="gym"
+      aria-labelledby="gym-title"
+      tabIndex={-1}
+      className="scroll-mt-21 py-[clamp(64px,8vw,120px)] outline-none"
+    >
       <LandingContainer>
         <DisplayTitle as="h2" size="section" id="gym-title">
           Pick your spot

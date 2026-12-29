@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Main } from "@/components/main";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import { Ending } from "./ending";
+import { FocusInView } from "./focus-in-view";
 import { GymPanels } from "./gym-panels";
 import { LandingFooter } from "./landing-footer";
 import { MembershipStory } from "./membership-story";
+import { NoScriptLinks } from "./no-script-links";
 import { Opening } from "./opening";
 import { PlansSection } from "./plans-section";
 
@@ -20,12 +22,16 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <>
-      <Main className="flex-1 bg-landing text-landing-foreground">
-        <Opening />
-        <GymPanels />
-        <PlansSection />
-        <MembershipStory />
-        <Ending />
+      <NoScriptLinks />
+      {/* The scroll margins keep a focused control clear of the header's bar and its outline on screen. */}
+      <Main className="flex-1 bg-landing text-landing-foreground [&_:is(a,button,input)]:scroll-mt-21 [&_:is(a,button,input)]:scroll-mb-2">
+        <FocusInView>
+          <Opening />
+          <GymPanels />
+          <PlansSection />
+          <MembershipStory />
+          <Ending />
+        </FocusInView>
       </Main>
       <LandingFooter />
     </>

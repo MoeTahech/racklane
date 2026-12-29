@@ -70,7 +70,7 @@ const NO_SCRIPT_ROW: Record<Place, string> = {
 
 /**
  * Reserves the button's space and shows nothing, so no wrong button flashes before the session is
- * known. The header's links are streamed too, so without JavaScript this row is the only way in.
+ * known. Without JavaScript the button never arrives, so the visitor gets both links here.
  */
 export function LandingActionsFallback({ place }: { place: Place }) {
   return (

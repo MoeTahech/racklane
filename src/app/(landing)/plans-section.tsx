@@ -69,7 +69,7 @@ export function PlansOfferFallback() {
 /** "Build your plan" and the Day Pass. Title and text are in the static shell; the offer waits for the visit. */
 export function PlansSection() {
   return (
-    <section id="plans" aria-labelledby="plans-title" tabIndex={-1} className="pb-[clamp(64px,8vw,120px)] outline-none">
+    <section id="plans" aria-labelledby="plans-title" tabIndex={-1} className="scroll-mt-21 pb-[clamp(64px,8vw,120px)] outline-none">
       <LandingContainer>
         <DisplayTitle as="h2" size="section" id="plans-title">
           Build your plan

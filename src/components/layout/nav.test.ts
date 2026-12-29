@@ -127,7 +127,7 @@ describe("navLinkVariants", () => {
     expect(classes("pill").some((name) => name.includes("after:"))).toBe(false);
   });
 
-  it.each(["pill", "sidebar", "sheet"] as const)("%s is 44 px tall on a coarse pointer", (variant) => {
+  it.each(["pill", "bar", "sidebar", "sheet"] as const)("%s is 44 px tall on a coarse pointer", (variant) => {
     expect(classes(variant).some((name) => name === "h-11" || name === "pointer-coarse:h-11")).toBe(true);
   });
 

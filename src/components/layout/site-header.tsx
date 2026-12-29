@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { hasAdminAccess } from "@/lib/auth/admin-access";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AccountPill, AccountPillFallback } from "./account-pill";
+import { HeaderLook } from "./header-look";
 import { MAIN_NAV, navItemsFor } from "./nav";
 import { NavLinks } from "./nav-links";
 import { NavLinksFallback } from "./nav-links-fallback";
@@ -48,6 +49,9 @@ async function UserNav() {
 export function SiteHeader() {
   return (
     <header className="border-b border-header-border bg-header text-header-foreground">
+      <Suspense fallback={null}>
+        <HeaderLook />
+      </Suspense>
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-4">
         <div className="md:justify-self-start">
           <Wordmark />

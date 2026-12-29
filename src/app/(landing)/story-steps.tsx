@@ -157,8 +157,9 @@ export function StorySteps({ receiptAmount }: { receiptAmount: ReactNode }) {
       ref={section}
       id="membership"
       aria-labelledby="membership-title"
+      tabIndex={-1}
       suppressHydrationWarning
-      className="relative pinned:h-[340svh] pinned:md:h-[360svh]"
+      className="relative scroll-mt-21 outline-none pinned:h-[340svh] pinned:scroll-mt-0 pinned:md:h-[360svh]"
     >
       <span
         ref={probe}
