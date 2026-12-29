@@ -338,7 +338,11 @@ admin pages, a plan or hours editor, new dependencies, and checking previews wit
 
 ## Known gaps
 
-- **Back after a section link.** In Chrome, Back can return to the section instead of the earlier place on the page.
+- **Back after a section link.** In Chrome, when the visitor follows a section link, scrolls on, opens another page
+  and comes back with Back, the page can return to the section instead of the place they had scrolled to.
+- **A plan the builder can't reach.** If plans are switched off so that the only plan for two people differs from the
+  start choice (one person, gym floor) in both people and classes, both ways to it are disabled and its price never
+  shows. The seeded plans don't have this. A future plan editor has to handle it.
 - **Printed pages repeat the header.** The fixed bar and the "Skip to content" link are on every printed page, over
   the text there.
 

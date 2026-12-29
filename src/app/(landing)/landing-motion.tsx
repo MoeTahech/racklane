@@ -136,7 +136,7 @@ export function Entrance({ className, children }: BoxProps) {
       }
       element.dataset.waiting = "";
       // Everything above the line counts, so a jump past the block shows it as well.
-      observer = new IntersectionObserver(([entry]) => entry.isIntersecting && show(), {
+      observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && show(), {
         rootMargin: `10000000px 0px -${ENTRANCE_LINE}px`,
       });
       observer.observe(element);

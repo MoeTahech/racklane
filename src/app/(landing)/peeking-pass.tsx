@@ -26,7 +26,8 @@ export function PeekingPass({ children }: { children: ReactNode }) {
     // A pass that is partly on screen would jump up, so wait until it is out of view or shows its top.
     const enough = Math.min(1, PEEK / Math.max(1, element.offsetHeight));
     const place = new IntersectionObserver(
-      ([entry]) => {
+      (entries) => {
+        const entry = entries.at(-1)!;
         if (entry.isIntersecting && entry.intersectionRatio < enough) return;
         setReady(true);
         place.disconnect();
