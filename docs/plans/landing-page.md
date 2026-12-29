@@ -73,8 +73,8 @@ rebuild it with our components and tokens. No new dependency, no migration.
 | 25 | **Other entrances** are set by the script, only on blocks still below the viewport, so nothing visible disappears. |
 | 26 | **`LightLanes`:** one client component on `<canvas aria-hidden>`, used twice (`shape="opening"\|"ending"`). One shared `requestAnimationFrame` loop (`frame-loop.ts`) also drives parallax and card tilt. It runs only while a subscriber is on screen, the tab is visible and motion is allowed. Pixel ratio at most 1.5. Cleanup, which a hidden `<Activity>` triggers too, cancels the frame, observers and listeners and sets the canvas to 0 x 0. Reduced motion draws one still frame, redrawn on resize. |
 | 27 | **Smooth section scrolling** is set on `<html>` by the landing page's client component, with `data-scroll-behavior="smooth"` so Next turns it off for route changes, and removed in cleanup. |
-| 28 | **Story:** the server sends a plain `<ol>` of four steps, each with heading, text, photo and example card. The script pins it only when motion is allowed and the window is at least 768 x 500, or at least 620 high when narrower. So 870 x 530 is pinned as in the reference, while phones in landscape and 1440 x 900 at 200% zoom get the list. |
-| 29 | **Story, accessibility.** Pinning only restyles the same elements; no text gets `visibility: hidden`, so a screen reader always reads all four steps in order. Pinned headings hold a button that scrolls to the step, also on keyboard focus. Every card shows "Example". Its dates have no year, so they don't age. |
+| 28 | **Story:** the server sends a plain `<ol>` of four steps, each with heading, text, photo and example card. The script pins it only when motion is allowed and the window is at least 768 x 500, or at least 620 high when narrower. So 870 x 530 is pinned as in the reference, while phones in landscape and 1440 x 900 at 200% zoom get the list. The height is `100svh`, measured on an element, so a phone's address bar never switches the form. An inline script at the start of the section decides while the page is parsed (`story-pin.ts`), so the page has its final height before the browser restores a scroll position or jumps to `#join`; the component repeats the decision when the size or the motion setting changes. |
+| 29 | **Story, accessibility.** Pinning only restyles the same elements; no text gets `visibility: hidden`, so a screen reader always reads all four steps in order. Pinned headings hold a button that scrolls to the step, also on keyboard focus. Every card shows "Example". Its dates have no year, so they don't age. The section's heading, "Your membership", is visible above the list and only for screen readers while pinned, as the reference has none there. |
 | 30 | **Panels:** four buttons with `aria-pressed`; hover, focus or click opens one. The script hides the closed panels' text only visually. Phones get the swipe row with all text shown. The photos are no darker than in the reference; two sizes keep the titles over the shade instead: phone panels are always 400 px high (the reference shrinks them below 400 px of width), and the open title also follows the window's height. |
 
 ### Text and preview
@@ -88,7 +88,8 @@ rebuild it with our components and tokens. No new dependency, no migration.
 
 - New in `src/app/(landing)/`: `page.tsx` and `landing-actions.tsx` (moved from `src/app/`, with the
   test), `opening.tsx`, `opening-status.tsx`, `gym-panels.tsx`, `plans-section.tsx`,
-  `plan-builder.tsx`, `plan-pass.tsx`, `membership-story.tsx`, `ending.tsx`, `landing-footer.tsx`,
+  `plan-builder.tsx`, `plan-pass.tsx`, `membership-story.tsx` (with `story-steps.tsx`,
+  `story-pin.ts` and `example-cards.tsx`), `ending.tsx`, `landing-footer.tsx`,
   `light-lanes.tsx`, `frame-loop.ts`, `landing-motion.tsx`, `photos/` (with `SOURCES.md`),
   `opengraph-image.*`.
 - New shared: `src/components/{display-title,segmented-control}.tsx`,

@@ -66,6 +66,13 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * The landing page's membership story while it is pinned (`story-steps.tsx`): the section and
+ * everything in it, and what is inside a step other than the shown one.
+ */
+@custom-variant pinned (&:where([data-pinned], [data-pinned] *));
+@custom-variant pinned-closed (&:where([data-pinned] [data-step]:not([data-active]) *));
+
+/*
  * Design tokens. Every text/background pair and every focus/input boundary is checked for
  * WCAG AA contrast by tests/ui/theme-contrast.test.ts; keep values as 6-digit hex.
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate.

@@ -8,8 +8,11 @@ const SIZES = {
   item: "text-[clamp(25px,2.8vw,34px)] leading-[.93]",
   panel: "text-[34px] leading-[.95] md:text-[clamp(19px,2.1vw,28px)]",
   "panel-open": "text-[34px] leading-[.95] md:text-[clamp(32px,min(3.2vw,6.4svh),46px)]",
+  /** Smaller in the pinned story's closed steps. The variant reads the page, so it is right before the script runs. */
+  step: "text-[min(9vw,34px)] leading-[.93] md:text-[clamp(31px,3.4vw,47px)] md:pinned-closed:text-[clamp(25px,2.9vw,40px)]",
   strip: "text-[clamp(32px,3.8vw,54px)] leading-[.93]",
   pass: "text-[25px] leading-none",
+  seat: "text-[21px] leading-none",
 };
 
 type DisplayTitleProps = {

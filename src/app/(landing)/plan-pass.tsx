@@ -21,7 +21,8 @@ export function PassSurface({ className, children }: { className: string; childr
   );
 }
 
-function PassRow({ label, children }: { label: string; children: ReactNode }) {
+/** One line of a pass's `<dl>`. */
+export function PassRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2.5 leading-6">
       <dt className="text-sm/6 text-landing-muted">{label}</dt>

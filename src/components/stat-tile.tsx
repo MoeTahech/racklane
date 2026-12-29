@@ -15,6 +15,8 @@ const VALUE_SIZES = {
   "xl-long": "text-[clamp(50px,15.5vw,58px)] leading-[.85] tabular-nums md:text-[clamp(58px,6.4vw,92px)]",
   strip: "text-[clamp(56px,7vw,92px)] leading-[.85] tabular-nums",
   "strip-long": "text-[clamp(40px,5vw,66px)] leading-[.85] tabular-nums",
+  card: "text-[60px] leading-[.8] tabular-nums md:text-[clamp(64px,7vw,92px)]",
+  receipt: "text-[34px] leading-none tabular-nums",
 };
 
 const VALUE_TONES = {
@@ -30,7 +32,10 @@ type StatValueProps = {
    * colour around it, for the landing page's dark surfaces.
    */
   tone?: keyof typeof VALUE_TONES;
-  /** `xl` and `strip` are the landing page's prices, `-long` the same for prices such as $127.50. */
+  /**
+   * `xl` and `strip` are the landing page's prices, `-long` the same for prices such as $127.50; `card`
+   * and `receipt` are the figures on its example cards.
+   */
   size?: keyof typeof VALUE_SIZES;
   className?: string;
 };

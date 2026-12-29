@@ -4,6 +4,7 @@ import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import { Ending } from "./ending";
 import { GymPanels } from "./gym-panels";
 import { LandingFooter } from "./landing-footer";
+import { MembershipStory } from "./membership-story";
 import { Opening } from "./opening";
 import { PlansSection } from "./plans-section";
 
@@ -23,6 +24,7 @@ export default function Home() {
         <Opening />
         <GymPanels />
         <PlansSection />
+        <MembershipStory />
         <Ending />
       </Main>
       <LandingFooter />

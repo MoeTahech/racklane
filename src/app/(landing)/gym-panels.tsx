@@ -92,7 +92,7 @@ function showInRow(button: HTMLElement) {
   row.scrollTo({ left: button.offsetLeft - first.offsetLeft });
 }
 
-type PanelButtonProps ={ panel: Panel; pressed: boolean; scriptRuns: boolean; onOpen: () => void };
+type PanelButtonProps = { panel: Panel; pressed: boolean; scriptRuns: boolean; onOpen: () => void };
 
 function PanelButton({ panel, pressed, scriptRuns, onOpen }: PanelButtonProps) {
   const wide = scriptRuns && pressed;

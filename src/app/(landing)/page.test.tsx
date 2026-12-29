@@ -80,12 +80,17 @@ const paragraphs = (page: MarkupElement) => findAll(page, byTag("p")).map(textOf
 const headings = (page: MarkupElement, tag: string) => findAll(page, byTag(tag)).map(textOf);
 
 describe("page", () => {
-  it("has the opening, the panels, the plans and the ending in <main>, and the footer after it", () => {
+  it("has the opening, the panels, the plans, the membership and the ending in <main>, and the footer after it", () => {
     const parts = elements(renderMarkup(<Home />)).filter((part) => part.tag !== "link"); // photo preloads
     const [main, footer, ...rest] = parts;
     expect(main.tag).toBe("main");
     expect(headings(main, "h1")).toEqual(["Train today. First day free."]);
-    expect(headings(main, "h2")).toEqual(["Pick your spot", "Build your plan", "Built for athletes"]);
+    expect(headings(main, "h2")).toEqual([
+      "Pick your spot",
+      "Build your plan",
+      "Your membership",
+      "Built for athletes",
+    ]);
     expect(find(main, byTag("footer"))).toBeUndefined();
     expect(footer.tag).toBe("footer");
     expect(rest).toEqual([]);
@@ -108,7 +113,7 @@ describe("page", () => {
 
   it("loads only the opening's two photos at once", () => {
     const loading = findAll(renderMarkup(<Home />), byTag("img")).map((photo) => photo.attrs.loading);
-    expect(loading).toEqual(["eager", "eager", "lazy", "lazy", "lazy", "lazy", "lazy"]);
+    expect(loading).toEqual(["eager", "eager", ...Array(9).fill("lazy")]);
   });
 });
 
@@ -247,7 +252,7 @@ describe("opening hours", () => {
   it("reads nothing while there is no visit", () => {
     connection.mockReturnValue(new Promise(() => {}));
     renderMarkup(<Home />);
-    expect(connection).toHaveBeenCalledTimes(2); // the hours and the plans
+    expect(connection).toHaveBeenCalledTimes(3); // the hours, the plans and the receipt's amount
     expect(loadPublicOffer).not.toHaveBeenCalled();
   });
 
