@@ -124,13 +124,26 @@ signed out; phones without a mouse). Needed: 3:1 for the headline, 4.5:1 for the
 
 New panel: title at least 4.98:1, text at least 7.50:1 (390, 768, 870, 1366 and 1440 px wide).
 
+### Final changes (step 11)
+
+| # | Decision |
+|---|---|
+| 34 | **Pause button** (`pause-button.tsx`) for the lanes: they start by themselves and don't end, so WCAG 2.2.2 asks for a way to stop them, and reduced motion alone isn't one. One `Button` in the opening and one in the ending share the state in `frame-loop.ts`, which lasts until a reload. The name changes ("Pause background motion", "Play background motion"), so there is no `aria-pressed`. |
+| 35 | **Forced colours:** `DisplayTitle` has a line height of 1.2 there, because the background Windows draws behind each line of the headline covered the sentence below it. **Print:** the `pinned` variants apply only `@media not print`, so the story prints as the plain list. |
+
+- **Paused,** both canvases show the frame of the moment it was pressed, also after scrolling away, a resize, or leaving
+  the page and coming back. Playing goes on from that frame. Parallax and the card's tilt keep following the visitor, and
+  the loop rests when they do.
+- **Place:** the free space under the section's last line, at the container's right edge, so it moves nothing when it
+  arrives. It isn't in the server's HTML and isn't there with reduced motion. 40 px, 44 px on touch.
+
 ## Files
 
 - New in `src/app/(landing)/`: `page.tsx` and `landing-actions.tsx` (moved from `src/app/`, with the
   test), `opening.tsx`, `opening-status.tsx`, `gym-panels.tsx`, `plans-section.tsx`,
   `plan-builder.tsx`, `plan-pass.tsx`, `membership-story.tsx` (with `story-steps.tsx`,
   `story-pin.ts` and `example-cards.tsx`), `ending.tsx`, `landing-footer.tsx`,
-  `light-lanes.tsx`, `frame-loop.ts`, `landing-motion.tsx`, `photos/` (with `SOURCES.md`),
+  `light-lanes.tsx`, `frame-loop.ts`, `pause-button.tsx`, `landing-motion.tsx`, `photos/` (with `SOURCES.md`),
   `opengraph-image.*`.
 - New shared: `src/components/{display-title,segmented-control}.tsx`,
   `src/components/layout/header-look.tsx`, `src/lib/opening-hours.ts`,
@@ -248,6 +261,29 @@ it touched (in PowerShell), then **stops before committing**. After adding or mo
   numbers here.
 - **Docs:** as listed below.
 
+**Results on 722b235** (production build, 2026-12-29):
+
+- Text over photos: headline at least 3.16:1, small text at least 7.9:1, header at least 4.9:1, also signed in as an
+  admin.
+- Axe: no violations at 1440 x 900, 390 x 844 and 390 x 600.
+- Checked by hand: keyboard at 720 x 450 (200% zoom), reduced motion, JavaScript off, and Firefox 162, where a reload
+  and Back keep the place.
+- Layout shift: only the header changing its own width on scroll.
+
+**Results of the final changes** (Chrome, production build; in `next dev`: forced colours, print, and the paused frame
+count and scrolling):
+
+- Pause button at 320 x 640, 390 x 664, 870 x 530 and 1366 x 717, in the opening and the ending: at least 6 px from any
+  text or button, icon at least 17.6:1, focus ring at least 3.7:1, no layout shift.
+- Paused: no frame and no stroke while still. The same frame after scrolling, and after `/sign-in` and Back. A reload
+  starts the lanes again.
+- The CSS for screens is the same as before the `pinned` change, compared rule by rule.
+- The build with the fake `DATABASE_URL` passes, without the "CJS module can't be async" warning.
+
+**Speed of the lanes: not measured yet.** The Playwright MCP server didn't connect on 2026-12-29. The target above is
+open, and nothing was cut. The checks for no drawing off screen, with a hidden tab and on another route in a real
+browser are open too; `frame-loop.test.ts` covers them with a fake one.
+
 ## Verification before the push (owner)
 
 1. `npm test`, then one build. Run it with the fake `DATABASE_URL` from step 5, so it proves the final
@@ -276,10 +312,16 @@ Stripe, check-in, class booking, a CMS, analytics, the production deployment, an
 admin pages, a plan or hours editor, new dependencies, and checking previews with outside services
 (possible only once a public deployment exists).
 
+## Known gaps
+
+- **Back after a section link.** In Chrome, Back can return to the section instead of the earlier place on the page.
+- **Printed pages repeat the header.** The fixed bar and the "Skip to content" link are on every printed page, over
+  the text there.
+
 ## Risks
 
 - **Lanes on slow phones.** The reference draws up to about 4,000 strokes a frame. Step 11 has a target
-  and an order of cuts.
+  and an order of cuts, not measured yet.
 - **Vercel Hobby limits.** The Runtime Cache is paused for up to 30 days past 1M reads a month; visits
   would then query Neon again, behind the same page. Image Optimization includes 5,000 transformations
   a month; past that, new sizes fail. Twelve photos are far below it.

@@ -546,7 +546,8 @@ The public page at `/`, for people who aren't members yet (plan in `docs/plans/l
 - **It promises only what exists.** No phone check-in or class booking until those modules ship, no
   member quotes and no invented numbers. The people in the photos are never presented as members.
 - It works without JavaScript, except that prices and hours are replaced by a line that says to turn
-  it on or ask at the front desk. With reduced motion nothing moves.
+  it on or ask at the front desk. With reduced motion nothing moves; everyone else can pause the moving
+  background with a button in the opening or the ending.
 
 ## Data model
 Source of truth: `prisma/schema.prisma`. CHECK constraints and partial unique
@@ -721,8 +722,8 @@ In this order:
    `docs/plans/admin-2fa.md`), set up on staging on 2026-12-26 (`docs/deploy.md` section 12); a
    manual access check (IDOR) of the actions, read models, pages and routes (2026-12-26); and a
    security review of the whole app, with its findings fixed in PRs #40, #41, #42 and #43.
-9. **Logo and landing page** (logo done in PR #45; landing page plan in
-   `docs/plans/landing-page.md`, behaviour in module 7), then the **production deployment** on
+9. **Logo and landing page.** Done (logo in PR #45; landing page plan in
+   `docs/plans/landing-page.md`, behaviour in module 7). Then the **production deployment** on
    the real domain. Before the launch, run the accessibility checks deferred from step 6: NVDA
    and TalkBack runs, Windows High Contrast by hand, invite accept with JavaScript off,
    submitting an invalid reset link, and the Android keyboard and dialog height.
