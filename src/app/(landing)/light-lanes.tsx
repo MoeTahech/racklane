@@ -76,7 +76,7 @@ export function LightLanes({ shape, className }: { shape: LanesShape; className?
       ref={canvas}
       aria-hidden
       data-slot="light-lanes"
-      className={cn("pointer-events-none absolute inset-0 size-full opacity-0 transition-opacity duration-1000", className)}
+      className={cn("pointer-events-none absolute inset-0 size-full opacity-0 transition-opacity duration-300", className)}
     />
   );
 }
