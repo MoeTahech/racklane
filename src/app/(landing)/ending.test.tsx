@@ -35,6 +35,15 @@ describe("Ending", () => {
     ]);
   });
 
+  it("holds the title and the steps in what How to join links to, able to take focus and clear of the bar", () => {
+    const target = find(renderMarkup(<Ending />), byAttr("id", "how-to-join"))!;
+    expect(target.attrs.tabindex).toBe("-1");
+    expect(classesOf(target)).toEqual(expect.arrayContaining(["scroll-mt-21", "outline-none"]));
+    expect(findAll(target, byTag("h2")).map(textOf)).toEqual(["Built for athletes"]);
+    expect(findAll(target, byTag("li"))).toHaveLength(3);
+    expect(find(target, byAttr("data-slot", "logo-mark"))).toBeUndefined();
+  });
+
   it("offers a signed-out visitor one link, to create an account", async () => {
     const links = findAll(await renderServerMarkup(<Ending />), byTag("a"));
     expect(links.map((link) => [link.attrs.href, textOf(link)])).toEqual([["/sign-up", "Create an account"]]);

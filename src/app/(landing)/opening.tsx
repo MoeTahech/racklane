@@ -3,9 +3,9 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { SectionLink } from "@/components/section-link";
-import { openingHoursLines } from "@/lib/opening-hours";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
 import { cn } from "@/lib/utils";
+import { loadHoursLines, NO_HOURS, NO_SCRIPT_HOURS } from "./gym-hours";
 import { LandingActions, LandingActionsFallback, SECOND_BUTTON } from "./landing-actions";
 import { LandingContainer } from "./landing-container";
 import { OpeningLayers } from "./landing-motion";
@@ -63,12 +63,11 @@ function HoursRow({ children }: { children: ReactNode }) {
 }
 
 export async function OpeningHours() {
-  await connection();
-  const lines = openingHoursLines((await loadPublicOffer())?.openingHours ?? []);
+  const lines = await loadHoursLines();
 
   return (
     <HoursRow>
-      {lines.length === 0 ? <p>Ask at the front desk for our opening hours.</p> : null}
+      {lines.length === 0 ? <p>{NO_HOURS}</p> : null}
       {lines.map(({ days, hours }) => (
         <p key={days} className="text-landing-muted">
           {days} <strong className="font-semibold whitespace-nowrap text-landing-foreground">{hours}</strong>
@@ -81,7 +80,7 @@ export async function OpeningHours() {
 export function OpeningHoursFallback() {
   return (
     <HoursRow>
-      <noscript>Turn on JavaScript to see our opening hours, or ask at the front desk.</noscript>
+      <noscript>{NO_SCRIPT_HOURS}</noscript>
     </HoursRow>
   );
 }

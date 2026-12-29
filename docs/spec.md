@@ -531,8 +531,9 @@ The public page at `/`, for people who aren't members yet (plan in `docs/plans/l
 - **Sections:** an opening ("Own your lane. Get stronger.") with the opening hours and whether the
   gym is open now; "Pick your spot", four areas of the gym and its classes; "Build your plan", where a visitor
   chooses who it is for, gym floor or gym floor and classes, and how long, and sees the price, with
-  the Day Pass under it; what a membership does, in four steps with example cards marked "Example";
-  and an ending with how to join and a small footer.
+  the Day Pass under it, which links to how to join; what a membership does, in four steps with example
+  cards marked "Example"; an ending with how to join; and a footer with the opening hours, a sample
+  address and links to the sections.
 - **Prices, savings and freeze days** come from the active plans, never from the page's text or
   code. The price per month is rounded up and the saving rounded down, and the total for the period
   is always shown. A choice with no plan is shown but can't be picked, so Couples plans are monthly

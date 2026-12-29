@@ -77,6 +77,7 @@ const linksIn = (page: MarkupElement) =>
   findAll(page, byTag("a")).map((link) => ({ href: link.attrs.href, text: textOf(link) }));
 
 const SEE_PLANS = { href: "#plans", text: "See plans" };
+const HOW_TO_JOIN = { href: "#how-to-join", text: "How to join" };
 
 const paragraphs = (page: MarkupElement) => findAll(page, byTag("p")).map(textOf);
 
@@ -102,19 +103,31 @@ describe("page", () => {
     expect(rest).toEqual([]);
   });
 
-  it("has a home link named by the app and the prototype note in the footer", () => {
-    const footer = find(renderMarkup(<Home />), byTag("footer"))!;
-    const link = find(footer, byTag("a"))!;
-    expect(link.attrs.href).toBe("/");
-    expect(textOf(elements(link)[0])).toBe(APP_NAME);
-    expect(paragraphs(footer)).toEqual(["Prototype with sample prices and hours. Photos: Unsplash and Pexels."]);
-  });
-
   it("sends a signed-in visitor only to their account, in the opening, the pass and the ending", async () => {
     session.user = member;
+    loadPublicOffer.mockResolvedValue({ ...offer, dayPassCents: 1000 });
     const main = find(await renderServerMarkup(<Home />), byTag("main"))!;
     const toAccount = { href: "/account", text: "Go to your account" };
-    expect(linksIn(main)).toEqual([toAccount, SEE_PLANS, toAccount, toAccount]);
+    expect(linksIn(main)).toEqual([toAccount, SEE_PLANS, toAccount, HOW_TO_JOIN, toAccount]);
+  });
+
+  it("has a target for every link to a place on the page", async () => {
+    loadPublicOffer.mockResolvedValue({ ...offer, dayPassCents: 1000 });
+    const page = await renderServerMarkup(<Home />);
+    const hashes = linksIn(page).flatMap(({ href }) => (href.startsWith("#") ? [href.slice(1)] : []));
+    expect(hashes).toContain("how-to-join");
+    for (const id of hashes) expect(find(page, byAttr("id", id))?.attrs.tabindex, id).toBe("-1");
+  });
+
+  it("hides the glow behind the panels and the plans from screen readers, and never clips around them", () => {
+    const glow = find(renderMarkup(<Home />), byAttr("data-slot", "landing-glow"))!;
+    expect(glow.attrs["aria-hidden"]).toBe("true");
+    expect(textOf(glow)).toBe("");
+    expect(findAll(glow, byTag("path"))).toHaveLength(9);
+    expect(classesOf(find(glow, byTag("svg")))).toEqual(expect.arrayContaining(["print:hidden", "forced-colors:hidden"]));
+    const wrapper = glow.parent!;
+    expect(findAll(wrapper, byTag("section")).map((section) => section.attrs.id)).toEqual(["gym", "plans"]);
+    expect(classesOf(wrapper).filter((name) => name.includes("overflow"))).toEqual([]);
   });
 
   it("gives visitors without JavaScript the header's links", () => {
@@ -297,7 +310,8 @@ describe("opening hours", () => {
   it("reads nothing while there is no visit", () => {
     connection.mockReturnValue(new Promise(() => {}));
     renderMarkup(<Home />);
-    expect(connection).toHaveBeenCalledTimes(4); // the status, the hours, the plans and the receipt's amount
+    // The status, the hours in the opening and the footer, the plans and the receipt's amount.
+    expect(connection).toHaveBeenCalledTimes(5);
     expect(loadPublicOffer).not.toHaveBeenCalled();
   });
 

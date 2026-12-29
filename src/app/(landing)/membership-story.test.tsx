@@ -76,10 +76,11 @@ describe("the plain list the server sends", () => {
     }
   });
 
-  it("gives the first photo, a portrait, its own sizes", () => {
+  it("gives the first two photos, portraits, their own sizes", () => {
     const sizes = steps.map((step) => find(step, byTag("img"))!.attrs.sizes);
-    expect(sizes[0]).not.toBe(sizes[1]);
-    expect(new Set(sizes.slice(1)).size).toBe(1);
+    expect(sizes[1]).toBe(sizes[0]);
+    expect(sizes[2]).not.toBe(sizes[0]);
+    expect(sizes[3]).toBe(sizes[2]);
   });
 
   it("isn't pinned and has no button before the script runs", () => {

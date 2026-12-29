@@ -5,6 +5,7 @@ import { Ending } from "./ending";
 import { FocusInView } from "./focus-in-view";
 import { GymPanels } from "./gym-panels";
 import { LandingFooter } from "./landing-footer";
+import { LandingGlow } from "./landing-glow";
 import { PageMotion } from "./landing-motion";
 import { MembershipStory } from "./membership-story";
 import { NoScriptLinks } from "./no-script-links";
@@ -29,8 +30,10 @@ export default function Home() {
       <Main className="flex-1 bg-landing text-landing-foreground [&_:is(a,button,input)]:scroll-mt-21 [&_:is(a,button,input)]:scroll-mb-2">
         <FocusInView>
           <Opening />
-          <GymPanels />
-          <PlansSection />
+          <LandingGlow>
+            <GymPanels />
+            <PlansSection />
+          </LandingGlow>
           <MembershipStory />
           <Ending />
         </FocusInView>
