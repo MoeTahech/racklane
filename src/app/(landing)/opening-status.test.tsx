@@ -36,7 +36,7 @@ describe("OpeningStatus", () => {
     expect(textOf(pill)).toBe("Closed now opens Monday at 06:00");
     expect(textOf(label)).toBe("Closed now");
     expect(findAll(pill, () => true).flatMap(classesOf).join(" ")).not.toContain("landing-open");
-    expect(classesOf(dot)).toContain("bg-header-muted");
+    expect(classesOf(dot)).toContain("bg-landing-closed");
     expect(elements(dot)).toEqual([]);
   });
 

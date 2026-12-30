@@ -1,33 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { FreezeStatus, InviteStatus, MembershipStatus, PaymentStatus } from "@/generated/prisma/enums";
-import { classesOf, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, classesOf, elements, find, renderMarkup, textOf } from "../../tests/support/markup";
 import { FreezeStatusBadge, InviteStatusBadge, MembershipStatusBadge, PaymentStatusBadge } from "./status-badge";
 import type { StatusTone } from "./status-badge";
 
-function badge(element: Parameters<typeof renderMarkup>[0]) {
-  const root = renderMarkup(element);
-  const span = root.children[0];
-  if (typeof span === "string") throw new Error("Expected an element");
-  return { label: textOf(span), classes: classesOf(span) };
-}
+/** The background and text tokens of each look; a stopped one is as grey as one that is over. */
+const COLORS: Record<StatusTone, string> = {
+  good: "good",
+  ice: "ice",
+  problem: "problem",
+  waiting: "waiting",
+  over: "over",
+  stopped: "over",
+  refunded: "refunded",
+};
 
 function expectDisplay(element: Parameters<typeof renderMarkup>[0], label: string, tone: StatusTone) {
-  const rendered = badge(element);
-  expect(rendered.label).toBe(label);
-  expect(rendered.classes).toContain(`bg-status-${tone}`);
-  expect(rendered.classes).toContain(`text-status-${tone}-foreground`);
+  const [badge] = elements(renderMarkup(element));
+  expect(textOf(badge)).toBe(label);
+  expect(classesOf(badge)).toEqual(expect.arrayContaining([`bg-status-${COLORS[tone]}`, `text-status-${COLORS[tone]}-foreground`]));
+  // Forced colours drop the background, so the edge is what is left.
+  expect(classesOf(badge)).toEqual(expect.arrayContaining(["border", "border-transparent"]));
+  expect(find(badge, byAttr("data-slot", "status-sign"))?.attrs["aria-hidden"]).toBe("true");
 }
 
 describe("FreezeStatusBadge", () => {
   const expected: Record<FreezeStatus, [string, StatusTone]> = {
-    REQUESTED: ["Pending", "pending"],
-    APPROVED: ["Approved", "frozen"],
-    COMPLETED: ["Completed", "expired"],
-    REJECTED: ["Rejected", "past-due"],
-    CANCELLED: ["Cancelled", "cancelled"],
+    REQUESTED: ["Pending", "waiting"],
+    APPROVED: ["Approved", "ice"],
+    COMPLETED: ["Completed", "good"],
+    REJECTED: ["Rejected", "over"],
+    CANCELLED: ["Cancelled", "stopped"],
   };
 
-  it.each(Object.values(FreezeStatus))("shows %s with its label and tone", (status) => {
+  it.each(Object.values(FreezeStatus))("shows %s with its label and look", (status) => {
     const [label, tone] = expected[status];
     expectDisplay(<FreezeStatusBadge status={status} />, label, tone);
   });
@@ -35,27 +41,46 @@ describe("FreezeStatusBadge", () => {
 
 describe("PaymentStatusBadge", () => {
   const expected: Record<PaymentStatus, [string, StatusTone]> = {
-    SUCCEEDED: ["Paid", "active"],
-    PARTIALLY_REFUNDED: ["Partly refunded", "pending"],
-    REFUNDED: ["Refunded", "expired"],
-    VOIDED: ["Voided", "cancelled"],
-    PENDING: ["Pending", "pending"],
-    FAILED: ["Failed", "past-due"],
-    DISPUTED: ["Disputed", "past-due"],
+    SUCCEEDED: ["Paid", "good"],
+    PARTIALLY_REFUNDED: ["Partly refunded", "refunded"],
+    REFUNDED: ["Refunded", "refunded"],
+    VOIDED: ["Voided", "stopped"],
+    PENDING: ["Pending", "waiting"],
+    FAILED: ["Failed", "problem"],
+    DISPUTED: ["Disputed", "problem"],
   };
 
-  it.each(Object.values(PaymentStatus))("shows %s with its label and tone", (status) => {
+  it.each(Object.values(PaymentStatus))("shows %s with its label and look", (status) => {
     const [label, tone] = expected[status];
     expectDisplay(<PaymentStatusBadge status={status} />, label, tone);
   });
 });
 
-describe("existing status badges", () => {
-  it.each(Object.values(MembershipStatus))("renders a labelled membership badge for %s", (status) => {
-    expect(badge(<MembershipStatusBadge status={status} />).label).not.toBe("");
-  });
+describe("MembershipStatusBadge", () => {
+  const expected: Record<MembershipStatus, [string, StatusTone]> = {
+    ACTIVE: ["Active", "good"],
+    FROZEN: ["Frozen", "ice"],
+    PAST_DUE: ["Past due", "problem"],
+    EXPIRED: ["Expired", "over"],
+    CANCELLED: ["Cancelled", "stopped"],
+  };
 
-  it.each(Object.values(InviteStatus))("renders a labelled invite badge for %s", (status) => {
-    expect(badge(<InviteStatusBadge status={status} />).label).not.toBe("");
+  it.each(Object.values(MembershipStatus))("shows %s with its label and look", (status) => {
+    const [label, tone] = expected[status];
+    expectDisplay(<MembershipStatusBadge status={status} />, label, tone);
+  });
+});
+
+describe("InviteStatusBadge", () => {
+  const expected: Record<InviteStatus, [string, StatusTone]> = {
+    PENDING: ["Pending", "waiting"],
+    ACCEPTED: ["Accepted", "good"],
+    REVOKED: ["Withdrawn", "stopped"],
+    EXPIRED: ["Expired", "over"],
+  };
+
+  it.each(Object.values(InviteStatus))("shows %s with its label and look", (status) => {
+    const [label, tone] = expected[status];
+    expectDisplay(<InviteStatusBadge status={status} />, label, tone);
   });
 });

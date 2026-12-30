@@ -3,8 +3,12 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
+/** A status label's shape: larger than the other badges, with a sign in front (`StatusSign`). */
+const STATUS =
+  "h-7 gap-1.75 rounded-[9px] pr-2.75 pl-1.75 text-sm leading-none font-semibold [&>svg]:size-4!"
+
 const badgeVariants = cva(
-  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       variant: {
@@ -12,19 +16,22 @@ const badgeVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         destructive:
-          "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
+          "bg-destructive/20 text-destructive focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
         outline:
           "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
-        ghost:
-          "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
+        ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-link underline-offset-4 hover:underline",
-        "status-active": "bg-status-active text-status-active-foreground",
-        "status-frozen": "bg-status-frozen text-status-frozen-foreground",
-        "status-past-due": "bg-status-past-due text-status-past-due-foreground",
-        "status-expired": "bg-status-expired text-status-expired-foreground",
-        "status-cancelled":
-          "bg-status-cancelled text-status-cancelled-foreground",
-        "status-pending": "bg-status-pending text-status-pending-foreground",
+        "status-good": `${STATUS} bg-status-good text-status-good-foreground`,
+        "status-ice": `${STATUS} bg-status-ice text-status-ice-foreground`,
+        "status-problem": `${STATUS} bg-status-problem text-status-problem-foreground`,
+        "status-waiting": `${STATUS} bg-status-waiting text-status-waiting-foreground`,
+        "status-over": `${STATUS} bg-status-over text-status-over-foreground`,
+        "status-stopped": `${STATUS} bg-status-over text-status-over-foreground`,
+        "status-refunded": `${STATUS} bg-status-refunded text-status-refunded-foreground`,
+        "landing-active":
+          "bg-landing-label-active text-landing-label-active-foreground",
+        "landing-frozen":
+          "bg-landing-label-frozen text-landing-label-frozen-foreground",
       },
     },
     defaultVariants: {

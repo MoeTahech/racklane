@@ -113,7 +113,7 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
       bar: "h-11 rounded-full border border-transparent px-3 text-[15px] whitespace-nowrap text-header-foreground hover:bg-header-foreground/10",
       sidebar:
         "h-9 pointer-coarse:h-11 gap-2 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
-      // font-semibold is the non-colour cue: primary on popover is 2.84:1, so not in the contrast test.
+      // font-semibold is the cue besides the colour.
       sheet:
         "h-11 gap-3 rounded-full border border-transparent px-4 text-base text-foreground hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
     },

@@ -59,7 +59,7 @@ export function OpeningStatus({ timeZone, openingHours, serverNow }: OpeningStat
         aria-hidden
         className={cn(
           "relative size-2.75 shrink-0 rounded-full max-[22.5rem]:size-2.25",
-          isOpen ? "bg-landing-open" : "bg-header-muted",
+          isOpen ? "bg-landing-open" : "bg-landing-closed",
         )}
       >
         {/* Two pulses, then still: WCAG 2.2.2 limits motion that starts by itself to 5 seconds. */}

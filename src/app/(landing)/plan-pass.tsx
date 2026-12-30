@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { LogoMark } from "@/components/layout/logo-mark";
-import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { lengthText, type PlanView } from "@/lib/memberships-ui/plan-builder";
 import { formatDollars } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,7 @@ export function PlanPass({ view, action, chosen = false }: { view?: PlanView; ac
             </DisplayTitle>
           ) : null}
         </div>
-        {view ? <StatusBadge tone="active">{lengthText(view.choice.months)}</StatusBadge> : null}
+        {view ? <Badge variant="landing-active">{lengthText(view.choice.months)}</Badge> : null}
       </div>
       {/* As high as the `xl` price, also while it is empty or shows the smaller size. */}
       <p className="relative mt-1.5 flex min-h-[calc(.85*clamp(84px,9vw,118px))] flex-wrap content-end items-baseline gap-x-2">

@@ -9,7 +9,7 @@ import type { MyPayment, PastMembership } from "@/lib/services/memberships/queri
 import { hasReceipt } from "@/lib/services/memberships/rules";
 
 function PastStatusBadge({ status }: { status: PastMembership["status"] }) {
-  return status === "LEFT" ? <StatusBadge tone="cancelled">Left</StatusBadge> : <MembershipStatusBadge status={status} />;
+  return status === "LEFT" ? <StatusBadge tone="stopped">Left</StatusBadge> : <MembershipStatusBadge status={status} />;
 }
 
 export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPayment[]; timeZone: string }) {
@@ -31,7 +31,12 @@ export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPa
             id: "plan",
             header: "Plan",
             grow: true,
-            cell: (payment) => <p className="font-medium">{payment.planName ?? "—"}</p>,
+            cell: (payment) => (
+              <>
+                <p className="font-medium">{payment.planName ?? "—"}</p>
+                <p className="text-muted-foreground">{PAYMENT_METHOD_LABELS[payment.method]}</p>
+              </>
+            ),
           },
           {
             id: "amount",
@@ -45,7 +50,6 @@ export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPa
               </>
             ),
           },
-          { id: "method", header: "Method", cell: (payment) => PAYMENT_METHOD_LABELS[payment.method] },
           { id: "status", header: "Status", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
           {
             id: "covers",
