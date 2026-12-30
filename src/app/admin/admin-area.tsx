@@ -1,22 +1,25 @@
 import type { ReactNode } from "react";
-import { AdminNav } from "@/components/layout/admin-nav";
+import { AdminNav, AdminTabBar } from "@/components/layout/admin-nav";
 import { ADMIN_HOME } from "@/components/layout/nav";
 import { adminNavBadges } from "@/components/layout/pending-freeze-count";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requirePageUser } from "@/lib/auth/session";
 
 /**
- * The admin area, rendered only with admin access: the sidebar and the page (`children`) exist only once
- * the check has passed, so no admin markup reaches anyone else. Signed-out visitors go to sign-in and
+ * The admin area, rendered only with admin access: the menus and the page (`children`) exist only once
+ * the check has passed, so no admin markup reaches anyone else. It is wider than the other pages, and `globals.css`
+ * widens the site header with it (`data-admin-area`). Signed-out visitors go to sign-in and
  * admins without two-factor to its setup (a layout has no path, hence `ADMIN_HOME`); any other role gets
  * `notFound()`.
  */
 export async function AdminArea({ children }: { children: ReactNode }) {
   await requirePageUser(ADMIN_HOME, "ADMIN");
+  const badges = adminNavBadges();
   return (
-    <div className="mx-auto grid w-full max-w-5xl flex-1 gap-8 px-4 py-8 sm:py-10 md:grid-cols-[10rem_minmax(0,1fr)]">
-      <AdminNav badges={adminNavBadges()} />
-      <div className="min-w-0">{children}</div>
+    <div data-admin-area className="mx-auto flex w-full max-w-admin flex-1 flex-col md:grid md:grid-cols-[14.5rem_minmax(0,1fr)]">
+      <AdminNav badges={badges} />
+      <div className="min-w-0 flex-1 px-4 pt-6 pb-8 md:px-9 md:pt-7 md:pb-13">{children}</div>
+      <AdminTabBar badges={badges} />
     </div>
   );
 }

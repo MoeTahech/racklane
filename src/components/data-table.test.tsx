@@ -97,3 +97,35 @@ describe("DataTable", () => {
     expect(classesOf(elements(bodyRows()[0])[2])).not.toContain("hidden");
   });
 });
+
+describe("DataTable with the rows look", () => {
+  const columns: DataTableColumn<Row>[] = [
+    { ...COLUMNS[0] },
+    { ...COLUMNS[1], stacked: "end" },
+    { id: "id", header: "Id", stacked: "hidden", cell: (row) => row.id },
+    { ...COLUMNS[2] },
+  ];
+  const root = renderMarkup(<DataTable label="Invites" look="rows" rows={ROWS} rowKey={(row) => row.id} columns={columns} />);
+  const row = elements(find(root, byTag("tbody"))!)[0];
+  const [email, status, id, actions] = elements(row);
+
+  it("is one panel at every width, with the explicit roles kept", () => {
+    const panel = elements(find(root, (element) => classesOf(element).includes("@container/data-table"))!)[0];
+    expect(classesOf(panel)).toEqual(expect.arrayContaining(["bg-card", "rounded-2xl"]));
+    expect(row.attrs.role).toBe("row");
+    expect(elements(row).every((cell) => cell.attrs.role === "cell")).toBe(true);
+    expect(findAll(root, byTag("th")).map(textOf)).toEqual(["Email", "Status", "Id", "Actions"]);
+  });
+
+  it("puts an `end` cell beside the growing one, hides a `hidden` one, and gives the rest their own line while stacked", () => {
+    expect(classesOf(email)).not.toContain("col-span-full");
+    expect(classesOf(status)).not.toContain("col-span-full");
+    expect(classesOf(status)).not.toContain("hidden");
+    expect(classesOf(id)).toEqual(expect.arrayContaining(["hidden", "@2xl/data-table:table-cell"]));
+    expect(classesOf(actions)).toContain("col-span-full");
+  });
+
+  it("shows no labels above the values", () => {
+    expect(findAll(row, byAttr("aria-hidden", "true"))).toEqual([]);
+  });
+});

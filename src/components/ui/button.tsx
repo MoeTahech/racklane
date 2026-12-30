@@ -10,8 +10,9 @@ const buttonStyles = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         outline:
           "border-border-strong bg-transparent hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+        // The quiet button, for an action that a list repeats on every row.
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+          "bg-accent text-accent-foreground hover:bg-foreground/20 aria-expanded:bg-foreground/20",
         ghost:
           "hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         destructive:

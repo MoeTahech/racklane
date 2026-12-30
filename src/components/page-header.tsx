@@ -47,12 +47,22 @@ export function PageHeader({ title, eyebrow, description, actions, size }: PageH
   );
 }
 
-/** A section `<h2>` within a page. */
-export function SectionHeader({ title, description, actions }: HeaderProps) {
+/** A section `<h2>` within a page. `note` is a short fact after the title, e.g. how many the section lists; part of the heading. */
+export function SectionHeader({ title, description, actions, note }: HeaderProps & { note?: string }) {
   return (
     <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h2 className="display-heading text-2xl wrap-anywhere text-foreground">{title}</h2>
+        <h2 className="display-heading text-2xl wrap-anywhere text-foreground">
+          {title}
+          {note ? (
+            <>
+              {" "}
+              <span className="ms-1 inline-block font-sans text-[0.9375rem] font-semibold tracking-normal text-muted-foreground normal-case">
+                {note}
+              </span>
+            </>
+          ) : null}
+        </h2>
         {description ? <p className="mt-1.5 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}

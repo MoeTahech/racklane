@@ -4,6 +4,8 @@ import {
   accountPillClass,
   menuTriggerClass,
   ADMIN_NAV,
+  ADMIN_NAV_GROUPS,
+  FRONT_DESK_NAV,
   isNavItemActive,
   MAIN_NAV,
   NAV_ICONS,
@@ -131,6 +133,10 @@ describe("navLinkVariants", () => {
     expect(classes(variant).some((name) => name === "h-11" || name === "pointer-coarse:h-11")).toBe(true);
   });
 
+  it("a link in the bar at the bottom of a phone is taller still", () => {
+    expect(classes("tab").some((name) => /^(min-)?h-1[2-9]/.test(name))).toBe(true);
+  });
+
   it("the account pill is 44 px tall on a coarse pointer", () => {
     expect(accountPillClass.split(/\s+/)).toContain("pointer-coarse:h-11");
   });
@@ -157,6 +163,15 @@ describe("admin nav", () => {
       ["Users", "/admin/users"],
       ["Trainers", "/admin/trainers"],
     ]);
+  });
+
+  it("groups the sections without leaving one out or changing their order", () => {
+    expect(ADMIN_NAV_GROUPS.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
+      ["Front desk", ["Members", "Memberships", "Payments"]],
+      ["Team", ["Users", "Trainers"]],
+    ]);
+    expect(ADMIN_NAV_GROUPS.flatMap((group) => group.items)).toEqual(ADMIN_NAV);
+    expect(ADMIN_NAV_GROUPS).toContain(FRONT_DESK_NAV);
   });
 
   it("marks one section per page, and Members not on Memberships pages", () => {

@@ -14,6 +14,10 @@ export function NavLinkContent({ item, withIcon, badge }: { item: NavItem; withI
   );
 }
 
+export function NavLinkItem({ asListItem, children }: { asListItem: boolean; children: ReactNode }) {
+  return asListItem ? <li>{children}</li> : children;
+}
+
 /**
  * `NavLinks` without the active marker, for its Suspense fallback. It shows no badges: they would
  * render their data a second time, and they appear once `NavLinks` itself renders.
@@ -22,14 +26,18 @@ export function NavLinksFallback({
   items,
   variant,
   withIcons = false,
+  asListItems = false,
 }: {
   items: readonly NavItem[];
   variant: NavLinkVariant;
   withIcons?: boolean;
+  asListItems?: boolean;
 }) {
   return items.map((item) => (
-    <Link key={item.href} href={item.href} data-slot="nav-link" className={navLinkVariants({ variant })}>
-      <NavLinkContent item={item} withIcon={withIcons} />
-    </Link>
+    <NavLinkItem key={item.href} asListItem={asListItems}>
+      <Link href={item.href} data-slot="nav-link" className={navLinkVariants({ variant })}>
+        <NavLinkContent item={item} withIcon={withIcons} />
+      </Link>
+    </NavLinkItem>
   ));
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthError } from "@/lib/auth/guards";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
-import { AdminNav } from "./admin-nav";
+import { AdminNav, AdminTabBar } from "./admin-nav";
 import { PendingFreezeCount, adminNavBadges } from "./pending-freeze-count";
 
 const query = vi.hoisted(() => ({ countPendingFreezes: vi.fn<() => Promise<number>>() }));
@@ -69,5 +69,30 @@ describe("AdminNav with the admin badges", () => {
     const memberships = find(nav, (element) => element.tag === "a" && element.attrs.href === "/admin/memberships")!;
     expect(textOf(memberships)).toBe("Memberships");
     expect(find(nav, byTag("a"))).toBeDefined();
+  });
+
+  it("is a labelled list for each group, with the page's link marked", () => {
+    query.countPendingFreezes.mockResolvedValue(0);
+    const nav = find(renderMarkup(<AdminNav />), byAttr("aria-label", "Admin"))!;
+    const groups = findAll(nav, byTag("ul")).map((list) => [
+      textOf(find(nav, byAttr("id", String(list.attrs["aria-labelledby"])))!),
+      findAll(list, byTag("li")).map(textOf),
+    ]);
+    expect(groups).toEqual([
+      ["Front desk", ["Members", "Memberships", "Payments"]],
+      ["Team", ["Users", "Trainers"]],
+    ]);
+    expect(findAll(nav, byAttr("aria-current", "page")).map(textOf)).toEqual(["Members"]);
+  });
+});
+
+describe("AdminTabBar", () => {
+  it("has the front desk's links with the count, below `md` and only in a window with room for it", async () => {
+    query.countPendingFreezes.mockResolvedValue(2);
+    const bar = find(await renderServerMarkup(<AdminTabBar badges={adminNavBadges()} />), byAttr("aria-label", "Front desk"))!;
+    expect(findAll(bar, byTag("a")).map((link) => link.attrs.href)).toEqual(["/admin/members", "/admin/memberships", "/admin/payments"]);
+    expect(findAll(bar, byAttr("aria-current", "page")).map(textOf)).toEqual(["Members"]);
+    expect(textOf(bar)).toContain("2 freeze requests waiting");
+    expect(classesOf(bar)).toEqual(expect.arrayContaining(["sticky", "bottom-0", "md:hidden", "short:hidden", "print:hidden"]));
   });
 });

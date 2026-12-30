@@ -45,5 +45,12 @@ describe("SectionHeader", () => {
     const heading = find(renderMarkup(<SectionHeader title="Recent payments" />), byTag("h2"));
     expect(heading && textOf(heading)).toBe("Recent payments");
     expect(classesOf(heading)).toEqual(expect.arrayContaining(["display-heading", "wrap-anywhere"]));
+    expect(find(heading!, byTag("span"))).toBeUndefined();
+  });
+
+  it("reads a note as part of the heading, in the body's type", () => {
+    const heading = find(renderMarkup(<SectionHeader title="Invites" note="2 waiting" />), byTag("h2"))!;
+    expect(textOf(heading)).toBe("Invites 2 waiting");
+    expect(classesOf(find(heading, byTag("span")))).toEqual(expect.arrayContaining(["font-sans", "normal-case"]));
   });
 });
