@@ -109,7 +109,7 @@ export function ChangeRole(target: RoleTarget) {
       context={` of ${userName}`}
       variant="secondary"
       title="Change role"
-      description={`${isSelf ? "You are" : `${userName} is`} ${role === "ADMIN" ? "an" : "a"} ${ROLE_LABELS[role].toLowerCase()} now.`}
+      description={`${isSelf ? "Your" : `${userName}'s`} role is ${ROLE_LABELS[role]} now.`}
     >
       {({ close, setBusy }) => (
         <RoleForm

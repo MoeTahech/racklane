@@ -414,6 +414,16 @@ describe("admin list filters", () => {
     const plan = await db.plan.findFirstOrThrow();
     const links = findAll(root, (element) => element.tag === "a" && element.attrs.href === `/admin/memberships/${target.membershipId}`);
     expect(links.filter((link) => link.attrs["aria-hidden"] !== "true").map(textOf)).toEqual([`Gina Guarded, ${plan.name}`]);
+    expect(textOf(root)).toContain("Front desk, 1 seat");
+  });
+
+  it("memberships: an ended one names no seats", async () => {
+    const ended = { status: "EXPIRED", endedAt: new Date() } as const;
+    await db.membershipMember.updateMany({ where: { membershipId: target.membershipId }, data: { endedAt: ended.endedAt } });
+    await db.membership.update({ where: { id: target.membershipId }, data: ended });
+    const table = find(renderMarkup(await MembershipsList({ searchParams: Promise.resolve({ status: "ended" }) })), byAttr("aria-label", "Memberships"));
+    expect(textOf(table!)).toContain("Front desk");
+    expect(textOf(table!)).not.toContain("seat");
   });
 
   it("users: roles with counts, the signed-in admin marked, and a named button for each person", async () => {

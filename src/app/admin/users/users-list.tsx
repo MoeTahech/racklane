@@ -5,7 +5,7 @@ import { FilterChips } from "@/components/filter-chips";
 import { Pagination } from "@/components/pagination";
 import { PersonCell } from "@/components/person-cell";
 import { SearchForm } from "@/components/search-form";
-import { ROLE_LABELS, type AppRole } from "@/lib/auth/constants";
+import { ROLE_LABELS, ROLES, type AppRole } from "@/lib/auth/constants";
 import { requirePageUser } from "@/lib/auth/session";
 import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay } from "@/lib/memberships-ui/display";
@@ -18,12 +18,8 @@ type SearchParams = PageProps<"/admin/users">["searchParams"];
 
 const PATH = "/admin/users";
 
-const FILTERS: readonly { id: AppRole | "all"; label: string }[] = [
-  { id: "all", label: "Everyone" },
-  { id: "ADMIN", label: "Admins" },
-  { id: "TRAINER", label: "Trainers" },
-  { id: "MEMBER", label: "Members" },
-];
+const FILTER_LABELS: Readonly<Record<AppRole | "all", string>> = { all: "Everyone", ADMIN: "Admins", TRAINER: "Trainers", MEMBER: "Members" };
+const FILTERS = ["all", ...ROLES.toReversed()] as const;
 
 /** Everyone who can sign in: search, filters by role with their counts, "Change role", and paging. */
 export async function UsersList({ searchParams }: { searchParams: SearchParams }) {
@@ -31,9 +27,9 @@ export async function UsersList({ searchParams }: { searchParams: SearchParams }
   const admin = await requirePageUser(listHref(PATH, singleParams(raw, ["q", "role"]), parseListPage(raw.page)), "ADMIN");
   const { users, counts, page, pageCount, query, role, timeZone } = await listUsers(raw);
 
-  const chips = FILTERS.map(({ id, label }) => ({
+  const chips = FILTERS.map((id) => ({
     id,
-    label,
+    label: FILTER_LABELS[id],
     count: counts[id],
     href: listHref(PATH, { q: query, role: id === "all" ? null : id }),
     current: id === (role ?? "all"),

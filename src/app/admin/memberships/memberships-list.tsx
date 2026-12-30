@@ -119,7 +119,9 @@ export async function MembershipsList({ searchParams }: { searchParams: SearchPa
                 <>
                   <p>{m.plan.name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {MEMBERSHIP_SOURCE_LABELS[m.source]}, {m.openSeats} {m.openSeats === 1 ? "seat" : "seats"}
+                    {MEMBERSHIP_SOURCE_LABELS[m.source]}
+                    {/* Nobody holds a seat once it has ended. */}
+                    {m.openSeats > 0 ? `, ${m.openSeats} ${m.openSeats === 1 ? "seat" : "seats"}` : null}
                   </p>
                 </>
               ),
