@@ -6,7 +6,7 @@ describe("PageHeader", () => {
   it("renders the title as an h1 in the display style, in the source's case", () => {
     const heading = find(renderMarkup(<PageHeader title="3-Month Plan" />), byTag("h1"));
     expect(heading && textOf(heading)).toBe("3-Month Plan");
-    expect(classesOf(heading)).toEqual(expect.arrayContaining(["display-heading", "wrap-anywhere"]));
+    expect(classesOf(heading)).toEqual(expect.arrayContaining(["display-heading", "wrap-anywhere", "text-4xl", "sm:text-[2.75rem]"]));
   });
 
   it("renders the eyebrow inside the h1, with a screen-reader-only comma before the title", () => {

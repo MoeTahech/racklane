@@ -20,7 +20,7 @@ export function PageHeader({ title, eyebrow, description, actions, actionsOnPhon
       )}
     >
       <div className="min-w-0">
-        <h1 className="display-heading text-4xl wrap-anywhere text-foreground sm:text-5xl">
+        <h1 className="display-heading text-4xl wrap-anywhere text-foreground sm:text-[2.75rem]">
           {eyebrow ? (
             <>
               <span className="mb-2 block font-sans text-sm leading-normal font-semibold tracking-widest text-link">{eyebrow}</span>
