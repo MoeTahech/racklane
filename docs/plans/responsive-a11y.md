@@ -233,6 +233,7 @@ No check-in UI (milestone 3): the mockup's orange Check in card and "Show check-
 left out, and the Manage card takes the full width.
 
 ### What the page shows (top to bottom)
+Points 1 to 4 were rebuilt by PR 4 of `app-look.md`; what each part may show and to whom is unchanged.
 1. **Header** (decision 13) with the `MembershipStatusBadge` on the right.
 2. **Period card** (`PeriodCard`) for the current base membership:
    - top row: the big number (`StatTile` value style, `text-link`) "61" with "days left", and

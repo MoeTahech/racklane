@@ -286,8 +286,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `endMembership` writes, not by "earlier than" (a voided extension can end a membership before the
   day a partner left). `pastPeriodText` (`display.ts`) shows the period.
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
-  `stat-tiles.tsx` and `manage-card.tsx`; tiles stack below `sm`; `FreezeRequestDisclosure` in
-  `membership-actions.tsx` opens the freeze form) and admin `/admin/members[/[userId]]`,
+  `stat-tiles.tsx` and `manage-card.tsx`, which has a freeze card ("Need a break?", "On a break" while frozen, else
+  "Freezes") and a partner card, each only when it has something to say; tiles stack below 22rem and from `lg`, beside
+  the period card; `FreezeRequestDisclosure` in `membership-actions.tsx` opens the freeze form) and admin `/admin/members[/[userId]]`,
   `/admin/memberships[/[id]]`, `/admin/payments`. A page's data component sits in a sibling file
   (`members-list.tsx`, …) because `page.tsx` may only export what Next allows. `admin/layout.tsx`
   gates the whole admin area: inside its `<Suspense>` (neutral `AdminAreaFallback`), `AdminArea`
@@ -326,8 +327,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   2026". Show a payment's covered days only through `paymentCoversText`, which starts an
   extension on the day after the previous end; `planPriceText` for prices in plan lists ("/month"
   on monthly plans only, since longer plans name their period); `periodProgress` (union `pass` | `period`: Day X of
-  Y in local days, days left, end parts via `periodEndParts`, the freeze note, the progress bar's
-  value text), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
+  Y in local days, days left, end parts via `periodEndParts`, the progress bar's value text, and `freezeNote`, whose
+  `frozen` kind also has the days added, the freeze's dates and the day the membership starts again: the blue card and
+  "On a break" follow it), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
   Class Trial, else send invite, else none, and every other action is outline; `changePlanOptions` for the member page's
   change-plan hint (owned manual recurring base only); `paymentHistoryLines`: recorder, reference, note,
@@ -483,7 +485,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`zonedParts`, `zonedToInstant`, `addDaysZoned`, `addMonthsZoned`, `startOfZonedDay`,
   `localMinutes`, `localElapsedMs`, `formatLocal`, `formatLocalTime`). Calendar-date math on a
   `LocalDate`: `addDaysToDate`, `addMonthsToDate` (clamped), `localDaysBetween`, `localDateOf`
-  (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges). New code does no ad-hoc offset
+  (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges), `formatLocalDateInWords` ("Monday 18 January"). New code does no ad-hoc offset
   arithmetic and builds no own `Intl.DateTimeFormat`. DST gaps resolve forward, overlaps
   to the earlier instant.
 - UI: design tokens in `src/app/globals.css`: one dark look in `:root` (plan `docs/plans/app-look.md`), no
@@ -501,7 +503,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
-  `CardTitle` and `CardTitleHeading`; pages never use it. The one exception is `DisplayTitle`, for the landing
+  `CardTitle`, `CardTitleHeading` and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
   page only, as are the `landing-*` tokens and the `Badge` variants `landing-*`. `display-figure` is the same font without
   the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
@@ -552,14 +554,19 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   wide, a stack of cards below; a `grow` column takes the remaining width and wraps, never
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
-  it); `PageHeader` takes `eyebrow` (inside the h1) and `actionsOnPhone`; membership page
-  pieces `StatTile`/`StatValue` (`sub` takes an array for several lines, each its own paragraph so
+  it); `PageHeader` takes `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
+  `lg` (more room, 24 px title: member pages) and `tile`; membership page
+  pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
+  Text on it is `foreground` or `pass-muted`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
+  which axe can't check over a picture: measure again after changing either), `StatTile`/`StatValue` (`sub` takes an array for
+  several lines, each its own paragraph so
   they aren't read as one sentence), `ProgressBar` (ARIA progressbar, text always shown beside it,
-  transparent borders for forced colours), `StatusPanel` (muted inset panel for an open freeze) and
+  transparent borders for forced colours; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
+  `StatusPanel` (muted inset panel for an open freeze), `LeadRow` (a title and text with their buttons beside them) and
   `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
   `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
   the trigger and `close` while the panel's action is in flight; `openVariant`; `actions`
-  beside the trigger; known gap: without JavaScript the freeze form can't be opened); plus
+  beside the trigger, `lead` before them; known gap: without JavaScript the freeze form can't be opened); plus
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
   fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role

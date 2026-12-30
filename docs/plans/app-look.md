@@ -210,6 +210,23 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - The sentence about a refund on the receipt page ("$12.50 of $30.00 was refunded") counts as the receipt and keeps the cents too.
 - Amounts in form errors, dialogs and results ("Enter at most $30") follow the pages. The amount fields themselves still hold `30.00`.
 
+### PR 4
+
+- **"Manage" is two cards now:** the freeze card ("Need a break?", "On a break" while frozen, else "Freezes") and the partner card
+  ("Partner", or "Shared membership" for a partner). One card titled "Need a break?" couldn't also hold the partner. Each action keeps its
+  place, text and dialog.
+- **Frozen follows `freezeNote`** from `periodProgress`, which now has the days added, the freeze's dates and the day the membership starts
+  again. Only one freeze can be open at a time, so no other freeze can start on that day. The running freeze has no panel any more: the card and
+  "On a break" say the same, also that it can't be cancelled.
+- "Day X of Y" stays while frozen, below the "Paused" line. The dates keep their year.
+- **Whole ticks:** the first day fills one, and only the last day fills all 40.
+- **The card shows the viewer's own name,** a partner's too, not the owner's. The status label moved from the page title into the card.
+- **Lanes on phones are at 55 %.** At the pictures' strength "days left" fell to 3.1:1. Now the lowest text is 6.7:1, measured on the lightest
+  pixel under each line at eight widths from 320 to 1366 px. In forced colours and on paper the card has no lanes and no fill.
+- **The page keeps its width** (1024 px, as the header); the pictures have 1152 px.
+- The freeze and payment tiles are side by side on phones as pictured, stacked only below 352 px, where a long amount wouldn't fit.
+- The "large" card (sign-in, account, receipt, freeze and partner cards) has rounder corners. The printed receipt is unchanged.
+
 ## After all PRs
 
 The accessibility checks deferred in `docs/spec.md` (Going live, step 9), once, on the final look. Then production.
