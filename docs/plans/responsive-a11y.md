@@ -1,5 +1,9 @@
 # Plan: Visual direction, membership page refresh, responsive and accessibility pass
 
+> **Superseded in part.** The light colours below, their contrast numbers, the status labels and the
+> rule against `link` on `accent` (decision 3) were replaced by [`app-look.md`](app-look.md): one dark
+> look in `:root`. Fonts, radii, buttons, focus, forced colours and the navigation rules still hold.
+
 Going live, step 6 in `docs/spec.md` ("Responsive and accessibility pass"; the brief calls it step 5,
 milestone 6). Branch `feat/visual-direction`, from `main` at `a46221b`. This file covers three PRs,
 merged in this order:

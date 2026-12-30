@@ -485,21 +485,22 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges). New code does no ad-hoc offset
   arithmetic and builds no own `Intl.DateTimeFormat`. DST gaps resolve forward, overlaps
   to the earlier instant.
-- UI: design tokens in `src/app/globals.css` (`:root` light, shipped; `.dark` defined, applied
-  only under a `.dark` class that nothing sets yet). Brand orange is only `primary`, `link`,
+- UI: design tokens in `src/app/globals.css`: one dark look in `:root` (plan `docs/plans/app-look.md`), no
+  light values, no theme switch, `color-scheme: dark` on `html`. `@custom-variant dark` stays only so that
+  Tailwind's `dark:` doesn't follow the system; nothing sets `.dark`. Black on white stay the printed pages, the
+  QR code, the paper receipt on the landing page (`landing-paper-*`) and all emails. Brand orange is only `primary`, `link`,
   `ring`, `header-active`; statuses use the `status-*` tokens, feedback `success`/`warning`/
   `info`/`destructive` (+ `-subtle`). `tests/ui/theme-contrast.test.ts` checks every token pair
-  for WCAG AA; add new pairs there. The light theme is a grey page (`background`) with white
-  `card`/`popover` and a near-black `header`; values and contrast numbers are in
-  `docs/plans/responsive-a11y.md`. `muted`/`secondary` equal the page, so hover surfaces and
-  skeletons use `accent` and primitives that expect white use `bg-card`; never put `link` text on
-  `accent`. `border-strong` is only the outline button's edge (panels and rows keep `border`,
+  for WCAG AA; add new pairs there. `muted`/`secondary` equal the page and `card`/`popover` are lighter;
+  `accent` is lighter still, for hover surfaces and skeletons. `@media print` right after the tokens sets
+  the pages' tokens back to black on white: a new text or surface token needs its print value there.
+  `border-strong` is only the outline button's edge (panels and rows keep `border`,
   controls use `input`). `header-*` tokens style the header; `primary` on `header` is a tested
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
   `CardTitle` and `CardTitleHeading`; pages never use it. The one exception is `DisplayTitle`, for the landing
-  page only, as are the `landing-*` tokens (always dark, the same in `:root` and `.dark`). `display-figure` is the same font without
+  page only, as are the `landing-*` tokens and the `Badge` variants `landing-*`. `display-figure` is the same font without
   the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
   (`rounded-full`) and every variant keeps `border border-transparent`. Their focus indicator is
@@ -524,7 +525,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   chip `bg-foreground text-background` plus sr-only ", {description}", inverted in a current nav
   link under forced colours),
   `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
-  gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
+  gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`. Tones name a look, each with
+  its decorative `StatusSign`: bright `ice`, `problem`, `waiting` ask for a look, grey `good`, `over`, `stopped`,
+  `refunded` are fine or over), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
   submits an existing form via `form` (id); pass `finalFocus` when the action can remove its own
   trigger, and show row-action results above the list, not in the row. `fields(formId)` renders
   inputs in the dialog body; give each control `form={formId}` (the dialog is a portal).
@@ -613,10 +616,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     else `offsetParent`); without script its `href="#main-content"` still works.
   - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
     animations and transitions; new motion needs no per-component handling.
-  - Print: the only print rules are the receipt block at the end of `globals.css`, scoped to a
+  - Print: every page prints black on white through the tokens' `@media print` block. The only other print
+    rules are the receipt block at the end of `globals.css`, scoped to a
     visible `[data-print="receipt"]` (the `:not([style*="display: none"] …)` skips a receipt kept
-    in a hidden `<Activity>`) and a named `@page receipt`, so other pages print as before. Another
-    printable page gets its own `data-print` value there, never unscoped `@media print` rules. The landing
+    in a hidden `<Activity>`) and a named `@page receipt`; it also keeps the receipt's title size and small
+    label without a sign. Another printable page gets its own `data-print` value there, never unscoped layout rules. The landing
     page's `pinned` and `pinned-closed` variants apply only `@media not print`, so its story prints as a list.
   - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons
     `size-11`/`size-10`) and nav links are `h-11`; a new interactive style adds its
