@@ -269,6 +269,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   paged by `AUDIT_PAGE_SIZE` (50; `?auditPage=` on the page) and never cut off; `listPayments`). Each calls `requireUser`/
   `requireRole("ADMIN")` first, works out display status from stored dates via the rules (SQL
   status filters mirror `effectiveStatus`), never writes, and returns the gym `timeZone`.
+  The lists filter by `?status=`: `MEMBER_FILTERS` (together they hold everyone once; `ended` is a base membership in the
+  past and none running, `none` never had one) and `MEMBERSHIP_FILTERS` (`running` is the default). Each filter has one `where` builder
+  (`memberFilterWhere`, `membershipFilterWhere`), used by the list and its `counts`, so a filter and its number can't disagree.
+  A row says when it ends only through `membershipEndText` (`display.ts`).
   `getPaymentCurrency(paymentId)` (admin) gives the refund action a payment's currency; the form
   never sends it. `getPaymentReceipt(paymentId)` (payer or admin) backs `/receipts/[paymentId]`: null,
   so one not-found page, for a malformed id, an unknown, pending or failed payment (`hasReceipt` and
@@ -554,7 +558,13 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   wide, a stack of cards below; a `grow` column takes the remaining width and wraps, never
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
-  it); `PageHeader` takes `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
+  it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
+  grow column, `"hidden"` leaves it out where the grow column says it), `PersonCell` (that column for a person: initials, linked name, a
+  second line, `phoneDetail` for phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
+  `FilterChips` (a list's filters as links with counts) and `SearchForm` (GET, `keep` holds the filter); build their addresses with
+  `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
+  `setBusy` keeps it open while the action runs; known gap: without JavaScript it can't be opened);
+  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `note` ("1 waiting"); `PageHeader` takes `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
   `lg` (more room, 24 px title: member pages) and `tile`; membership page
   pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
   Text on it is `foreground` or `pass-muted`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
@@ -570,10 +580,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
   fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role
-  filters, `ADMIN_NAV`; add new sections there; `exact` marks an item active only on its own
+  filters, `ADMIN_NAV_GROUPS` and `ADMIN_NAV`, the same links flat for the phone menu; add new sections there; `exact` marks an item active only on its own
   path, e.g. `/account` vs `/account/membership`; `inSheet: false` keeps an item out of the phone
-  menu), the link styles (`navLinkVariants`: `pill`, `sidebar`, `sheet`) and `NAV_ICONS` (every
-  item names its icon; only the phone menu shows them). `APP_NAME_PARTS` in `brand.ts` is the
+  menu), the link styles (`navLinkVariants`: `pill`, `bar`, `sidebar`, `sheet`, `tab`) and `NAV_ICONS` (every
+  item names its icon; the header doesn't show them). `APP_NAME_PARTS` in `brand.ts` is the
   name's source and `APP_NAME` its join; `Wordmark` is a home link that draws `LogoMark` in
   place of the first letter, then the rest of the parts (the second `text-primary`), all `aria-hidden`
   next to the whole name in `sr-only` text; the mark is a drawn R, so a test fails if `APP_NAME` starts
@@ -587,13 +597,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `SheetHeader` holds the account row (avatar, short name, "View account"), then one scroll area
   (`data-slot="mobile-nav-scroll"`, `py-1 scroll-py-1`) with the main `<nav>` and, for admins, the
   admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
-  stay pinned (decision 16). `AdminNav` (sidebar from `md`, rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
-  admin pages render their own `Main`). `NavLinks` reads `usePathname`, which suspends under
+  stay pinned (decision 16). `AdminNav` (sidebar from `md`, a labelled list per group) and `AdminTabBar` (below `md`: the
+  front desk's links, sticky at the bottom, not in `short:` windows) are rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
+  admin pages render their own `Main`. The admin area is up to 1366 px wide (`max-w-admin`); its `data-admin-area` widens the header
+  through `globals.css`, which also keeps focused controls above the bottom bar (`scroll-padding-bottom`). `NavLinks` reads `usePathname`, which suspends under
   dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`. `NavLinks`
   takes `badges` (`NavBadges`, server-rendered nodes by `href`; the fallback shows none):
   `adminNavBadges()` (`pending-freeze-count.tsx`) puts the waiting freeze requests on Memberships,
   each behind its own `<Suspense>`, rendering nothing on an auth error or a failed query. Only
-  admins get it: `AdminArea` passes it to `AdminNav`, and `UserNav` to `MobileNav` when the header's
+  admins get it: `AdminArea` passes it to `AdminNav` and `AdminTabBar`, and `UserNav` to `MobileNav` when the header's
   user has admin access (`MobileNav` takes `access`, role and flag; an admin without
   two-factor gets no admin menu). Layouts don't re-render on client navigation, so the count refreshes only on a
   page load or a server action's `refresh()`; another layout-level count must accept the same.

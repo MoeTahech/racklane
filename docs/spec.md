@@ -154,10 +154,13 @@ Prices are placeholders in USD, editable by the admin; not final.
   accepts; an admin who accepts stays admin. Invites can be revoked or resent.
   Changing someone's role revokes their pending invite, so an unused one can't
   make them a trainer again after a demotion.
-- `/admin/trainers` lists the current trainers above the invite form: every
+- `/admin/users` lists everyone who can sign in: search by name or email, filters by
+  role with counts, and "Change role" for each person, which opens the form in a dialog.
+- `/admin/trainers` lists the team above the invites: every
   user with the trainer role, however they got it (invite or Users page),
-  anonymized accounts left out, sorted by name (case-insensitive), with name
-  and email. Roles are still changed only on the Users page, which it links to.
+  anonymized accounts left out, sorted by name (case-insensitive), with name,
+  email and the day they joined. "Invite a trainer" opens the invite form in a dialog.
+  Each invite says what became of it (link works until, accepted, ran out, withdrawn). Roles are still changed only on the Users page, which it links to.
   A role change there invalidates the trainers page, so its list is current on
   the next visit.
 - The first admin is created with `npm run auth:create-admin`.
@@ -393,20 +396,24 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     the membership afterwards. Members never see
     who recorded a payment, its reference or note, or void and refund reasons.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
-  membership. A member's page shows their profile, a record-payment form (only when a
+  membership and what its end means today ("54 days left", "Back on 6 Jan 2027"). Filters with
+  counts: all, active, frozen, past due, ended (had a base membership, none running), no
+  membership. A search keeps the filter and a filter keeps the search. A member's page shows their profile, a record-payment form (only when a
   payment can be recorded; the switch confirmation described under Replacing an open base
   appears only when recording would end another membership), an extend card for each
   membership that can be extended, their memberships, payments (with recorder and
   reference) and trials used.
 - **Admin Memberships** (`/admin/memberships`): the pending freeze queue (soonest start
   first, with each request's reason category; approve, or reject with an optional reason
-  the member sees) above every
-  membership, filterable by status, plan, source, and "ending in the next 7 days". A
+  the member sees) above the memberships: running (the start, soonest end first), ending in
+  7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan and
+  source. "Past due" shows in both lists only when there is one, or while it is chosen. A
   membership's page shows its summary, extend card, seats, invites, payments with their
   full history and the void or refund each still accepts, freezes with their reason
   category (approve, reject, or cancel an approved one), credits for credit plans, and its whole
   audit trail (newest first, 50 per page).
-  The admin menu (sidebar and phone menu) shows the number of waiting freeze requests next to
+  The admin menu (sidebar, phone menu, and the bar at the bottom of a phone with the front
+  desk's pages) shows the number of waiting freeze requests next to
   Memberships, by the same rule as the queue and without its limit: nothing at 0, "99+" above 99,
   read out as "Memberships, 3 freeze requests waiting". It updates after any admin action and
   on a page load, not while the admin only navigates (no polling).

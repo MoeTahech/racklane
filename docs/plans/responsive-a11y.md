@@ -503,7 +503,7 @@ Pages and states:
 | 1.4.1 Use of colour | Status badges carry text; progress has text; links distinguishable (underline) |
 | 1.4.3 / 1.4.11 Contrast | Covered by the token test; spot-check anything off-token |
 | Forced colours (Windows High Contrast; supports 1.4.11) | With `forced-colors: active` emulated: the active nav pill, pill buttons (filled, outline, header), the progress bar fill, status badges and focus rings stay visible and distinct (decision 14) |
-| 2.4.11 Focus not obscured | Nothing sticky or fixed today (the Sheet was kept); the admin sidebar is `sticky` but beside the content, not over it |
+| 2.4.11 Focus not obscured | The admin sidebar is `sticky` but beside the content. The admin bar at the bottom of a phone lies over the page while scrolling: `scroll-padding-bottom` in `globals.css` keeps a focused control above it, and it isn't there in windows below 500 px high |
 
 ### Fixes already known (step 3.2, Sonnet)
 - **Skip link:** "Skip to content" as the first element in `<body>`, visible on focus. It targets

@@ -227,6 +227,23 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - The freeze and payment tiles are side by side on phones as pictured, stacked only below 352 px, where a long amount wouldn't fit.
 - The "large" card (sign-in, account, receipt, freeze and partner cards) has rounder corners. The printed receipt is unchanged.
 
+### PR 5
+
+- **A partner who left** counts as Ended even while the membership goes on, and shows "Left" with the day they left.
+- **Counts follow the search** (or the plan and source), so a chip always says how many rows it shows. The page descriptions carry no total: "All" has it.
+- **The members list still shows everyone,** trainers and admins too, as today.
+- **"Karim Nassar's partner" stands under the plan,** not under the end date, where it would replace the days left. Dates keep their year.
+- **The search keeps a "Search" button** inside the field: the plan and source selects need "Apply" for the same reason, without JavaScript nothing else sends them.
+- **Memberships rows keep the email, the source and the seats** as second lines, since the old list had them and names repeat.
+- **Trainers show "Joined",** the day the account was made: when someone became a trainer isn't stored on the user. The buttons keep today's
+  words, "Resend" and "Withdraw", which the results and emails use, and each invite still says who sent it and when.
+- **The arrow at the end of a row is for the mouse only;** the name is the link for the keyboard and screen readers, and covers the row on phones.
+- **The phone menu stays one flat list:** the front desk's links are in the bottom bar, so groups would repeat them.
+- **"Change role" and "Invite a trainer" need JavaScript now,** like the freeze form. Both forms worked without it before. Accepted for the admin area.
+- **After a saved role** the dialog closes and focus goes to the message above the list, because a role filter can remove the row. A refused change
+  ("At least one admin must remain") stays in the dialog. While a change is being saved the dialog can't be closed.
+- The header keeps its height (56 px; 72 px in the pictures) and only its width follows the admin area.
+
 ## After all PRs
 
 The accessibility checks deferred in `docs/spec.md` (Going live, step 9), once, on the final look. Then production.
