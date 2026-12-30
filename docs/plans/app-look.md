@@ -193,6 +193,18 @@ Built in one run without questions; where this plan was silent or wrong, the saf
   table pattern says; no column was lost.
 - `link` on `accent` is 6.13:1, so the old rule against it is gone; the pair is tested.
 
+### PR 2
+
+- **The page marks the photo, not the header:** `AthletePage` puts `data-athlete` on its `<main>`, and `globals.css` makes the header
+  transparent while a visible one is on the page. The `HeaderLook` marker needs the path, which isn't known yet when an invite page's
+  header is sent, so the bar would have changed colour after the first paint. No header markup changes on any page.
+- **The header keeps its height and width** (56 px, as on every other page), so nothing jumps between the sign-in pages and the rest. The card starts under the wordmark.
+- What has text and no fill in the header (Sign in, the menu group, the account pill, the menu button) gets the bar's colour over the photo: the
+  lanes reach 1.4:1 with white text.
+- **The photo fades out at the bottom on desktop too,** since a tall card makes the page longer than the photo. It is left out in forced colours and on paper.
+- `CenteredCard`'s footer is inside the card everywhere, as pictured. The title is 56 px when it is short ("Sign in"), else 40 px, so it stays on one line on desktop.
+- "Forgot password?" stands beside the label but follows the field in the page, so Tab still goes from the email to the password.
+
 ## After all PRs
 
 The accessibility checks deferred in `docs/spec.md` (Going live, step 9), once, on the final look. Then production.

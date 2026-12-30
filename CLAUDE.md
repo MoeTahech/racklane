@@ -494,6 +494,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   for WCAG AA; add new pairs there. `muted`/`secondary` equal the page and `card`/`popover` are lighter;
   `accent` is lighter still, for hover surfaces and skeletons. `@media print` right after the tokens sets
   the pages' tokens back to black on white: a new text or surface token needs its print value there.
+  The `short:` variant is a window below 500 px high.
   `border-strong` is only the outline button's edge (panels and rows keep `border`,
   controls use `input`). `header-*` tokens style the header; `primary` on `header` is a tested
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
@@ -512,7 +513,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   appear. Keep `forced-color-adjust: none` on the current nav link there: without it Chrome draws
   a Canvas backplate that hides `HighlightText` (decision 14). `src/components/ui/` holds the shadcn primitives (edit
   freely). `src/components/` holds the app components pages use: `PageContainer`,
-  `PageHeader`/`SectionHeader`, `CenteredPage`/`CenteredCard` (auth and invite pages; pass
+  `PageHeader`/`SectionHeader`, `AthletePage` (auth and invite pages: the card beside `photos/athlete.webp`; its
+  `<main data-athlete>` makes the header transparent through `globals.css`, so the header's markup stays the same; the
+  `--centered-*` variables it sets widen the card and enlarge its title), `CenteredPage` (`/account/two-factor`), both
+  around a `CenteredCard` (pass
   `focusTitle` on a success view that replaces a form without a page load so focus moves to its
   heading),
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
