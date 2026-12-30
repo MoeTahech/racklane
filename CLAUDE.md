@@ -341,8 +341,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   true for any outcome without field errors (a success, or an error after which the refresh may
   have removed the form, e.g. an invite created but not emailed), so focus moves to the results
   message instead of dropping to `<body>`).
-- `src/lib/money.ts`: `formatMoney`, `parseAmountToCents` (strict decimal, currency-aware),
-  `centsToAmountInput`. Forms take currency units. `formatDollars` (`$27`, `$27.50`) is for the landing page only.
+- `src/lib/money.ts`: `formatMoney` for pages (`$81`, `$27.50`), `formatReceiptMoney` for the receipt page and email
+  (`$81.00`), `parseAmountToCents` (strict decimal, currency-aware),
+  `centsToAmountInput`. Forms take currency units. `formatDollars` is for the landing page only.
 - `getRequestIp()` (`src/lib/request-ip.ts`): raw client IP, only for `startTrialAction`'s
   rate-limit identifier (hashed by the limiter). Never store, audit or log it; use
   `getRequestIpHash()`. It reads `CLIENT_IP_HEADER` through `clientIpFromHeaders` in

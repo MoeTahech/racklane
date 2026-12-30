@@ -205,6 +205,11 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - `CenteredCard`'s footer is inside the card everywhere, as pictured. The title is 56 px when it is short ("Sign in"), else 40 px, so it stays on one line on desktop.
 - "Forgot password?" stands beside the label but follows the field in the page, so Tab still goes from the email to the password.
 
+### PR 3
+
+- The sentence about a refund on the receipt page ("$12.50 of $30.00 was refunded") counts as the receipt and keeps the cents too.
+- Amounts in form errors, dialogs and results ("Enter at most $30") follow the pages. The amount fields themselves still hold `30.00`.
+
 ## After all PRs
 
 The accessibility checks deferred in `docs/spec.md` (Going live, step 9), once, on the final look. Then production.
