@@ -265,6 +265,15 @@ export function formatLocalDateParts(date: LocalDate): { day: string; month: str
   return parts;
 }
 
+/** A calendar date in words, for a sentence about a day soon: "Monday 18 January". */
+export function formatLocalDateInWords(date: LocalDate): string {
+  const parts = displayFormatter("UTC", { weekday: "long", day: "numeric", month: "long" }).formatToParts(localDateInstant(date));
+  return parts
+    .filter((part) => part.type !== "literal")
+    .map((part) => part.value)
+    .join(" ");
+}
+
 /** Local 24-hour time as HH:MM. */
 export function formatLocalTime(instant: Date, timeZone: string): string {
   assertInstant(instant);

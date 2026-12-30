@@ -1,7 +1,7 @@
-# Photos shared by several pages
+# Pictures shared by several pages
 
-Free use on a website, without credit. Don't add names, quotes or anything that suggests this person is a member or
-recommends the gym.
+The photo is free to use on a website, without credit. Don't add names, quotes or anything that suggests this person is a
+member or recommends the gym. `lanes.webp`, on the membership card, is our own: a still of the landing page's lanes.
 
 | File | Photographer | Site and licence | Link | Changes |
 |---|---|---|---|---|

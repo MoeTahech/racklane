@@ -386,11 +386,32 @@ describe("periodProgress", () => {
       });
     });
 
-    it("inside the freeze, keeps counting calendar days and says until when it is frozen", () => {
-      expect(progressAt(frozen, morning(2027, 1, 12))).toMatchObject({
-        day: 69,
-        totalDays: 101,
-        freezeNote: { kind: "frozen", text: "Frozen until 17 Jan 2027. Your end date already includes these days." },
+    it("inside the freeze, keeps counting calendar days, and says how many days it adds and when it is over", () => {
+      const note = {
+        kind: "frozen",
+        text: "Paused. 8 days are added at the end.",
+        days: 8,
+        dates: "10 to 17 Jan 2027",
+        startsAgain: "Monday 18 January",
+      };
+      expect(progressAt(frozen, morning(2027, 1, 12))).toMatchObject({ day: 69, totalDays: 101, freezeNote: note });
+      expect(progressAt(frozen, approved.startsAt).freezeNote).toEqual(note);
+      expect(progressAt(frozen, new Date(approved.endsAt.getTime() - 1)).freezeNote).toEqual(note);
+      expect(progressAt(frozen, approved.endsAt).freezeNote).toBeNull();
+    });
+
+    it("adds one day for a freeze of one day, also over the spring gap night and into the next month", () => {
+      const oneDay = { status: "APPROVED" as const, ...freeze({ year: 2027, month: 3, day: 27 }, { year: 2027, month: 3, day: 27 }) };
+      const m = membership(morning(2027, 3, 1), morning(2027, 4, 2), [oneDay]);
+      expect(progressAt(m, morning(2027, 3, 27)).freezeNote).toMatchObject({
+        text: "Paused. 1 day is added at the end.",
+        dates: "27 Mar 2027",
+        startsAgain: "Sunday 28 March",
+      });
+      const monthEnd = { ...oneDay, ...freeze({ year: 2027, month: 3, day: 27 }, { year: 2027, month: 3, day: 31 }) };
+      expect(progressAt({ ...m, freezes: [monthEnd] }, morning(2027, 3, 30)).freezeNote).toMatchObject({
+        days: 5,
+        startsAgain: "Thursday 1 April",
       });
     });
 

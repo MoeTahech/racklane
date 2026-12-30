@@ -15,7 +15,7 @@ function summaryItems(membership: MyMembership, timeZone: string, now: Date): De
 /** Every current membership (base and add-ons) with its status, period, and credits, linking to the membership page. */
 export function MembershipSummaryCard({ memberships, timeZone, now }: { memberships: readonly MyMembership[]; timeZone: string; now: Date }) {
   return (
-    <Card>
+    <Card size="lg">
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Membership

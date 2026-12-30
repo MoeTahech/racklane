@@ -16,24 +16,27 @@ describe("PageHeader", () => {
     expect(heading.attrs).not.toHaveProperty("aria-label");
     const [eyebrow, comma] = findAll(heading, byTag("span"));
     expect(textOf(eyebrow)).toBe("Your membership");
-    expect(classesOf(eyebrow)).toEqual(expect.arrayContaining(["block", "text-link", "font-sans"]));
+    expect(classesOf(eyebrow)).toEqual(expect.arrayContaining(["block", "text-link", "font-sans", "leading-normal"]));
     expect(textOf(comma)).toBe(", ");
     expect(classesOf(comma)).toContain("sr-only");
+  });
+
+  it("has a larger size, smaller for a long name, with the eyebrow in the source's case", () => {
+    const heading = (title: string) => find(renderMarkup(<PageHeader eyebrow="Your membership" title={title} size="lg" />), byTag("h1"));
+    expect(classesOf(heading("Premium 3 months"))).toEqual(expect.arrayContaining(["text-[2.75rem]", "lg:text-7xl"]));
+    expect(classesOf(heading("Couples Premium Yearly"))).toEqual(expect.arrayContaining(["text-4xl", "lg:text-[3.5rem]"]));
+    expect(classesOf(heading("Couples Premium Yearly"))).not.toContain("lg:text-7xl");
+    expect(classesOf(find(heading("Basic")!, byTag("span")))).toEqual(expect.arrayContaining(["normal-case", "text-link"]));
   });
 
   it("has no span in the h1 without an eyebrow", () => {
     expect(find(find(renderMarkup(<PageHeader title="Members" />), byTag("h1"))!, byTag("span"))).toBeUndefined();
   });
 
-  it("puts the actions under the title on phones by default, and beside it on request", () => {
+  it("puts the actions under the title on phones", () => {
     const below = renderMarkup(<PageHeader title="Members" actions={<a href="/x">All</a>} />).children[0];
     expect(classesOf(below as never)).toEqual(expect.arrayContaining(["flex-col", "sm:flex-row"]));
     expect(classesOf(below as never)).not.toContain("flex-row");
-
-    const beside = renderMarkup(<PageHeader title="Members" actions={<a href="/x">All</a>} actionsOnPhone="beside" />).children[0];
-    expect(classesOf(beside as never)).toEqual(expect.arrayContaining(["flex-row", "items-start", "justify-between"]));
-    expect(classesOf(beside as never)).not.toContain("flex-col");
-    expect(classesOf(beside as never)).not.toContain("items-end");
   });
 });
 

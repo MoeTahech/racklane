@@ -84,7 +84,14 @@ type RenderOptions = { payments?: readonly MyPayment[]; primary?: PrimaryMemberA
 function render(overrides: Partial<MyMembership> = {}, { payments = [], primary = null }: RenderOptions = {}) {
   return renderMarkup(
     <ActionResultsProvider>
-      <MembershipCard membership={membership(overrides)} payments={payments} timeZone={TZ} now={NOW} primary={primary} />
+      <MembershipCard
+        membership={membership(overrides)}
+        memberName="Dana Haddad"
+        payments={payments}
+        timeZone={TZ}
+        now={NOW}
+        primary={primary}
+      />
     </ActionResultsProvider>,
   );
 }
@@ -92,6 +99,7 @@ function render(overrides: Partial<MyMembership> = {}, { payments = [], primary 
 const buttonLabels = (root: MarkupElement) => findAll(root, byTag("button")).map(textOf);
 const progressBar = (root: MarkupElement) => find(root, byAttr("role", "progressbar"));
 const tiles = (root: MarkupElement) => find(root, byAttr("data-slot", "stat-tiles"));
+const pass = (root: MarkupElement) => find(root, byAttr("data-slot", "pass-card"))!;
 const panels = (root: MarkupElement) => findAll(root, byAttr("data-slot", "status-panel"));
 const heading = (root: MarkupElement, text: string) =>
   find(root, (el) => (el.tag === "h2" || el.tag === "h3" || el.attrs.role === "heading") && textOf(el) === text);
@@ -115,7 +123,26 @@ const AVAILABLE = {
 
 const partnerSeat = { seat: { role: "PARTNER" as const, joinedAt: at(-DAY), endedAt: null } };
 
+/** Started yesterday, over in 5 days. */
+const RUNNING: MyFreeze = {
+  ...FREEZE,
+  startsAt: startOfZonedDay({ year: 2026, month: 12, day: 1 }, TZ),
+  endsAt: startOfZonedDay({ year: 2026, month: 12, day: 8 }, TZ),
+};
+
 describe("MembershipCard period", () => {
+  it("is the member's card: their name and the status first, then the period", () => {
+    for (const overrides of [{}, partnerSeat]) {
+      const text = textOf(pass(render(overrides)));
+      expect(text.startsWith("Dana HaddadActive25 days left")).toBe(true);
+    }
+  });
+
+  it("has no text on its picture, which is only decoration", () => {
+    const images = findAll(pass(render()), byTag("img"));
+    expect(images.map((image) => image.attrs.alt)).toEqual([""]);
+  });
+
   it("shows days left, the day of the period, and the start and end dates", () => {
     const text = textOf(render());
     expect(text).toContain("25 days left");
@@ -147,8 +174,28 @@ describe("MembershipCard period", () => {
     expect(textOf(render())).not.toContain("Credits left");
   });
 
-  it("notes an approved freeze ahead under the bar", () => {
-    expect(textOf(render({ freezes: [FREEZE] }))).toContain("Includes a freeze, 10 to 16 Dec 2026 (7 days)");
+  it("notes an approved freeze ahead under the bar, on a warm card without added days", () => {
+    const card = pass(render({ freezes: [FREEZE] }));
+    expect(textOf(card)).toContain("Day 6 of 31Includes a freeze, 10 to 16 Dec 2026 (7 days)");
+    expect(card.attrs["data-tone"]).toBe("warm");
+    expect(find(card, byAttr("data-slot", "progress-added"))).toBeUndefined();
+  });
+
+  it("turns blue while a freeze runs: its days, its dates and the new last day, with the same bar", () => {
+    const card = pass(render({ status: "FROZEN", usable: false, freezes: [RUNNING] }));
+    expect(card.attrs["data-tone"]).toBe("cold");
+    const text = textOf(card);
+    expect(text).toContain("Frozen25 days left");
+    expect(text).toContain("Paused. 7 days are added at the end.Day 6 of 31");
+    expect(text).toContain("Frozen1 to 7 Dec 2026");
+    expect(text).toContain("New last day27 Dec 2026, until 10:00");
+    expect(text).not.toContain("Started");
+    expect(find(card, byAttr("data-slot", "progress-added"))).toBeDefined();
+    expect(progressBar(card)?.attrs).toMatchObject({
+      "aria-label": "Membership period",
+      "aria-valuenow": "6",
+      "aria-valuetext": "Day 6 of 31, 25 days left, ends 27 Dec 2026",
+    });
   });
 
   it("shows a pass that ends at closing as today, valid until closing, with no bar", () => {
@@ -165,11 +212,12 @@ describe("MembershipCard period", () => {
 });
 
 describe("MembershipCard stat tiles", () => {
-  it("shows the owner's freeze days and last payment side by side from sm, stacked on phones", () => {
+  const SIDE_BY_SIDE = "min-[22rem]:max-lg:grid-cols-2";
+
+  it("shows the owner's freeze days and last payment side by side below the period card", () => {
     const root = render({ freezeDays: { left: 23, cap: 30, pendingDays: 7 } }, { payments: [PAYMENT] });
     const grid = tiles(root);
-    expect(classesOf(grid)).toContain("sm:grid-cols-2");
-    expect(classesOf(grid)).not.toContain("grid-cols-2");
+    expect(classesOf(grid)).toContain(SIDE_BY_SIDE);
     const text = textOf(grid!);
     expect(text).toContain("Freeze days left23 of 30");
     expect(text).toContain("Last payment$85Cash, 27 Nov 2026");
@@ -181,8 +229,7 @@ describe("MembershipCard stat tiles", () => {
   it("lets a lone tile take the whole row", () => {
     const grid = tiles(render({}, { payments: [PAYMENT] }));
     expect(textOf(grid!)).toContain("Last payment");
-    expect(classesOf(grid)).not.toContain("grid-cols-2");
-    expect(classesOf(grid)).not.toContain("sm:grid-cols-2");
+    expect(classesOf(grid)).not.toContain(SIDE_BY_SIDE);
   });
 
   it("shows a partly refunded payment with its refund", () => {
@@ -228,12 +275,19 @@ describe("MembershipCard as the owner", () => {
     expect(textOf(root)).not.toContain("Shared with you");
   });
 
-  it("titles the Manage card as a level 2 heading", () => {
-    expect(heading(render({ freezeRequest: AVAILABLE }), "Manage")?.attrs["aria-level"]).toBe("2");
+  const headings = (root: MarkupElement) => findAll(root, byAttr("role", "heading")).map((el) => [textOf(el), el.attrs["aria-level"]]);
+
+  it("has a card for freezes and one for the partner, each with a level 2 heading", () => {
+    expect(headings(render({ freezeRequest: AVAILABLE, canInvite: true }))).toEqual([
+      ["Need a break?", "2"],
+      ["Partner", "2"],
+    ]);
+    expect(headings(render({ freezes: [PENDING] }))).toEqual([["Freezes", "2"]]);
+    expect(headings(render(partnerSeat))).toEqual([["Shared membership", "2"]]);
   });
 
-  it("leaves out the Manage card when there is nothing to manage", () => {
-    expect(heading(render(), "Manage")).toBeUndefined();
+  it("has neither card when there is nothing to manage", () => {
+    expect(headings(render())).toEqual([]);
   });
 
   it("shows the invite form when a partner can be invited, outline unless it is the primary action", () => {
@@ -278,9 +332,16 @@ describe("MembershipCard as the owner", () => {
     expect(find(render(withFreezes), byAttr("href", "#payments"))).toBeUndefined();
   });
 
-  it("leaves out the Manage card when Payment history would be all it holds", () => {
+  it("links to the payment history once, on the first card", () => {
+    const both = render({ freezeRequest: AVAILABLE, canInvite: true }, { payments: [PAYMENT] });
+    expect(findAll(both, byAttr("href", "#payments"))).toHaveLength(1);
+    const partnerOnly = render({ canInvite: true }, { payments: [PAYMENT] });
+    expect(findAll(partnerOnly, byAttr("href", "#payments"))).toHaveLength(1);
+  });
+
+  it("makes no card for the Payment history link alone", () => {
     const root = render({}, { payments: [PAYMENT] });
-    expect(heading(root, "Manage")).toBeUndefined();
+    expect(headings(root)).toEqual([]);
     expect(find(root, byAttr("href", "#payments"))).toBeUndefined();
   });
 });
@@ -334,18 +395,26 @@ describe("MembershipCard freezes", () => {
     expect(findAll(panel, byTag("button")).map(textOf)).toEqual(["Cancel freeze"]);
   });
 
-  it("offers no cancel on a freeze that has started, and says why without repeating the period card", () => {
-    const started: MyFreeze = { ...FREEZE, startsAt: at(-DAY), endsAt: at(5 * DAY) };
-    const root = render({ freezes: [started] });
-    const panelText = textOf(panels(root)[0]);
-    expect(panelText).toContain("In progress. A freeze can't be cancelled once it has started.");
-    expect(panelText).not.toContain("already includes these days");
-    expect(textOf(root)).toContain("Your end date already includes these days.");
+  it("says when a running freeze is over, without a panel or a cancel button, and tells the owner why", () => {
+    const root = render({ status: "FROZEN", usable: false, freezes: [RUNNING] });
+    expect(heading(root, "On a break")?.attrs["aria-level"]).toBe("2");
+    expect(textOf(root)).toContain("Your membership starts again on Tuesday 8 December. See you then!");
+    expect(textOf(root)).toContain("A freeze can't be cancelled once it has started.");
+    expect(panels(root)).toHaveLength(0);
     expect(buttonLabels(root)).not.toContain("Cancel freeze");
 
-    const partnerPanel = panels(render({ ...partnerSeat, freezes: [{ ...started, category: null }] }))[0];
-    expect(textOf(partnerPanel)).toContain("In progress.");
-    expect(textOf(partnerPanel)).not.toContain("cancelled");
+    const partner = render({ ...partnerSeat, status: "FROZEN", usable: false, freezes: [{ ...RUNNING, category: null }] });
+    expect(heading(partner, "On a break")).toBeDefined();
+    expect(textOf(partner)).toContain("starts again on Tuesday 8 December");
+    expect(textOf(partner)).not.toContain("cancelled");
+  });
+
+  it("keeps the past freezes below a running one", () => {
+    const completed: MyFreeze = { ...FREEZE, id: "freeze-3", status: "COMPLETED" };
+    const root = render({ status: "FROZEN", usable: false, freezes: [RUNNING, completed] });
+    expect(heading(root, "On a break")).toBeDefined();
+    expect(heading(root, "Freeze history")).toBeDefined();
+    expect(findAll(root, byTag("li"))).toHaveLength(1);
   });
 
   it("lists past freezes in the history with the owner's reason and the gym's rejection text", () => {

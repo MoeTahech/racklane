@@ -100,6 +100,7 @@
  * WCAG AA contrast by tests/ui/theme-contrast.test.ts; keep values as 6-digit hex.
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate: a bright
  * `status-*` label asks for a look, a grey one is fine or over, and `-sign` colours the sign in front.
+ * `pass-*` is the membership card (`PassCard`): its gradient, warm or cold, and what is on it.
  * `landing-*` is for the landing page only. `landing-photo` is the lightest grey allowed behind small
  * text on a photo, `landing-title-photo` behind large titles.
  */
@@ -161,6 +162,16 @@
   --status-refunded: #2c2c33;
   --status-refunded-foreground: #d6d6dc;
   --status-refunded-sign: #c4c4cb;
+
+  --pass-warm-1: #7a2410;
+  --pass-warm-2: #451819;
+  --pass-warm-3: #1a1517;
+  --pass-cold-1: #0d5b85;
+  --pass-cold-2: #0f3650;
+  --pass-cold-3: #12202c;
+  --pass-end: #161618;
+  --pass-muted: #d9d9de;
+  --pass-ice: #7dd3fc;
 
   --landing: #111113;
   --landing-foreground: #ffffff;
@@ -258,6 +269,15 @@
   --color-status-refunded: var(--status-refunded);
   --color-status-refunded-foreground: var(--status-refunded-foreground);
   --color-status-refunded-sign: var(--status-refunded-sign);
+  --color-pass-warm-1: var(--pass-warm-1);
+  --color-pass-warm-2: var(--pass-warm-2);
+  --color-pass-warm-3: var(--pass-warm-3);
+  --color-pass-cold-1: var(--pass-cold-1);
+  --color-pass-cold-2: var(--pass-cold-2);
+  --color-pass-cold-3: var(--pass-cold-3);
+  --color-pass-end: var(--pass-end);
+  --color-pass-muted: var(--pass-muted);
+  --color-pass-ice: var(--pass-ice);
   --color-landing: var(--landing);
   --color-landing-foreground: var(--landing-foreground);
   --color-landing-muted: var(--landing-muted);
@@ -334,6 +354,14 @@
     --status-refunded: #ffffff;
     --status-refunded-foreground: #111113;
     --status-refunded-sign: #52525b;
+    --pass-warm-1: #ffffff;
+    --pass-warm-2: #ffffff;
+    --pass-warm-3: #ffffff;
+    --pass-cold-1: #ffffff;
+    --pass-cold-2: #ffffff;
+    --pass-cold-3: #ffffff;
+    --pass-end: #ffffff;
+    --pass-muted: #52525b;
   }
 }
 
@@ -367,6 +395,34 @@
 
   @media (width >= 64rem) {
     --below-headline: 185px;
+  }
+}
+
+/*
+ * Fades the membership card's lanes out towards its left side, and dims them behind the dates at the bottom, so
+ * the text on them keeps its contrast.
+ */
+@utility mask-pass-lanes {
+  mask-image:
+    linear-gradient(to right, transparent 42%, #000 78%), linear-gradient(to bottom, #000 48%, rgb(0 0 0 / 0.28) 74%);
+  mask-composite: intersect;
+}
+
+/*
+ * Cuts a progress bar into 40 ticks (`TICKS` in `progress-bar.tsx`). The last tick ends at the edge, without a gap
+ * after it, so a part of the bar that is a whole number of fortieths wide always ends inside a gap.
+ */
+@utility mask-ticks {
+  --tick: calc((100% + var(--tick-gap)) / 40);
+  --tick-gap: 3px;
+  mask-image: repeating-linear-gradient(
+    to right,
+    #000 0 calc(var(--tick) - var(--tick-gap)),
+    transparent calc(var(--tick) - var(--tick-gap)) var(--tick)
+  );
+
+  @media (width >= 48rem) {
+    --tick-gap: 4px;
   }
 }
 
@@ -647,6 +703,11 @@ body:has(main[data-athlete]:not([style*="display: none"])) > header {
 
     & [data-print="receipt"] [data-slot="status-sign"] {
       display: none;
+    }
+
+    & [data-print="receipt"] [data-slot="card"] {
+      --card-spacing: 1rem;
+      border-radius: calc(var(--radius) * 1.4);
     }
 
     & [data-print="receipt"] [data-slot="card"],

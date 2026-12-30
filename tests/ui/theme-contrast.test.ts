@@ -62,6 +62,15 @@ const PAIRS: [string, string, number][] = [
   ["border-strong", "popover", NON_TEXT],
   // The progress bar against its track.
   ["primary", "border", NON_TEXT],
+  // The membership card, at the lightest end of its gradient. Its lanes are dimmed where text can be.
+  ["foreground", "pass-warm-1", TEXT],
+  ["foreground", "pass-cold-1", TEXT],
+  ["pass-muted", "pass-warm-1", TEXT],
+  ["pass-muted", "pass-cold-1", TEXT],
+  // The bar's ticks, which run from the dark side of the card to its middle.
+  ["primary", "pass-warm-2", NON_TEXT],
+  ["primary", "pass-cold-2", NON_TEXT],
+  ["pass-ice", "pass-cold-1", NON_TEXT],
   // Landing page. Large text (`primary` on the pass, titles over a photo) needs 3:1, like non-text.
   ["landing-foreground", "landing", TEXT],
   ["landing-foreground", "landing-surface", TEXT],
@@ -99,6 +108,7 @@ const PRINTED_TEXT = [
   "success",
   "warning",
   "info",
+  "pass-muted",
   ...["good", "ice", "problem", "waiting", "over", "refunded"].map((look) => `status-${look}-foreground`),
 ];
 

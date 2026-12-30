@@ -16,6 +16,7 @@ import {
   addDaysZoned,
   formatLocal,
   formatLocalDate,
+  formatLocalDateInWords,
   formatLocalDateParts,
   formatLocalTime,
   localDateOf,
@@ -139,8 +140,14 @@ export function freezeDaysText(f: FreezeDates, timeZone: string): string {
 type ProgressFreeze = Pick<MyFreeze, "status" | "startsAt" | "endsAt">;
 type ProgressMembership = PeriodView & { freezes: readonly ProgressFreeze[] };
 
-/** A line under the bar: inside an approved freeze, or an approved freeze still ahead. */
-export type PeriodFreezeNote = { kind: "frozen" | "includes_freeze"; text: string };
+/**
+ * A line under the bar: inside an approved freeze, or an approved freeze still ahead. Inside one it also has the
+ * freeze's days, which the period end already includes, its dates ("10 to 17 Jan 2027") and the day the membership
+ * starts again ("Monday 18 January"). Only one freeze can be open at a time, so no other one follows it directly.
+ */
+export type PeriodFreezeNote =
+  | { kind: "frozen"; text: string; days: number; dates: string; startsAgain: string }
+  | { kind: "includes_freeze"; text: string };
 
 /**
  * What the period card shows (decision 11):
@@ -169,8 +176,15 @@ function periodFreezeNote(freezes: readonly ProgressFreeze[], timeZone: string, 
   const approved = freezes.filter((f) => f.status === "APPROVED" && f.endsAt.getTime() > t);
   const current = approved.find((f) => f.startsAt.getTime() <= t);
   if (current) {
-    const until = formatLocalDate(freezeLocalDays(current, timeZone).lastDay);
-    return { kind: "frozen", text: `Frozen until ${until}. Your end date already includes these days.` };
+    const { firstDay, lastDay } = freezeLocalDays(current, timeZone);
+    const days = freezeDayCount(current, timeZone);
+    return {
+      kind: "frozen",
+      text: `Paused. ${pluralDays(days)} ${days === 1 ? "is" : "are"} added at the end.`,
+      days,
+      dates: localDateRangeText(firstDay, lastDay),
+      startsAgain: formatLocalDateInWords(addDaysToDate(lastDay, 1)),
+    };
   }
   const next = approved.reduce<ProgressFreeze | null>(
     (soonest, f) => (soonest === null || f.startsAt.getTime() < soonest.startsAt.getTime() ? f : soonest),

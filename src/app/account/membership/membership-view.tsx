@@ -1,7 +1,6 @@
 import { ActionResults, ActionResultsProvider } from "@/components/action-results";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader, SectionHeader } from "@/components/page-header";
-import { MembershipStatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { TrialKind } from "@/generated/prisma/client";
 import { requirePageUser } from "@/lib/auth/session";
@@ -162,6 +161,8 @@ function AddOns({ memberships, timeZone, now }: { memberships: readonly MyMember
 
 export type MembershipContentProps = {
   view: MyMembershipsView;
+  /** The signed-in member's own name. */
+  memberName: string;
   trials: Record<TrialKind, TrialEligibility>;
   plans: readonly JoinablePlan[];
   now: Date;
@@ -171,7 +172,13 @@ export type MembershipContentProps = {
  * The page below the site header. The `<h1>` is the current base plan's name with the eyebrow
  * inside it (decision 13), or "Membership" without one. The services allow one open base seat.
  */
-export function MembershipContent({ view: { timeZone, current, past, payments }, trials, plans, now }: MembershipContentProps) {
+export function MembershipContent({
+  view: { timeZone, current, past, payments },
+  memberName,
+  trials,
+  plans,
+  now,
+}: MembershipContentProps) {
   const offers = visibleTrials(trials);
   const base = current.find((membership) => membership.plan.type === "BASE") ?? null;
   const addOns = current.filter((membership) => membership.plan.type === "ADDON");
@@ -180,19 +187,21 @@ export function MembershipContent({ view: { timeZone, current, past, payments },
   return (
     <ActionResultsProvider>
       {base ? (
-        <PageHeader
-          eyebrow="Your membership"
-          title={base.plan.name}
-          actions={<MembershipStatusBadge status={base.status} />}
-          actionsOnPhone="beside"
-        />
+        <PageHeader eyebrow="Your membership" title={base.plan.name} size="lg" />
       ) : (
         <PageHeader title="Membership" description="Your plan, trials, and payments." />
       )}
       <ActionResults />
       <div className="flex flex-col gap-8">
         {base ? (
-          <MembershipCard membership={base} payments={payments} timeZone={timeZone} now={now} primary={primary} />
+          <MembershipCard
+            membership={base}
+            memberName={memberName}
+            payments={payments}
+            timeZone={timeZone}
+            now={now}
+            primary={primary}
+          />
         ) : addOns.length === 0 ? (
           <EmptyState
             headingLevel={2}
@@ -211,7 +220,7 @@ export function MembershipContent({ view: { timeZone, current, past, payments },
 }
 
 export async function MembershipView() {
-  await requirePageUser("/account/membership");
+  const { name } = await requirePageUser("/account/membership");
   const [view, trials, plans] = await Promise.all([getMyMemberships(), getMyTrialEligibility(), listJoinablePlans()]);
-  return <MembershipContent view={view} trials={trials} plans={plans} now={new Date()} />;
+  return <MembershipContent view={view} memberName={name} trials={trials} plans={plans} now={new Date()} />;
 }

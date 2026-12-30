@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
+import { LeadRow } from "@/components/lead-row";
 import { StatusPanel } from "@/components/status-panel";
 import { FreezeStatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import {
   canCancelFreeze,
   formatDay,
@@ -26,78 +27,53 @@ import {
   RemovePartnerButton,
 } from "./membership-actions";
 
-const FREEZE_INTRO = "Travelling or injured? Pause your membership and the days are added back to the end.";
-
 type ManageProps = { membership: MyMembership; timeZone: string; now: Date };
 
-function Subsection({ title, children }: { title: string; children: ReactNode }) {
+/** A card's title and what it says, for the row with its buttons. */
+function Lead({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 border-t pt-4">
-      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+    <div className="flex max-w-xl flex-col gap-1.5">
+      <CardTitle role="heading" aria-level={2}>
+        {title}
+      </CardTitle>
       {children}
-    </section>
+    </div>
   );
 }
 
-/** The owner's partner subsection shows a partner, a pending invite, the invite form, or why no partner can join yet. */
-function hasPartnerSection(m: MyMembership): boolean {
+function LeadText({ children }: { children: ReactNode }) {
+  return <p className="text-base text-muted-foreground wrap-anywhere">{children}</p>;
+}
+
+function PaymentHistoryLink() {
   return (
-    m.seat.role === "OWNER" &&
-    (m.partners.length > 0 || m.pendingInvite !== null || m.canInvite || m.partnerAvailableFrom !== null || m.partnerCooldownOutlastsPeriod)
+    <a href="#payments" className={buttonVariants({ variant: "outline" })}>
+      Payment history
+    </a>
   );
 }
 
-function Partners({ membership, timeZone, primary }: ManageProps & { primary: boolean }) {
-  const { partners, pendingInvite, canInvite, partnerAvailableFrom, partnerCooldownOutlastsPeriod } = membership;
-  return (
-    <Subsection title="Partner">
-      {partners.map((partner) => (
-        <div key={partner.seatId} className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-medium wrap-anywhere">{partner.name}</p>
-            <p className="text-sm text-muted-foreground">Joined {formatDay(partner.joinedAt, timeZone)}</p>
-          </div>
-          <RemovePartnerButton seatId={partner.seatId} name={partner.name} />
-        </div>
-      ))}
-      {pendingInvite ? (
-        <div className="flex flex-col gap-2">
-          <div className="min-w-0">
-            <p className="font-medium wrap-anywhere">{pendingInvite.email}</p>
-            <p className="text-sm text-muted-foreground">
-              Invited, waiting to join. The link works until {formatLocal(pendingInvite.expiresAt, timeZone)}.
-            </p>
-          </div>
-          <InviteRowActions inviteId={pendingInvite.id} email={pendingInvite.email} />
-        </div>
-      ) : canInvite ? (
-        <InviteForm membershipId={membership.id} primary={primary} />
-      ) : partnerAvailableFrom ? (
-        <p className="text-sm text-muted-foreground">You can invite a new partner from {formatDay(partnerAvailableFrom, timeZone)}.</p>
-      ) : partnerCooldownOutlastsPeriod ? (
-        <p className="text-sm text-muted-foreground">A new partner can&apos;t join before this membership ends.</p>
-      ) : null}
-    </Subsection>
-  );
-}
+// ─── Freezes ─────────────────────────────────────────────────────────────────
 
-type FreezeGroups = { open: MyFreeze[]; history: MyFreeze[] };
+type FreezeGroups = { running: boolean; open: MyFreeze[]; history: MyFreeze[] };
 
-/** Open (requested, or approved and not over) freezes get a panel; the rest go in the history. */
+/**
+ * Open freezes (requested, or approved and still ahead) get a panel and past ones go in the history. The one that is
+ * running is the card itself, "On a break".
+ */
 function groupFreezes(freezes: readonly MyFreeze[], now: Date): FreezeGroups {
-  const groups: FreezeGroups = { open: [], history: [] };
+  const groups: FreezeGroups = { running: false, open: [], history: [] };
   for (const freeze of freezes) {
     const status = freezeDisplayStatus(freeze, now);
-    (status === "REQUESTED" || status === "APPROVED" ? groups.open : groups.history).push(freeze);
+    if (status === "APPROVED" && freeze.startsAt.getTime() <= now.getTime()) groups.running = true;
+    else if (status === "REQUESTED" || status === "APPROVED") groups.open.push(freeze);
+    else groups.history.push(freeze);
   }
   return groups;
 }
 
-function openFreezeText(freeze: MyFreeze, membership: MyMembership, timeZone: string, now: Date): string {
+function openFreezeText(freeze: MyFreeze, membership: MyMembership, timeZone: string): string {
   if (freeze.status === "REQUESTED") return "Waiting for front desk approval. Your end date moves when it is approved.";
-  if (freeze.startsAt.getTime() <= now.getTime()) {
-    return membership.seat.role === "OWNER" ? "In progress. A freeze can't be cancelled once it has started." : "In progress.";
-  }
   return `Your end date has moved to ${formatPeriodEndDay(membership.currentPeriodEnd, timeZone)}.`;
 }
 
@@ -118,7 +94,7 @@ function OpenFreezes({ freezes, membership, timeZone, now }: ManageProps & { fre
         ) : undefined
       }
     >
-      {openFreezeText(freeze, membership, timeZone, now)}
+      {openFreezeText(freeze, membership, timeZone)}
     </StatusPanel>
   ));
 }
@@ -126,7 +102,8 @@ function OpenFreezes({ freezes, membership, timeZone, now }: ManageProps & { fre
 function FreezeHistory({ freezes, timeZone, now }: { freezes: readonly MyFreeze[]; timeZone: string; now: Date }) {
   if (freezes.length === 0) return null;
   return (
-    <Subsection title="Freeze history">
+    <section className="flex flex-col gap-3 border-t pt-4">
+      <h3 className="text-sm font-semibold text-foreground">Freeze history</h3>
       <ul className="flex flex-col gap-3">
         {freezes.map((freeze) => (
           <li key={freeze.id} className="flex flex-col gap-1">
@@ -141,7 +118,7 @@ function FreezeHistory({ freezes, timeZone, now }: { freezes: readonly MyFreeze[
           </li>
         ))}
       </ul>
-    </Subsection>
+    </section>
   );
 }
 
@@ -152,78 +129,179 @@ function freezeRequestLine({ freezeRequest, plan }: MyMembership): string | null
   return null;
 }
 
-function PaymentHistoryLink() {
+type FreezeCardProps = ManageProps & {
+  groups: FreezeGroups;
+  /** The day a running freeze is over, in words. */
+  startsAgain: string | null;
+  primary: boolean;
+  paymentLink: ReactNode;
+};
+
+function FreezeLead({ membership, startsAgain }: Pick<FreezeCardProps, "membership" | "startsAgain">) {
+  if (startsAgain !== null) {
+    return (
+      <Lead title="On a break">
+        <LeadText>Your membership starts again on {startsAgain}. See you then!</LeadText>
+        {membership.seat.role === "OWNER" ? (
+          <p className="text-sm text-muted-foreground">A freeze can&apos;t be cancelled once it has started.</p>
+        ) : null}
+      </Lead>
+    );
+  }
+  if (membership.freezeRequest?.state === "available") {
+    return (
+      <Lead title="Need a break?">
+        <LeadText>Travelling or injured? Pause your membership and the days are added back to the end.</LeadText>
+      </Lead>
+    );
+  }
+  const requestLine = freezeRequestLine(membership);
+  return <Lead title="Freezes">{requestLine ? <LeadText>{requestLine}</LeadText> : null}</Lead>;
+}
+
+/** Everything about freezes: the running one, the request form or why there is none, an open one with its Cancel, and past ones. */
+function FreezeCard({ membership, timeZone, now, groups, startsAgain, primary, paymentLink }: FreezeCardProps) {
+  const { freezeRequest } = membership;
+  const lead = <FreezeLead membership={membership} startsAgain={startsAgain} />;
   return (
-    <a href="#payments" className={buttonVariants({ variant: "outline" })}>
-      Payment history
-    </a>
+    <Card size="lg">
+      <CardContent className="flex flex-col gap-5">
+        {freezeRequest?.state === "available" ? (
+          <FreezeRequestDisclosure
+            lead={lead}
+            primary={primary}
+            actions={paymentLink}
+            membershipId={membership.id}
+            earliestStart={isoDate(zonedParts(freezeRequest.earliestStart, timeZone))}
+            earliestLabel={formatDay(freezeRequest.earliestStart, timeZone)}
+            maxDays={MAX_FREEZE_DAYS}
+            daysLeft={freezeRequest.daysLeft}
+            capDays={freezeRequest.capDays}
+          />
+        ) : (
+          <LeadRow lead={lead}>{paymentLink}</LeadRow>
+        )}
+        <OpenFreezes freezes={groups.open} membership={membership} timeZone={timeZone} now={now} />
+        <FreezeHistory freezes={groups.history} timeZone={timeZone} now={now} />
+      </CardContent>
+    </Card>
   );
 }
 
-function Actions({ membership, timeZone, primary, hasPayments }: ManageProps & { primary: PrimaryMemberAction; hasPayments: boolean }) {
-  const paymentLink = hasPayments ? <PaymentHistoryLink /> : null;
-  const { freezeRequest } = membership;
+// ─── The partner ─────────────────────────────────────────────────────────────
 
+/** The owner sees a partner, a pending invite, the invite form, or why no partner can join yet. */
+function hasPartnerCard(m: MyMembership): boolean {
+  if (m.seat.role === "PARTNER") return true;
+  return m.partners.length > 0 || m.pendingInvite !== null || m.canInvite || m.partnerAvailableFrom !== null || m.partnerCooldownOutlastsPeriod;
+}
+
+function OwnerPartners({ membership, timeZone, primary }: { membership: MyMembership; timeZone: string; primary: boolean }) {
+  const { partners, pendingInvite, canInvite, partnerAvailableFrom, partnerCooldownOutlastsPeriod } = membership;
+  return (
+    <>
+      {partners.map((partner) => (
+        <div key={partner.seatId} className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-base font-medium wrap-anywhere">{partner.name}</p>
+            <p className="text-sm text-muted-foreground">Joined {formatDay(partner.joinedAt, timeZone)}</p>
+          </div>
+          <RemovePartnerButton seatId={partner.seatId} name={partner.name} />
+        </div>
+      ))}
+      {pendingInvite ? (
+        <LeadRow
+          lead={
+            <>
+              <p className="text-base font-medium wrap-anywhere">{pendingInvite.email}</p>
+              <p className="text-sm text-muted-foreground">
+                Invited, waiting to join. The link works until {formatLocal(pendingInvite.expiresAt, timeZone)}.
+              </p>
+            </>
+          }
+        >
+          <InviteRowActions inviteId={pendingInvite.id} email={pendingInvite.email} />
+        </LeadRow>
+      ) : canInvite ? (
+        <InviteForm membershipId={membership.id} primary={primary} />
+      ) : partnerAvailableFrom ? (
+        <LeadText>You can invite a new partner from {formatDay(partnerAvailableFrom, timeZone)}.</LeadText>
+      ) : partnerCooldownOutlastsPeriod ? (
+        <LeadText>A new partner can&apos;t join before this membership ends.</LeadText>
+      ) : null}
+    </>
+  );
+}
+
+type PartnerCardProps = { membership: MyMembership; timeZone: string; primary: boolean; paymentLink: ReactNode };
+
+/** The other seat of a shared membership: the owner manages it, a partner sees whose membership it is and can leave. */
+function PartnerCard({ membership, timeZone, primary, paymentLink }: PartnerCardProps) {
   if (membership.seat.role === "PARTNER") {
     return (
-      <div className="flex flex-wrap gap-2">
-        <LeaveMembershipButton membershipId={membership.id} planName={membership.plan.name} ownerName={membership.ownerName} />
-        {paymentLink}
-      </div>
+      <Card size="lg">
+        <CardContent>
+          <LeadRow
+            lead={
+              <Lead title="Shared membership">
+                <LeadText>Shared with you by {membership.ownerName}.</LeadText>
+              </Lead>
+            }
+          >
+            <LeaveMembershipButton membershipId={membership.id} planName={membership.plan.name} ownerName={membership.ownerName} />
+            {paymentLink}
+          </LeadRow>
+        </CardContent>
+      </Card>
     );
   }
-  if (freezeRequest?.state === "available") {
-    return (
-      <FreezeRequestDisclosure
-        primary={primary === "request_freeze"}
-        actions={paymentLink}
-        membershipId={membership.id}
-        earliestStart={isoDate(zonedParts(freezeRequest.earliestStart, timeZone))}
-        earliestLabel={formatDay(freezeRequest.earliestStart, timeZone)}
-        maxDays={MAX_FREEZE_DAYS}
-        daysLeft={freezeRequest.daysLeft}
-        capDays={freezeRequest.capDays}
-      />
-    );
-  }
-  return paymentLink ? <div className="flex flex-wrap gap-2">{paymentLink}</div> : null;
+  return (
+    <Card size="lg">
+      <CardContent className="flex flex-col gap-4">
+        <LeadRow lead={<Lead title="Partner" />}>{paymentLink}</LeadRow>
+        <OwnerPartners membership={membership} timeZone={timeZone} primary={primary} />
+      </CardContent>
+    </Card>
+  );
 }
 
 /**
- * What the viewer can do with the current base membership: freezes (open ones as panels, the rest
- * as history), the partner, and the actions row. Nothing when there is nothing to show; the
- * Payment history link alone is not enough, since the history is further down the same page.
+ * What the viewer can do with the current base membership: a card for freezes and one for the other seat, each only
+ * when it has something to say. The Payment history link goes into the first of them, and alone is not enough
+ * for a card, since the history is further down the same page.
  */
-export function ManageCard({
+export function ManageCards({
   membership,
   timeZone,
   now,
   primary,
+  startsAgain,
   hasPayments,
-}: ManageProps & { primary: PrimaryMemberAction; hasPayments: boolean }) {
-  const isOwner = membership.seat.role === "OWNER";
-  const { open, history } = groupFreezes(membership.freezes, now);
-  const canRequestFreeze = membership.freezeRequest?.state === "available";
-  const intro = isOwner ? (canRequestFreeze ? FREEZE_INTRO : null) : `Shared with you by ${membership.ownerName}.`;
-  const requestLine = freezeRequestLine(membership);
-  const partners = hasPartnerSection(membership);
-  if (!intro && open.length === 0 && history.length === 0 && !requestLine && !partners && !canRequestFreeze) return null;
-
+}: ManageProps & { primary: PrimaryMemberAction; startsAgain: string | null; hasPayments: boolean }) {
+  const groups = groupFreezes(membership.freezes, now);
+  const hasFreezeCard = groups.running || groups.open.length > 0 || groups.history.length > 0 || membership.freezeRequest !== null;
+  const paymentLink = hasPayments ? <PaymentHistoryLink /> : null;
   return (
-    <Card size="lg">
-      <CardHeader>
-        <CardTitle role="heading" aria-level={2}>
-          Manage
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {intro ? <p className="wrap-anywhere">{intro}</p> : null}
-        <OpenFreezes freezes={open} membership={membership} timeZone={timeZone} now={now} />
-        {requestLine ? <p className="text-sm text-muted-foreground wrap-anywhere">{requestLine}</p> : null}
-        <FreezeHistory freezes={history} timeZone={timeZone} now={now} />
-        {partners ? <Partners membership={membership} timeZone={timeZone} now={now} primary={primary === "send_invite"} /> : null}
-        <Actions membership={membership} timeZone={timeZone} now={now} primary={primary} hasPayments={hasPayments} />
-      </CardContent>
-    </Card>
+    <>
+      {hasFreezeCard ? (
+        <FreezeCard
+          membership={membership}
+          timeZone={timeZone}
+          now={now}
+          groups={groups}
+          startsAgain={startsAgain}
+          primary={primary === "request_freeze"}
+          paymentLink={paymentLink}
+        />
+      ) : null}
+      {hasPartnerCard(membership) ? (
+        <PartnerCard
+          membership={membership}
+          timeZone={timeZone}
+          primary={primary === "send_invite"}
+          paymentLink={hasFreezeCard ? null : paymentLink}
+        />
+      ) : null}
+    </>
   );
 }

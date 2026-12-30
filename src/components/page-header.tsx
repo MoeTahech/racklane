@@ -6,24 +6,35 @@ type HeaderProps = { title: string; description?: ReactNode; actions?: ReactNode
 type PageHeaderProps = HeaderProps & {
   /** A small label above the title, rendered inside the `<h1>` so the heading reads "eyebrow, title". */
   eyebrow?: string;
-  /** `below` stacks the actions under the title on phones; `beside` keeps them in the title's row, level with its first line. */
-  actionsOnPhone?: "below" | "beside";
+  /** `lg` is the membership page's plan name: up to 72 px, smaller for a long name. */
+  size?: "default" | "lg";
 };
 
+/** Titles up to this length stay on one line of a 390 px phone at the large size, e.g. "Premium 3 months". */
+const SHORT_TITLE = 16;
+
+function titleSize(size: PageHeaderProps["size"], title: string): string {
+  if (size !== "lg") return "text-4xl sm:text-[2.75rem]";
+  return title.length > SHORT_TITLE ? "text-4xl sm:text-[2.75rem] lg:text-[3.5rem]" : "text-[2.75rem] lg:text-7xl";
+}
+
 /** The page's `<h1>`, with optional eyebrow, description and actions. */
-export function PageHeader({ title, eyebrow, description, actions, actionsOnPhone = "below" }: PageHeaderProps) {
+export function PageHeader({ title, eyebrow, description, actions, size }: PageHeaderProps) {
   return (
-    <div
-      className={cn(
-        "mb-6 flex gap-3 sm:flex-row sm:items-end sm:justify-between",
-        actionsOnPhone === "beside" ? "flex-row items-start justify-between" : "flex-col",
-      )}
-    >
+    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="display-heading text-4xl wrap-anywhere text-foreground sm:text-[2.75rem]">
+        <h1 className={cn("display-heading wrap-anywhere text-foreground", titleSize(size, title))}>
           {eyebrow ? (
             <>
-              <span className="mb-2 block font-sans text-sm leading-normal font-semibold tracking-widest text-link">{eyebrow}</span>
+              <span
+                className={cn(
+                  "mb-2 block font-sans font-semibold text-link",
+                  // `leading-normal` after the size, which would drop it.
+                  size === "lg" ? "text-[0.9375rem] leading-normal tracking-normal normal-case" : "text-sm leading-normal tracking-widest",
+                )}
+              >
+                {eyebrow}
+              </span>
               <span className="sr-only">, </span>
             </>
           ) : null}

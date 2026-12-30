@@ -67,16 +67,17 @@ const NO_TRIALS: Record<TrialKind, TrialEligibility> = {
 
 function renderContent(current: MyMembership[], trials: Record<TrialKind, TrialEligibility> = NO_TRIALS) {
   const view: MyMembershipsView = { timeZone: TZ, current, past: [], payments: [] };
-  return renderMarkup(<MembershipContent view={view} trials={trials} plans={[]} now={NOW} />);
+  return renderMarkup(<MembershipContent view={view} memberName="Dana Haddad" trials={trials} plans={[]} now={NOW} />);
 }
 
 describe("MembershipContent header", () => {
-  it("names the base plan in the h1, read after the eyebrow, with the status badge beside it", () => {
+  it("names the base plan in the h1, read after the eyebrow, and the member and the status on the card", () => {
     const root = renderContent([BASE]);
     const h1s = findAll(root, byTag("h1"));
     expect(h1s).toHaveLength(1);
     expect(textOf(h1s[0])).toBe("Your membership, Premium 3 months");
-    expect(textOf(h1s[0].parent!.parent!)).toContain("Active");
+    expect(textOf(find(root, byAttr("data-slot", "pass-card"))!)).toContain("Dana HaddadActive");
+    expect(textOf(root)).not.toContain("Sam Owner");
   });
 
   it("reads Membership without a current base membership", () => {
@@ -97,7 +98,7 @@ describe("MembershipContent without a membership", () => {
 
   it("lists the front desk's monthly plans per month", () => {
     const view: MyMembershipsView = { timeZone: TZ, current: [], past: [], payments: [] };
-    const root = renderMarkup(<MembershipContent view={view} trials={NO_TRIALS} plans={[BASIC]} now={NOW} />);
+    const root = renderMarkup(<MembershipContent view={view} memberName="Dana Haddad" trials={NO_TRIALS} plans={[BASIC]} now={NOW} />);
     expect(findAll(root, byTag("li")).map(textOf)).toEqual(["Basic$30/month"]);
   });
 });

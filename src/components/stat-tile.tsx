@@ -9,8 +9,9 @@ function isLineList(sub: StatTileProps["sub"]): sub is readonly ReactNode[] {
 }
 
 const VALUE_SIZES = {
-  default: "text-3xl sm:text-4xl",
-  lg: "text-6xl sm:text-7xl",
+  default: "text-4xl lg:text-[2.875rem]",
+  pass: "text-[6.5rem] leading-[.8] lg:text-[8.5rem]",
+  "pass-words": "text-[3.25rem] leading-[.85] lg:text-[5.5rem]",
   xl: "text-[clamp(84px,9vw,118px)] leading-[.85] tabular-nums",
   "xl-long": "text-[clamp(50px,15.5vw,58px)] leading-[.85] tabular-nums md:text-[clamp(58px,6.4vw,92px)]",
   strip: "text-[clamp(56px,7vw,92px)] leading-[.85] tabular-nums",
@@ -21,20 +22,17 @@ const VALUE_SIZES = {
 
 const VALUE_TONES = {
   default: "text-foreground",
-  link: "text-link",
   inherit: "",
 };
 
 type StatValueProps = {
   children: ReactNode;
-  /**
-   * `link` is the brand-orange text used for the period card's big number; `inherit` takes the
-   * colour around it, for the landing page's dark surfaces.
-   */
+  /** `inherit` takes the colour around it, for the landing page's dark surfaces. */
   tone?: keyof typeof VALUE_TONES;
   /**
-   * `xl` and `strip` are the landing page's prices, `-long` the same for prices such as $127.50; `card`
-   * and `receipt` are the figures on its example cards.
+   * `pass` is the days left on the membership card, `pass-words` a word or a date in their place. `xl` and
+   * `strip` are the landing page's prices, `-long` the same for prices such as $127.50; `card` and `receipt` are
+   * the figures on its example cards.
    */
   size?: keyof typeof VALUE_SIZES;
   className?: string;
@@ -84,25 +82,16 @@ type StatTileProps = {
    * paragraph, so screen readers don't run them together. Empty lines are left out.
    */
   sub?: ReactNode | readonly ReactNode[];
-  /** A decorative icon before the label; shown from `sm` up. */
-  icon?: ReactNode;
 };
 
 /** A labelled figure in a card. Reads in order: label, value, unit, sub. */
-export function StatTile({ label, value, unit, sub, icon }: StatTileProps) {
+export function StatTile({ label, value, unit, sub }: StatTileProps) {
   const subLines = (isLineList(sub) ? sub : [sub]).filter((line) => !isEmptyNode(line));
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-1.5">
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          {icon ? (
-            <span aria-hidden="true" className="hidden sm:inline-flex [&_svg]:size-4">
-              {icon}
-            </span>
-          ) : null}
-          {label}
-        </p>
-        <p>
+    <Card size="tile">
+      <CardContent className="flex flex-col gap-2">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="wrap-anywhere">
           <StatValue>{value}</StatValue>
           {unit ? (
             <>
