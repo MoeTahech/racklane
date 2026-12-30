@@ -75,6 +75,7 @@ export function SignInForm() {
   return (
     <CenteredCard
       title="Sign in"
+      description="Pick up where you left off."
       footer={
         <>
           New to {APP_NAME}?{" "}
@@ -100,7 +101,8 @@ export function SignInForm() {
           required
           error={errors.email}
         />
-        <div className="flex flex-col gap-1.5">
+        {/* Beside the label, but after the field in the page, so Tab goes from the email to the password. */}
+        <div className="relative">
           <InputField
             id="password"
             name="password"
@@ -110,7 +112,7 @@ export function SignInForm() {
             required
             error={errors.password}
           />
-          <TextLink href="/forgot-password" className="self-end text-sm font-normal">
+          <TextLink href="/forgot-password" className="absolute -top-0.5 right-0 text-sm leading-6">
             Forgot password?
           </TextLink>
         </div>
