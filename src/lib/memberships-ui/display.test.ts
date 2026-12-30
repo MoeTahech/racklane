@@ -22,6 +22,8 @@ import {
   formatPeriodEnd,
   formatPeriodEndDay,
   lastPaymentFor,
+  membershipEndText,
+  membershipRowText,
   pastPeriodText,
   paymentCoversText,
   periodEndParts,
@@ -933,8 +935,71 @@ describe("primaryMemberAction", () => {
   });
 });
 
+describe("membershipEndText", () => {
+  // 10:00 on 2 December in Beirut; periods end at 22:00.
+  const row = {
+    status: "ACTIVE",
+    endedAt: null,
+    endsAtClosing: false,
+    currentPeriodEnd: new Date("2026-12-26T20:00:00.000Z"),
+    accessUntil: null,
+    frozenUntil: null,
+  } as const;
+  const text = (overrides: Partial<Parameters<typeof membershipEndText>[0]> = {}, now = NOW) => membershipEndText({ ...row, ...overrides }, TZ, now);
+
+  it("counts the whole local days that are left", () => {
+    expect(text()).toEqual({ day: "26 Dec 2026", detail: "24 days left" });
+    expect(text({ currentPeriodEnd: new Date("2026-12-03T20:00:00.000Z") })).toEqual({ day: "3 Dec 2026", detail: "1 day left" });
+    expect(text({}, new Date("2026-12-25T21:59:00.000Z")).detail).toBe("1 day left");
+    expect(text({}, new Date("2026-12-25T22:00:00.000Z")).detail).toBe("Last day");
+  });
+
+  it("counts a midnight end as the end of the day before", () => {
+    expect(text({ currentPeriodEnd: new Date("2026-12-26T22:00:00.000Z") })).toEqual({ day: "26 Dec 2026", detail: "24 days left" });
+  });
+
+  it("shows until when a pass for today works", () => {
+    const today = { endsAtClosing: true, currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z") };
+    expect(text(today)).toEqual({ day: "2 Dec 2026", detail: "Today, until 22:00" });
+    expect(text({ ...today, currentPeriodEnd: new Date("2026-12-02T22:00:00.000Z") }).detail).toBe("Today, end of day");
+  });
+
+  it("shows the day a frozen membership starts again", () => {
+    const frozenUntil = new Date("2027-01-05T22:00:00.000Z");
+    expect(text({ status: "FROZEN", frozenUntil })).toEqual({ day: "26 Dec 2026", detail: "Back on 6 Jan 2027" });
+    expect(text({ status: "FROZEN" }).detail).toBe("24 days left");
+  });
+
+  it("shows until when a past due membership still opens the door", () => {
+    expect(text({ status: "PAST_DUE", accessUntil: at(2 * DAY) }).detail).toBe("Access until 4 Dec 2026");
+    expect(text({ status: "PAST_DUE", accessUntil: at(0) }).detail).toBe("No access since 2 Dec 2026");
+  });
+
+  it("shows when an ended membership ended, not when its period would have", () => {
+    expect(text({ status: "CANCELLED", endedAt: at(-HOUR) })).toEqual({ day: "2 Dec 2026", detail: "Ended today" });
+    expect(text({ status: "EXPIRED", endedAt: new Date("2026-12-01T20:00:00.000Z") })).toEqual({ day: "1 Dec 2026", detail: "Ended 1 day ago" });
+    expect(text({ status: "EXPIRED", endedAt: new Date("2026-11-20T22:00:00.000Z") })).toEqual({ day: "20 Nov 2026", detail: "Ended 12 days ago" });
+  });
+
+  it("shows the day a partner left, also right after midnight", () => {
+    expect(text({ status: "LEFT", endedAt: new Date("2026-11-29T22:00:00.000Z") })).toEqual({ day: "30 Nov 2026", detail: "Left 2 days ago" });
+  });
+
+  it("says nothing about days when the period is over but renews", () => {
+    expect(text({ currentPeriodEnd: at(-2 * DAY) }).detail).toBeNull();
+  });
+
+  it("joins the plan and the day's meaning on one line for phones", () => {
+    const line = (overrides = {}) => membershipRowText({ ...row, planName: "Basic", ...overrides }, TZ, NOW);
+    expect(line()).toBe("Basic, 24 days left");
+    expect(line({ status: "CANCELLED", endedAt: at(-HOUR) })).toBe("Basic, ended today");
+    expect(line({ status: "PAST_DUE", accessUntil: at(2 * DAY) })).toBe("Basic, access until 4 Dec 2026");
+    expect(line({ currentPeriodEnd: at(-2 * DAY) })).toBe("Basic");
+  });
+});
+
 describe("pastPeriodText", () => {
-  const entry = { id: "m1", planName: "Couples" };
+  const entry ={ id: "m1", planName: "Couples" };
 
   it("shows a former partner's days from joining to leaving, in local days and without a time", () => {
     const left = { ...entry, status: "LEFT", joinedAt: new Date("2026-11-25T22:30:00.000Z"), endedAt: new Date("2026-12-10T08:00:00.000Z") } as const;

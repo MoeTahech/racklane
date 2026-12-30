@@ -17,20 +17,22 @@ export function StatusBadge({ tone, children }: { tone: StatusTone; children: Re
   );
 }
 
-const MEMBERSHIP_STATUS: Record<MembershipStatus, StatusDisplay> = {
+/** `LEFT` isn't stored: a partner whose seat ended while the membership went on. */
+const MEMBERSHIP_STATUS: Record<MembershipStatus | "LEFT", StatusDisplay> = {
   ACTIVE: { tone: "good", label: "Active" },
   PAST_DUE: { tone: "problem", label: "Past due" },
   FROZEN: { tone: "ice", label: "Frozen" },
   CANCELLED: { tone: "stopped", label: "Cancelled" },
   EXPIRED: { tone: "over", label: "Expired" },
+  LEFT: { tone: "stopped", label: "Left" },
 };
 
-/** The badge's label, for places that name a status without the pill (e.g. a filter option). */
+/** The badge's label, for places that name a status without the pill (e.g. "Stored as Active"). */
 export function membershipStatusLabel(status: MembershipStatus): string {
   return MEMBERSHIP_STATUS[status].label;
 }
 
-export function MembershipStatusBadge({ status }: { status: MembershipStatus }) {
+export function MembershipStatusBadge({ status }: { status: MembershipStatus | "LEFT" }) {
   const { tone, label } = MEMBERSHIP_STATUS[status];
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }

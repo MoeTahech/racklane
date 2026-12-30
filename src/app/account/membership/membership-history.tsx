@@ -1,16 +1,12 @@
 import { DataTable } from "@/components/data-table";
 import { SectionHeader } from "@/components/page-header";
 import { ReceiptLink } from "@/components/receipt-link";
-import { MembershipStatusBadge, PaymentStatusBadge, StatusBadge } from "@/components/status-badge";
+import { MembershipStatusBadge, PaymentStatusBadge } from "@/components/status-badge";
 import { formatDay, pastPeriodText, paymentCoversText, receiptLinkContext } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import type { MyPayment, PastMembership } from "@/lib/services/memberships/queries";
 import { hasReceipt } from "@/lib/services/memberships/rules";
-
-function PastStatusBadge({ status }: { status: PastMembership["status"] }) {
-  return status === "LEFT" ? <StatusBadge tone="stopped">Left</StatusBadge> : <MembershipStatusBadge status={status} />;
-}
 
 export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPayment[]; timeZone: string }) {
   if (payments.length === 0) return null;
@@ -89,7 +85,7 @@ export function PastMemberships({ memberships, timeZone, now }: { memberships: r
             grow: true,
             cell: (membership) => <p className="font-medium">{membership.planName}</p>,
           },
-          { id: "status", header: "Status", cell: (membership) => <PastStatusBadge status={membership.status} /> },
+          { id: "status", header: "Status", cell: (membership) => <MembershipStatusBadge status={membership.status} /> },
           {
             id: "ended",
             header: "Ended",

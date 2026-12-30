@@ -27,7 +27,8 @@ import { approveFreeze, requestFreeze } from "./freezes";
 import { leaveMembership, removePartner } from "./invites";
 import { createManualMembership } from "./manual";
 import {
-  MEMBERSHIP_STATUSES,
+  MEMBER_FILTERS,
+  MEMBERSHIP_FILTERS,
   countPendingFreezes,
   getMemberDetail,
   getMembershipDetail,
@@ -801,27 +802,75 @@ describe("listMemberships", () => {
     const rows = await db.membership.findMany({
       include: { plan: true, freezes: { select: { status: true, startsAt: true, endsAt: true } } },
     });
-    for (const status of MEMBERSHIP_STATUSES) {
-      const expected = rows.filter((row) => effectiveStatus(row, row.freezes, NOW) === status).map((row) => row.id).sort();
-      expect(await ids(status), status).toEqual(expected);
-    }
+    const withStatus = (...statuses: string[]) =>
+      rows.filter((row) => statuses.includes(effectiveStatus(row, row.freezes, NOW))).map((row) => row.id).sort();
+    expect(await ids("running")).toEqual(withStatus("ACTIVE", "FROZEN", "PAST_DUE"));
+    expect(await ids("frozen")).toEqual(withStatus("FROZEN"));
+    expect(await ids("past_due")).toEqual(withStatus("PAST_DUE"));
+    expect(await ids("ended")).toEqual(withStatus("CANCELLED", "EXPIRED"));
 
-    expect(await ids("ACTIVE")).toEqual([m.active.id, m.futureFreeze.id, m.renewing.id].sort());
-    expect(await ids("EXPIRED")).toEqual([m.overdue.id, m.expired.id].sort());
-    expect(await ids("CANCELLED")).toEqual([m.cancelled.id, m.cancelling.id].sort());
-    expect(await ids("FROZEN")).toEqual([m.frozen.id]);
-    expect(await ids("PAST_DUE")).toEqual([m.pastDue.id]);
+    expect(await ids("running")).toEqual([m.active.id, m.frozen.id, m.futureFreeze.id, m.renewing.id, m.pastDue.id].sort());
+    expect(await ids("frozen")).toEqual([m.frozen.id]);
+    expect(await ids("past_due")).toEqual([m.pastDue.id]);
+    expect(await ids("ended")).toEqual([m.overdue.id, m.expired.id, m.cancelled.id, m.cancelling.id].sort());
   });
 
-  it("returns display statuses and ignores unknown filter values", async () => {
+  it("counts for each filter exactly what its list shows, for the chosen plan and source too", async () => {
+    const m = await membershipsInEveryState();
+    const other = await createPlan({ name: "Premium" });
+    await createMembership((await createUser()).id, other.id, { currentPeriodEnd: at(2 * DAY) });
+    signInAs(await createUser({ role: "ADMIN" }));
+
+    for (const scope of [{}, { planId: m.basic.id }, { source: "STRIPE" }, { planId: other.id, source: "TRIAL" }]) {
+      const { counts } = await listMemberships(scope);
+      for (const status of MEMBERSHIP_FILTERS) {
+        const list = await listMemberships({ ...scope, status });
+        expect(list.memberships, `${status} ${JSON.stringify(scope)}`).toHaveLength(counts[status]);
+        expect(list.counts).toEqual(counts);
+      }
+    }
+    expect((await listMemberships({})).counts).toEqual({ running: 6, ending: 1, past_due: 1, frozen: 1, ended: 4 });
+  });
+
+  it("starts with the running ones, returns display statuses, and ignores unknown filter values", async () => {
     const m = await membershipsInEveryState();
     signInAs(await createUser({ role: "ADMIN" }));
 
     const result = await listMemberships({ status: "BOGUS", source: "nope", planId: "not-a-uuid", page: "x" });
-    expect(result.total).toBe(9);
-    expect(result.filters).toEqual({ status: null, planId: null, source: null, expiring: false });
-    expect(result.memberships.find((row) => row.id === m.overdue.id)).toMatchObject({ status: "EXPIRED", usable: false, endedAt: at(-HOUR) });
-    expect(result.memberships.find((row) => row.id === m.frozen.id)).toMatchObject({ status: "FROZEN", usable: false });
+    expect(result.filters).toEqual({ status: "running", planId: null, source: null });
+    expect(result.memberships).toHaveLength(5);
+    expect(result.memberships.find((row) => row.id === m.frozen.id)).toMatchObject({ status: "FROZEN", frozenUntil: at(3 * DAY), accessUntil: null });
+    expect(result.memberships.find((row) => row.id === m.pastDue.id)).toMatchObject({ status: "PAST_DUE", accessUntil: at(3 * DAY), frozenUntil: null });
+
+    const ended = await listMemberships({ status: "ended" });
+    expect(ended.memberships.find((row) => row.id === m.overdue.id)).toMatchObject({ status: "EXPIRED", endedAt: at(-HOUR) });
+  });
+
+  it("sorts the running ones by soonest end and the ended ones by latest end, marked ended or not, across pages", async () => {
+    const plan = await createPlan();
+    const make = async (overrides: Parameters<typeof createMembership>[2], endedAt?: Date) => {
+      const row = await createMembership((await createUser()).id, plan.id, { startsAt: at(-60 * DAY), ...overrides });
+      if (endedAt) await db.membership.update({ where: { id: row.id }, data: { endedAt } });
+      return row.id;
+    };
+    const later = await make({ currentPeriodEnd: at(20 * DAY) });
+    const sooner = await make({ currentPeriodEnd: at(10 * DAY) });
+    // Cancelled three days ago with a period that would still run, so its period end says nothing.
+    const cancelled = await make({ status: "CANCELLED", currentPeriodEnd: at(15 * DAY) }, at(-3 * DAY));
+    const overdueLong = await make({ currentPeriodEnd: at(-30 * DAY) });
+    const overdueShort = await make({ currentPeriodEnd: at(-2 * DAY) });
+    const expired = await make({ status: "EXPIRED", currentPeriodEnd: at(-10 * DAY) }, at(-10 * DAY));
+    const older: string[] = [];
+    for (let i = 0; i < 24; i++) older.push(await make({ status: "EXPIRED", currentPeriodEnd: at((-40 - i) * DAY - HOUR), startsAt: at(-100 * DAY) }, at((-40 - i) * DAY)));
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    const ids = async (params: Record<string, string>) => (await listMemberships(params)).memberships.map((row) => row.id);
+    expect(await ids({})).toEqual([sooner, later]);
+    const all = [overdueShort, cancelled, expired, overdueLong, ...older];
+    expect(await ids({ status: "ended" })).toEqual(all.slice(0, 25));
+    expect(await ids({ status: "ended", page: "2" })).toEqual(all.slice(25));
+    expect(await ids({ status: "ended", page: "3" })).toEqual([]);
+    expect(await listMemberships({ status: "ended" })).toMatchObject({ pageCount: 2, counts: { ended: 28 } });
   });
 
   it("lists running, non-renewing memberships ending within 7 days, soonest first", async () => {
@@ -838,9 +887,9 @@ describe("listMemberships", () => {
     await make({ source: "STRIPE", currentPeriodEnd: at(2 * DAY) });
 
     signInAs(await createUser({ role: "ADMIN" }));
-    const result = await listMemberships({ expiring: "true" });
+    const result = await listMemberships({ status: "ending" });
     expect(result.memberships.map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
-    expect(result.filters.expiring).toBe(true);
+    expect(result.counts).toMatchObject({ ending: 3, running: 5 });
   });
 
   it("filters by plan and source, and pages", async () => {
@@ -856,7 +905,7 @@ describe("listMemberships", () => {
 
     const first = await listMemberships({ planId: basic.id });
     const second = await listMemberships({ planId: basic.id, page: "2" });
-    expect(first).toMatchObject({ total: 27, pageCount: 2, page: 1 });
+    expect(first).toMatchObject({ counts: { running: 27 }, pageCount: 2, page: 1 });
     expect(first.memberships).toHaveLength(25);
     expect(second.memberships).toHaveLength(2);
     expect(first.plans.map((p) => p.name).sort()).toEqual(["Basic", "Premium"]);
@@ -1092,14 +1141,112 @@ describe("listMembers", () => {
     await createUser({ name: "Gone", anonymizedAt: at(-DAY) });
 
     signInAs(admin);
-    const { members, total } = await listMembers({});
+    const { members, counts } = await listMembers({});
     const byId = Object.fromEntries(members.map((m) => [m.id, m.base]));
 
-    expect(total).toBe(4);
+    expect(counts.all).toBe(4);
     expect(byId[owner.id]).toMatchObject({ membershipId, planName: "Couples", seatRole: "OWNER", status: "ACTIVE" });
-    expect(byId[partner.id]).toMatchObject({ membershipId, seatRole: "PARTNER" });
+    expect(byId[partner.id]).toMatchObject({ membershipId, seatRole: "PARTNER", ownerName: owner.name });
     expect(byId[without.id]).toBeNull();
     expect((await listMembers({ q: "partner" })).members.map((m) => m.id)).toEqual([partner.id]);
+  });
+
+  /** One person for every way a base membership can stand, plus add-ons, which count for nothing here. */
+  async function peopleInEveryState() {
+    const basic = await createPlan({ name: "Basic" });
+    const pack = await createClassPackPlan();
+    const past = at(-31 * DAY);
+    const person = async (name: string, overrides?: Parameters<typeof createMembership>[2], seat: Parameters<typeof createSeat>[2] = {}) => {
+      const user = await createUser({ name });
+      if (!overrides) return { id: user.id, membershipId: "" };
+      const membership = await createMembership(user.id, basic.id, overrides);
+      await createSeat(membership.id, user.id, { joinedAt: overrides.startsAt ?? NOW, ...seat });
+      return { id: user.id, membershipId: membership.id };
+    };
+
+    const active = await person("Active", {});
+    const renewing = await person("Renewing", { source: "STRIPE", startsAt: past, currentPeriodEnd: at(-HOUR) });
+    const frozen = await person("Frozen", {});
+    await createFreeze(frozen.membershipId, frozen.id, { status: "APPROVED", startsAt: at(-DAY), endsAt: at(3 * DAY) });
+    const pastDue = await person("Past Due", { source: "STRIPE", status: "PAST_DUE" });
+    const overdue = await person("Overdue", { startsAt: past, currentPeriodEnd: at(-HOUR) });
+    const expired = await person("Expired", { status: "EXPIRED", startsAt: past, currentPeriodEnd: at(-DAY) }, { endedAt: at(-DAY) });
+    const cancelled = await person("Cancelled", { status: "CANCELLED", startsAt: past }, { endedAt: NOW });
+    const never = await person("Never");
+    const packOnly = await person("Pack Only");
+    const packRow = await createMembership(packOnly.id, pack.id);
+    await createSeat(packRow.id, packOnly.id, { planType: "ADDON" });
+
+    // Had one before, has one again: only the running one counts.
+    const returned = await person("Returned", { status: "EXPIRED", startsAt: past, currentPeriodEnd: at(-5 * DAY) }, { endedAt: at(-5 * DAY) });
+    const again = await createMembership(returned.id, basic.id);
+    await createSeat(again.id, returned.id);
+
+    // Left a membership that goes on without them.
+    const left = await person("Left");
+    await createSeat(active.membershipId, left.id, { role: "PARTNER", joinedAt: at(-10 * DAY), endedAt: at(-2 * DAY) });
+
+    const byFilter = {
+      active: [active.id, renewing.id, returned.id],
+      frozen: [frozen.id],
+      past_due: [pastDue.id],
+      ended: [overdue.id, expired.id, cancelled.id, left.id],
+      none: [never.id, packOnly.id],
+    };
+    return { byFilter, left, returned: { ...returned, membershipId: again.id }, overdue, activeId: active.membershipId };
+  }
+
+  it("puts every person into exactly one filter, by their running base membership, else by having had one", async () => {
+    const { byFilter } = await peopleInEveryState();
+    const admin = await createUser({ role: "ADMIN" });
+    await createUser({ name: "Gone", anonymizedAt: at(-DAY) });
+    signInAs(admin);
+    const expected = { ...byFilter, none: [...byFilter.none, admin.id] };
+
+    const { counts } = await listMembers({});
+    for (const status of MEMBER_FILTERS) {
+      const list = await listMembers({ status });
+      expect(list.members.map((m) => m.id).sort(), status).toEqual([...expected[status]].sort());
+      expect(list).toMatchObject({ filter: status, counts });
+      expect(counts[status], status).toBe(expected[status].length);
+    }
+    expect(MEMBER_FILTERS.reduce((sum, status) => sum + counts[status], 0)).toBe(counts.all);
+    expect(counts.all).toBe((await listMembers({})).members.length);
+  });
+
+  it("shows the running membership, else the latest one, and a former partner as left", async () => {
+    const { left, returned, overdue, activeId } = await peopleInEveryState();
+    signInAs(await createUser({ role: "ADMIN" }));
+
+    const byId = Object.fromEntries((await listMembers({})).members.map((m) => [m.id, m.base]));
+    expect(byId[returned.id]).toMatchObject({ membershipId: returned.membershipId, status: "ACTIVE", endedAt: null });
+    expect(byId[overdue.id]).toMatchObject({ status: "EXPIRED", endedAt: at(-HOUR) });
+    expect(byId[left.id]).toMatchObject({ membershipId: activeId, status: "LEFT", endedAt: at(-2 * DAY), seatRole: "PARTNER" });
+  });
+
+  it("keeps the search in the counts, combines it with the filter, and ignores an unknown filter", async () => {
+    await peopleInEveryState();
+    signInAs(await createUser({ role: "ADMIN", name: "Admin" }));
+
+    const search = await listMembers({ q: "past" });
+    expect(search.counts).toEqual({ all: 1, active: 0, frozen: 0, past_due: 1, ended: 0, none: 0 });
+    expect((await listMembers({ q: "past", status: "active" })).members).toEqual([]);
+    expect((await listMembers({ q: "past", status: "past_due" })).members.map((m) => m.name)).toEqual(["Past Due"]);
+    for (const status of ["ACTIVE", "bogus", ["active", "ended"]]) {
+      expect(await listMembers({ status }), String(status)).toMatchObject({ filter: null, counts: { all: 12 } });
+    }
+  });
+
+  it("is refused for a member, a trainer and an admin without two-factor", async () => {
+    for (const [overrides, code] of [
+      [{ role: "MEMBER" }, "FORBIDDEN"],
+      [{ role: "TRAINER" }, "FORBIDDEN"],
+      [{ role: "ADMIN", twoFactorEnabled: false }, "TWO_FACTOR_REQUIRED"],
+    ] as const) {
+      signInAs(await createUser(overrides));
+      expect(await authErrorCode(listMembers({ status: "active" }))).toBe(code);
+      expect(await authErrorCode(listMemberships({ status: "ended" }))).toBe(code);
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import type { FreezeStatus, MembershipStatus, PaymentMethod, PaymentStatus, TrialKind } from "@/generated/prisma/client";
 import { formatMoney, formatReceiptMoney } from "@/lib/money";
 import type {
+  BaseSummary,
   JoinablePlan,
   MembershipDetailPayment,
   MyFreeze,
@@ -288,6 +289,41 @@ export function changePlanOptions(
   return plans.filter(
     (plan) => plan.id !== owned.plan.id && plan.type === "BASE" && plan.billing === "RECURRING" && plan.trialKind === null,
   );
+}
+
+// ─── Admin lists ─────────────────────────────────────────────────────────────
+
+type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "currentPeriodEnd" | "accessUntil" | "frozenUntil">;
+
+/**
+ * A list row's end: its day, and what it means today. "Ended 12 days ago", "Back on 6 Jan 2027" while frozen, "Access until
+ * 31 Dec 2026" while past due, else "54 days left", "Last day", or the closing time of a pass that is for today.
+ */
+export function membershipEndText(m: RowEnd, timeZone: string, now: Date): { day: string; detail: string | null } {
+  const today = localDateOf(now, timeZone);
+  if (m.endedAt) {
+    // A partner's seat ends at the moment they left, a membership at its last day's end, which may be the next midnight.
+    const lastDay = m.status === "LEFT" ? localDateOf(m.endedAt, timeZone) : periodLastDay(m.endedAt, timeZone);
+    const ago = localDaysBetween(lastDay, today);
+    const verb = m.status === "LEFT" ? "Left" : "Ended";
+    return { day: formatLocalDate(lastDay), detail: ago <= 0 ? `${verb} today` : `${verb} ${pluralDays(ago)} ago` };
+  }
+  const { day, time } = periodEndParts(m.currentPeriodEnd, timeZone);
+  if (m.frozenUntil) return { day, detail: `Back on ${formatDay(m.frozenUntil, timeZone)}` };
+  if (m.accessUntil) {
+    const over = m.accessUntil.getTime() <= now.getTime();
+    return { day, detail: `${over ? "No access since" : "Access until"} ${formatDay(m.accessUntil, timeZone)}` };
+  }
+  const daysLeft = localDaysBetween(today, periodLastDay(m.currentPeriodEnd, timeZone));
+  if (daysLeft < 0) return { day, detail: null };
+  if (daysLeft > 0) return { day, detail: `${pluralDays(daysLeft)} left` };
+  return { day, detail: m.endsAtClosing ? `Today, ${time}` : "Last day" };
+}
+
+/** The plan and what its end means today on one line, for a list on a phone: "Basic 3 months, 54 days left". */
+export function membershipRowText(m: RowEnd & { planName: string }, timeZone: string, now: Date): string {
+  const { detail } = membershipEndText(m, timeZone, now);
+  return detail ? `${m.planName}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` : m.planName;
 }
 
 // ─── Past memberships ────────────────────────────────────────────────────────

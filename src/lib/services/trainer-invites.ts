@@ -263,6 +263,8 @@ export type TrainerInviteListItem = {
   email: string;
   status: InviteStatus;
   expiresAt: Date;
+  acceptedAt: Date | null;
+  revokedAt: Date | null;
   createdAt: Date;
   invitedByName: string;
 };
@@ -273,7 +275,16 @@ export async function listTrainerInvites(): Promise<TrainerInviteListItem[]> {
   const invites = await db.trainerInvite.findMany({
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 100,
-    select: { id: true, email: true, status: true, expiresAt: true, createdAt: true, invitedBy: { select: { name: true } } },
+    select: {
+      id: true,
+      email: true,
+      status: true,
+      expiresAt: true,
+      acceptedAt: true,
+      revokedAt: true,
+      createdAt: true,
+      invitedBy: { select: { name: true } },
+    },
   });
   return invites.map(({ invitedBy, ...invite }) => ({ ...invite, invitedByName: invitedBy.name }));
 }

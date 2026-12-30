@@ -19,8 +19,8 @@ export default function AdminMembershipsPage({ searchParams }: PageProps<"/admin
         </Suspense>
       </section>
       <section>
-        <SectionHeader title="All memberships" />
-        <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
+        <SectionHeader title="All memberships" description="Running ones come soonest to end first, ended ones latest first." />
+        <Suspense fallback={<Skeleton className="h-128 rounded-2xl" />}>
           <MembershipsList searchParams={searchParams} />
         </Suspense>
       </section>

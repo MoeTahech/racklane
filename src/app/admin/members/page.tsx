@@ -11,7 +11,7 @@ export default function AdminMembersPage({ searchParams }: PageProps<"/admin/mem
   return (
     <Main>
       <PageHeader title="Members" description="Find a member to record a payment or manage their membership." />
-      <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
+      <Suspense fallback={<Skeleton className="h-128 rounded-2xl" />}>
         <MembersList searchParams={searchParams} />
       </Suspense>
     </Main>
