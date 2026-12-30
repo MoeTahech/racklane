@@ -197,13 +197,13 @@ describe("refundFormSchema", () => {
   it("allows up to the full amount when a full refund is allowed", () => {
     const limit = { amountCents: 3000, fullAllowed: true };
     expect(refund("30.00", limit).success).toBe(true);
-    expect(refund("30.01", limit)).toEqual({ success: false, fieldErrors: { amount: "Enter at most US$30.00" } });
+    expect(refund("30.01", limit)).toEqual({ success: false, fieldErrors: { amount: "Enter at most $30" } });
   });
 
   it("requires less than the full amount otherwise", () => {
     const limit = { amountCents: 3000, fullAllowed: false };
     expect(refund("29.99", limit).success).toBe(true);
-    expect(refund("30", limit)).toEqual({ success: false, fieldErrors: { amount: "Enter less than US$30.00" } });
+    expect(refund("30", limit)).toEqual({ success: false, fieldErrors: { amount: "Enter less than $30" } });
   });
 
   it("leaves the upper bound to the service without a limit", () => {

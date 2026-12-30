@@ -27,7 +27,7 @@ describe("PaymentTotalsSummary", () => {
     const root = render([USD, { ...USD, currency: "eur" }]);
     const labelled = find(root, byAttr("aria-label"))!;
     expect(findAll(labelled, (element) => element.tag === "dl")).toHaveLength(2);
-    expect(textOf(labelled)).toContain("US$67.50");
+    expect(textOf(labelled)).toContain("$67.50");
   });
 
   it("says nothing about totals when there are none", () => {

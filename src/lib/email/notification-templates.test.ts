@@ -156,14 +156,14 @@ describe("paymentReceiptEmail", () => {
     expect(email.subject).toBe("Your payment receipt");
     expect(email.text).toContain("Receipt number: 0197a3c2-1111-7000-8000-000000000001");
     expect(email.text).toContain("Plan: Monthly Premium");
-    expect(email.text).toContain("Amount: US$45.00");
+    expect(email.text).toContain("Amount: $45.00");
     expect(email.text).toContain("Method: Whish");
     expect(email.text).toContain("Paid on: 21 Dec 2026");
     expect(email.text).toContain("Covers: 21 Dec 2026 to 20 Jan 2027");
     expect(email.html).toContain("<table");
     expect(email.html).not.toContain("role=");
     expect(email.html).toContain('<th scope="row" style="padding:4px 16px 4px 0;text-align:left;font-weight:600;vertical-align:top">Amount</th>');
-    expect(email.html).toContain(">US$45.00</td>");
+    expect(email.html).toContain(">$45.00</td>");
   });
 
   it("starts an extension's covered days the day after the previous end", () => {

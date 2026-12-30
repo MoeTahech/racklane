@@ -565,7 +565,7 @@ describe("receiptLines", () => {
     expect(receiptLines(receipt, TZ)).toEqual([
       ["Receipt number", "0197a3c2-1111-7000-8000-000000000001"],
       ["Plan", "Basic"],
-      ["Amount", "US$30.00"],
+      ["Amount", "$30.00"],
       ["Method", "Bank transfer"],
       ["Paid on", "26 Nov 2026"],
       ["Covers", "26 Nov to 26 Dec 2026"],
@@ -612,10 +612,10 @@ describe("receiptNotice", () => {
 
   it("names the refunded amount and day, in full or in part", () => {
     expect(receiptNotice({ ...payment, status: "REFUNDED", amountRefundedCents: 3000, refundedAt: dec12 }, TZ)).toBe(
-      "The full amount, US$30.00, was refunded on 12 Dec 2026.",
+      "The full amount, $30.00, was refunded on 12 Dec 2026.",
     );
     expect(receiptNotice({ ...payment, status: "PARTIALLY_REFUNDED", amountRefundedCents: 1250, refundedAt: dec12 }, TZ)).toBe(
-      "US$12.50 of US$30.00 was refunded on 12 Dec 2026.",
+      "$12.50 of $30.00 was refunded on 12 Dec 2026.",
     );
   });
 
@@ -633,11 +633,11 @@ describe("receiptLinkContext", () => {
   const payment = { amountCents: 13500, currency: "usd", paidAt: new Date("2026-12-12T12:05:00.000Z") };
 
   it("names the amount and the paid time after the visible word", () => {
-    expect(receiptLinkContext(payment, TZ)).toBe(" for US$135.00, paid 12 Dec 2026, 14:05");
+    expect(receiptLinkContext(payment, TZ)).toBe(" for $135, paid 12 Dec 2026, 14:05");
   });
 
   it("names the payer first where a list mixes members", () => {
-    expect(receiptLinkContext(payment, TZ, "Dana Haddad")).toBe(" for Dana Haddad, US$135.00, paid 12 Dec 2026, 14:05");
+    expect(receiptLinkContext(payment, TZ, "Dana Haddad")).toBe(" for Dana Haddad, $135, paid 12 Dec 2026, 14:05");
   });
 
   it("keeps two payments on one day apart by their time", () => {
@@ -650,12 +650,12 @@ describe("planPriceText", () => {
   const plan = { priceCents: 3000, currency: "USD", billing: "RECURRING", intervalMonths: 1 } as const;
 
   it("adds the period to a monthly plan's price", () => {
-    expect(planPriceText(plan)).toBe("US$30.00/month");
+    expect(planPriceText(plan)).toBe("$30/month");
   });
 
   it("shows the bare price for longer plans and one-time plans, whose names carry the period", () => {
-    expect(planPriceText({ ...plan, intervalMonths: 3 })).toBe("US$30.00");
-    expect(planPriceText({ ...plan, billing: "ONE_TIME", intervalMonths: null })).toBe("US$30.00");
+    expect(planPriceText({ ...plan, intervalMonths: 3 })).toBe("$30");
+    expect(planPriceText({ ...plan, billing: "ONE_TIME", intervalMonths: null })).toBe("$30");
   });
 });
 
@@ -669,11 +669,11 @@ describe("freezeButtonContext", () => {
 describe("paymentButtonContext", () => {
   it("names the payment by amount and local day, after the visible button word", () => {
     const payment = { amountCents: 13_500, currency: "USD", paidAt: new Date("2026-12-12T22:30:00.000Z") };
-    expect(paymentButtonContext(payment, TZ)).toBe(" payment, US$135.00, 13 Dec 2026");
+    expect(paymentButtonContext(payment, TZ)).toBe(" payment, $135, 13 Dec 2026");
   });
 
   it("leaves the date out of a payment that has none", () => {
-    expect(paymentButtonContext({ amountCents: 13_500, currency: "USD", paidAt: null }, TZ)).toBe(" payment, US$135.00");
+    expect(paymentButtonContext({ amountCents: 13_500, currency: "USD", paidAt: null }, TZ)).toBe(" payment, $135");
   });
 });
 
@@ -772,7 +772,7 @@ describe("paymentHistoryLines", () => {
     const refunded = { ...recorded, refundedAt: NOW, refundedByName: "MoeTahech", refundReason: "Goodwill", amountRefundedCents: 1250 };
     expect(paymentHistoryLines(refunded, TZ)).toEqual([
       "Recorded by Front Desk",
-      "Refunded US$12.50 on 2 Dec 2026 by MoeTahech: Goodwill",
+      "Refunded $12.50 on 2 Dec 2026 by MoeTahech: Goodwill",
     ]);
   });
 

@@ -172,7 +172,7 @@ describe("MembershipCard stat tiles", () => {
     expect(classesOf(grid)).not.toContain("grid-cols-2");
     const text = textOf(grid!);
     expect(text).toContain("Freeze days left23 of 30");
-    expect(text).toContain("Last paymentUS$85.00Cash, 27 Nov 2026");
+    expect(text).toContain("Last payment$85Cash, 27 Nov 2026");
     const lines = findAll(grid!, byTag("p")).map(textOf);
     expect(lines).toContain("per 12 months");
     expect(lines).toContain("7 days waiting for approval");
@@ -188,7 +188,7 @@ describe("MembershipCard stat tiles", () => {
   it("shows a partly refunded payment with its refund", () => {
     const payment: MyPayment = { ...PAYMENT, status: "PARTIALLY_REFUNDED", amountRefundedCents: 2000 };
     const lines = findAll(tiles(render({}, { payments: [payment] }))!, byTag("p")).map(textOf);
-    expect(lines).toEqual(expect.arrayContaining(["Cash, 27 Nov 2026", "Refunded US$20.00"]));
+    expect(lines).toEqual(expect.arrayContaining(["Cash, 27 Nov 2026", "Refunded $20"]));
   });
 
   it("hides both tiles for a partner, whose payments are never on the owner's membership", () => {

@@ -98,7 +98,7 @@ describe("MembershipContent without a membership", () => {
   it("lists the front desk's monthly plans per month", () => {
     const view: MyMembershipsView = { timeZone: TZ, current: [], past: [], payments: [] };
     const root = renderMarkup(<MembershipContent view={view} trials={NO_TRIALS} plans={[BASIC]} now={NOW} />);
-    expect(findAll(root, byTag("li")).map(textOf)).toEqual(["BasicUS$30.00/month"]);
+    expect(findAll(root, byTag("li")).map(textOf)).toEqual(["Basic$30/month"]);
   });
 });
 
@@ -176,15 +176,15 @@ describe("ChangePlanHint", () => {
     const items = findAll(root, byTag("li")).map(textOf);
     expect(items).toHaveLength(2);
     expect(items[0]).toContain("Premium");
-    expect(items[0]).toContain("$45.00/month");
+    expect(items[0]).toContain("$45/month");
     expect(items[1]).toContain("Couples Basic");
-    expect(items[1]).toContain("$60.00/month");
+    expect(items[1]).toContain("$60/month");
     expect(items[1]).toContain("Two people");
   });
 
   it("shows a longer plan's bare price, since its name carries the period", () => {
     const items = findAll(renderMarkup(<ChangePlanHint plans={[plan({ name: "Premium 3 months", intervalMonths: 3, priceCents: 13500 })]} />), byTag("li"));
-    expect(textOf(items[0])).toContain("$135.00");
+    expect(textOf(items[0])).toContain("$135");
     expect(textOf(items[0])).not.toContain("/month");
   });
 

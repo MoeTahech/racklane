@@ -194,8 +194,8 @@ describe("admin payments receipt links", () => {
     const names = new Map(links.map((link) => [link.attrs.href, textOf(link)]));
     const [ginaPayment] = await db.payment.findMany({ where: { userId: target.memberId } });
     expect([...names.keys()].sort()).toEqual([`/receipts/${ginaPayment.id}`, `/receipts/${otherPaymentId}`].sort());
-    expect(names.get(`/receipts/${ginaPayment.id}`)).toMatch(/^Receipt for Gina Guarded, US\$30\.00, paid /);
-    expect(names.get(`/receipts/${otherPaymentId}`)).toMatch(/^Receipt for Omar Other, US\$30\.00, paid /);
+    expect(names.get(`/receipts/${ginaPayment.id}`)).toMatch(/^Receipt for Gina Guarded, \$30, paid /);
+    expect(names.get(`/receipts/${otherPaymentId}`)).toMatch(/^Receipt for Omar Other, \$30, paid /);
   });
 });
 
@@ -207,7 +207,7 @@ describe("admin membership receipt links", () => {
     const root = renderMarkup(await membershipDetail(target.membershipId));
     const table = find(root, byAttr("aria-label", "Payments"));
     const link = find(table!, (element) => element.tag === "a" && element.attrs.href === `/receipts/${payment.id}`);
-    expect(textOf(link!)).toMatch(/^Receipt for US\$30\.00, paid /);
+    expect(textOf(link!)).toMatch(/^Receipt for \$30, paid /);
   });
 });
 
@@ -290,7 +290,7 @@ describe("admin record payment plan list", () => {
 
     const root = renderMarkup(await MemberDetailView({ params: Promise.resolve({ userId: target.memberId }) }));
     const options = findAll(root, byTag("option")).map(textOf);
-    expect(options).toEqual(expect.arrayContaining([expect.stringMatching(/ · US\$\d+\.\d{2}\/month$/), "Quarterly Pass · US$81.00"]));
+    expect(options).toEqual(expect.arrayContaining([expect.stringMatching(/ · \$\d+\/month$/), "Quarterly Pass · $81"]));
   });
 });
 

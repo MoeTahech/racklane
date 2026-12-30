@@ -78,7 +78,7 @@ describe("PaymentsSection", () => {
   it("shows who voided and who refunded a payment, when, and why, with its reference and note", () => {
     expect(historyLines(render([VOIDED, REFUNDED]))).toEqual([
       ["Recorded by Front Desk", "Reference: TX-42", "Note: Paid at the desk", "Voided 2 Dec 2026 by MoeTahech: Recorded By Mistake"],
-      ["Recorded by Front Desk", "Refunded US$12.50 on 2 Dec 2026 by MoeTahech: Goodwill"],
+      ["Recorded by Front Desk", "Refunded $12.50 on 2 Dec 2026 by MoeTahech: Goodwill"],
     ]);
   });
 
@@ -92,9 +92,9 @@ describe("PaymentsSection", () => {
   it("shows the amount with its status, refunded amount, method, paid date, and covered period", () => {
     const root = render([REFUNDED]);
     const summary = textOf(elements(elements(find(root, byTag("tbody"))!)[0])[0]);
-    expect(summary).toContain("US$30.00");
+    expect(summary).toContain("$30");
     expect(summary).toContain("Partly refunded");
-    expect(summary).toContain("Refunded US$12.50");
+    expect(summary).toContain("Refunded $12.50");
     expect(summary).toContain("Cash, 2 Nov 2026");
     expect(summary).toContain("Covers 2 Nov to 2 Dec 2026");
   });
@@ -110,7 +110,7 @@ describe("PaymentsSection", () => {
     const correctable = payment({ id: "open", corrections: { canVoid: true, canRefund: true, canRefundFull: true } });
     const root = render([correctable, VOIDED]);
     const [open, voided] = elements(find(root, byTag("tbody"))!);
-    expect(findAll(open, byTag("button")).map(textOf)).toEqual(["Void payment, US$30.00, 2 Nov 2026", "Refund payment, US$30.00, 2 Nov 2026"]);
+    expect(findAll(open, byTag("button")).map(textOf)).toEqual(["Void payment, $30, 2 Nov 2026", "Refund payment, $30, 2 Nov 2026"]);
     expect(findAll(voided, byTag("button"))).toEqual([]);
   });
 
@@ -120,12 +120,12 @@ describe("PaymentsSection", () => {
     const rows = elements(find(render([first, second]), byTag("tbody"))!);
     const names = rows.map((row) => findAll(row, byTag("button")).map(textOf));
     expect(names).toEqual([
-      ["Void payment, US$30.00, 2 Nov 2026", "Refund payment, US$30.00, 2 Nov 2026"],
-      ["Void payment, US$45.00, 2 Dec 2026", "Refund payment, US$45.00, 2 Dec 2026"],
+      ["Void payment, $30, 2 Nov 2026", "Refund payment, $30, 2 Nov 2026"],
+      ["Void payment, $45, 2 Dec 2026", "Refund payment, $45, 2 Dec 2026"],
     ]);
     const hidden = findAll(rows[0], byTag("button")).map((button) => find(button, byTag("span")));
     expect(hidden.map((span) => classesOf(span))).toEqual([["sr-only"], ["sr-only"]]);
-    expect(hidden.map((span) => span && textOf(span))).toEqual([" payment, US$30.00, 2 Nov 2026", " payment, US$30.00, 2 Nov 2026"]);
+    expect(hidden.map((span) => span && textOf(span))).toEqual([" payment, $30, 2 Nov 2026", " payment, $30, 2 Nov 2026"]);
   });
 });
 
@@ -140,7 +140,7 @@ describe("PaymentsSection receipt links", () => {
     const links = receiptLinks(root);
     expect(links.map((link) => link.attrs.href)).toEqual(["/receipts/paid", "/receipts/later", "/receipts/voided", "/receipts/refunded"]);
     const names = links.map(textOf);
-    expect(names.every((name) => name.startsWith("Receipt for US$30.00, paid 2 Nov 2026, "))).toBe(true);
+    expect(names.every((name) => name.startsWith("Receipt for $30, paid 2 Nov 2026, "))).toBe(true);
     expect(names[0]).not.toBe(names[1]);
     expect(links.map((link) => classesOf(find(link, byTag("span")))))
       .toEqual(links.map(() => ["sr-only"]));

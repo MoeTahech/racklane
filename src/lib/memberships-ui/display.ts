@@ -1,5 +1,5 @@
 import type { FreezeStatus, MembershipStatus, PaymentMethod, PaymentStatus, TrialKind } from "@/generated/prisma/client";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatReceiptMoney } from "@/lib/money";
 import type {
   JoinablePlan,
   MembershipDetailPayment,
@@ -333,7 +333,7 @@ export function receiptLines(receipt: ReceiptFields, timeZone: string): (readonl
   return [
     ["Receipt number", receipt.receiptNumber],
     ...(receipt.planName ? [["Plan", receipt.planName] as const] : []),
-    ["Amount", formatMoney(receipt.amountCents, receipt.currency)],
+    ["Amount", formatReceiptMoney(receipt.amountCents, receipt.currency)],
     ["Method", PAYMENT_METHOD_LABELS[receipt.method]],
     ["Paid on", formatDay(receipt.paidAt, timeZone)],
     ...(periodStart && periodEnd
@@ -353,19 +353,19 @@ type ReceiptCorrection = {
 
 /**
  * The sentence at the top of a receipt whose payment was corrected or disputed: "This payment was
- * voided on 12 Dec 2026, so it no longer counts as paid.", "US$10.00 of US$30.00 was refunded on
+ * voided on 12 Dec 2026, so it no longer counts as paid.", "$10.00 of $30.00 was refunded on
  * 12 Dec 2026." Null for a payment that stands as paid.
  */
 export function receiptNotice(payment: ReceiptCorrection, timeZone: string): string | null {
   const on = (at: Date | null) => (at ? ` on ${formatDay(at, timeZone)}` : "");
-  const refunded = formatMoney(payment.amountRefundedCents, payment.currency);
+  const refunded = formatReceiptMoney(payment.amountRefundedCents, payment.currency);
   switch (payment.status) {
     case "VOIDED":
       return `This payment was voided${on(payment.voidedAt)}, so it no longer counts as paid.`;
     case "REFUNDED":
       return `The full amount, ${refunded}, was refunded${on(payment.refundedAt)}.`;
     case "PARTIALLY_REFUNDED":
-      return `${refunded} of ${formatMoney(payment.amountCents, payment.currency)} was refunded${on(payment.refundedAt)}.`;
+      return `${refunded} of ${formatReceiptMoney(payment.amountCents, payment.currency)} was refunded${on(payment.refundedAt)}.`;
     case "DISPUTED":
       return "This payment is disputed with the card issuer.";
     default:
@@ -374,8 +374,8 @@ export function receiptNotice(payment: ReceiptCorrection, timeZone: string): str
 }
 
 /**
- * The visually hidden text after a payment row's "Receipt" link: " for US$135.00, paid 12 Dec 2026,
- * 14:05", with the payer first where a list mixes members (" for Dana Haddad, US$135.00, …"). The
+ * The visually hidden text after a payment row's "Receipt" link: " for $135, paid 12 Dec 2026,
+ * 14:05", with the payer first where a list mixes members (" for Dana Haddad, $135, …"). The
  * paid time keeps two payments on one day apart.
  */
 export function receiptLinkContext(
@@ -394,7 +394,7 @@ export function receiptLinkContext(
 // ─── Plan prices ─────────────────────────────────────────────────────────────
 
 /**
- * A plan's price in a plan list: "US$30.00/month" for a monthly plan. Other plans show the bare
+ * A plan's price in a plan list: "$30/month" for a monthly plan. Other plans show the bare
  * price, since their names carry the period ("Basic 3 months", "Day Pass").
  */
 export function planPriceText(plan: Pick<JoinablePlan, "priceCents" | "currency" | "billing" | "intervalMonths">): string {
@@ -446,7 +446,7 @@ export function freezeButtonContext(freeze: FreezeDates & { owner: { name: strin
 }
 
 /**
- * The visually hidden text after a payment row's "Void" or "Refund": " payment, US$135.00, 12 Dec
+ * The visually hidden text after a payment row's "Void" or "Refund": " payment, $135, 12 Dec
  * 2026". The date is left out when the payment has none.
  */
 export function paymentButtonContext(payment: { amountCents: number; currency: string; paidAt: Date | null }, timeZone: string): string {

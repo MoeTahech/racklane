@@ -30,8 +30,8 @@ describe("ExtendCard", () => {
   });
 
   it.each([
-    ["a closing time", new Date("2027-01-02T08:00:00.000Z"), "Extend to 2 Jan 2027 (until 10:00) for US$30.00."],
-    ["a midnight end", new Date("2027-01-02T22:00:00.000Z"), "Extend to 2 Jan 2027 (end of day) for US$30.00."],
+    ["a closing time", new Date("2027-01-02T08:00:00.000Z"), "Extend to 2 Jan 2027 (until 10:00) for $30."],
+    ["a midnight end", new Date("2027-01-02T22:00:00.000Z"), "Extend to 2 Jan 2027 (end of day) for $30."],
   ])("puts the end's time in brackets so the price isn't read as lasting until it (%s)", (_name, newEnd, sentence) => {
     const root = renderMarkup(
       <ExtendCard membershipId="membership-1" planName="Basic" extension={{ ...EXTENSION, newEnd }} timeZone="Asia/Beirut" />,

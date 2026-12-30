@@ -41,9 +41,9 @@ describe("PaymentHistory receipt links", () => {
     const links = findAll(root, byTag("a"));
     expect(links.map((link) => link.attrs.href)).toEqual(["/receipts/first", "/receipts/second", "/receipts/refunded"]);
     expect(links.map(textOf)).toEqual([
-      "Receipt for US$30.00, paid 2 Nov 2026, 10:00",
-      "Receipt for US$45.00, paid 2 Dec 2026, 11:15",
-      "Receipt for US$30.00, paid 2 Oct 2026, 11:00",
+      "Receipt for $30, paid 2 Nov 2026, 10:00",
+      "Receipt for $45, paid 2 Dec 2026, 11:15",
+      "Receipt for $30, paid 2 Oct 2026, 11:00",
     ]);
     expect(classesOf(find(links[0], byTag("span")))).toEqual(["sr-only"]);
   });

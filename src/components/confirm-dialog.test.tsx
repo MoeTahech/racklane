@@ -41,7 +41,7 @@ describe("ConfirmDialog", () => {
       renderMarkup(
         <ConfirmDialog
           triggerLabel="Void"
-          triggerContext=" payment, US$135.00, 12 Dec 2026"
+          triggerContext=" payment, $135, 12 Dec 2026"
           title="Void this payment?"
           description="Use this for a payment recorded by mistake."
           confirmLabel="Void payment"
@@ -50,10 +50,10 @@ describe("ConfirmDialog", () => {
       ),
       byTag("button"),
     );
-    expect(trigger && textOf(trigger)).toBe("Void payment, US$135.00, 12 Dec 2026");
+    expect(trigger && textOf(trigger)).toBe("Void payment, $135, 12 Dec 2026");
     const hidden = trigger && find(trigger, byTag("span"));
     expect(hidden && classesOf(hidden)).toEqual(["sr-only"]);
-    expect(hidden && textOf(hidden)).toBe(" payment, US$135.00, 12 Dec 2026");
+    expect(hidden && textOf(hidden)).toBe(" payment, $135, 12 Dec 2026");
   });
 
   it("adds no hidden text without a context", () => {

@@ -3,12 +3,19 @@ const MAX_INTEGER_DIGITS = 12;
 
 const formatters = new Map<string, Intl.NumberFormat>();
 
-function formatter(currency: string): Intl.NumberFormat {
+/** With the short symbol: "$", not "US$". `whole` leaves the decimals out. */
+function formatter(currency: string, whole = false): Intl.NumberFormat {
   const code = currency.toUpperCase();
-  let cached = formatters.get(code);
+  const key = whole ? `${code} whole` : code;
+  let cached = formatters.get(key);
   if (!cached) {
-    cached = new Intl.NumberFormat(LOCALE, { style: "currency", currency: code });
-    formatters.set(code, cached);
+    cached = new Intl.NumberFormat(LOCALE, {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+      ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+    });
+    formatters.set(key, cached);
   }
   return cached;
 }
@@ -22,8 +29,18 @@ function assertMinorUnits(cents: number): void {
   if (!Number.isSafeInteger(cents)) throw new RangeError(`Amount must be an integer number of minor units, got ${cents}`);
 }
 
-/** Display formatting of an amount stored in minor units ("cents"), e.g. 1250 USD → "US$12.50". */
+/**
+ * An amount stored in minor units ("cents") as pages show it, without ".00" on whole amounts: 8100 USD → "$81",
+ * 1250 USD → "$12.50".
+ */
 export function formatMoney(cents: number, currency: string): string {
+  assertMinorUnits(cents);
+  const unit = 10 ** minorUnitDigits(currency);
+  return formatter(currency, cents % unit === 0).format(cents / unit);
+}
+
+/** An amount on a receipt, on its page and in its email, always with the cents: 8100 USD → "$81.00". */
+export function formatReceiptMoney(cents: number, currency: string): string {
   assertMinorUnits(cents);
   return formatter(currency).format(cents / 10 ** minorUnitDigits(currency));
 }

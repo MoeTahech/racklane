@@ -15,7 +15,7 @@ import { CONFIRM_SWITCH, isSwitchConfirmation, recordPaymentStep } from "./recor
 
 export type RecordPaymentPlanOption = {
   id: string;
-  /** "Basic · US$30.00/month" */
+  /** "Basic · $30/month" */
   label: string;
   notice: RecordPaymentNotice | null;
 };
