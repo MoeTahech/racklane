@@ -25,7 +25,9 @@ import {
   membershipEndText,
   membershipRowText,
   pastPeriodText,
+  paidText,
   paymentCoversText,
+  paymentRangeText,
   periodEndParts,
   periodProgress,
   periodText,
@@ -537,6 +539,31 @@ describe("changePlanOptions", () => {
 
   it("returns nothing when no other plan is on offer", () => {
     expect(changePlanOptions([basic], holding(basic))).toEqual([]);
+  });
+});
+
+describe("paidText", () => {
+  it.each([
+    ["CASH", "$81 in cash"],
+    ["WHISH", "$81 with Whish"],
+    ["OMT", "$81 with OMT"],
+    ["BANK_TRANSFER", "$81 by bank transfer"],
+    ["OTHER", "$81"],
+    [null, "$81"],
+  ] as const)("%s → %s", (method, expected) => {
+    expect(paidText(8100, "usd", method)).toBe(expected);
+  });
+});
+
+describe("paymentRangeText", () => {
+  it.each([
+    ["2026-12-24", "2026-12-30", "24 to 30 Dec 2026"],
+    ["2026-12-30", "2026-12-30", "30 Dec 2026"],
+    ["2026-12-01", null, "From 1 Dec 2026"],
+    [null, "2026-12-30", "Up to 30 Dec 2026"],
+    [null, null, "All days"],
+  ])("%s to %s → %s", (from, to, expected) => {
+    expect(paymentRangeText({ from, to })).toBe(expected);
   });
 });
 

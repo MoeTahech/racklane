@@ -1,88 +1,100 @@
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
+import { FilterChips } from "@/components/filter-chips";
 import { InputField, SelectField } from "@/components/form-field";
 import { Pagination } from "@/components/pagination";
+import { PaymentAmountCell, PaymentNotes } from "@/components/payment-cells";
 import { ReceiptLink } from "@/components/receipt-link";
 import { PaymentStatusBadge, paymentStatusLabel } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { requirePageUser } from "@/lib/auth/session";
-import { receiptLinkContext } from "@/lib/memberships-ui/display";
-import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
+import { listHref, singleParams } from "@/lib/list-href";
+import { formatDay, paymentRangeText, receiptLinkContext } from "@/lib/memberships-ui/display";
+import { PAYMENT_METHOD_LABELS, PAYMENT_RANGE_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import {
   listPayments,
   parseListPage,
   PAYMENT_METHODS,
+  PAYMENT_RANGES,
   PAYMENT_STATUSES,
+  type AdminPaymentListItem,
   type PaymentListFilters,
+  type PaymentRange,
 } from "@/lib/services/memberships/queries";
 import { hasReceipt } from "@/lib/services/memberships/rules";
-import { formatLocal } from "@/lib/time";
+import { formatLocal, formatLocalTime } from "@/lib/time";
 import { PaymentTotalsSummary } from "./payment-totals";
 
 type SearchParams = PageProps<"/admin/payments">["searchParams"];
 
-const FILTER_KEYS = ["method", "status", "from", "to"] as const;
+const PATH = "/admin/payments";
 
-type FilterValues = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
-
-/** The list URL with the given filters and page; empty filters are left out. */
-function paymentsHref(filters: FilterValues, page = 1): string {
-  const params = new URLSearchParams();
-  for (const key of FILTER_KEYS) {
-    const value = filters[key];
-    if (value) params.set(key, value);
-  }
-  if (page > 1) params.set("page", String(page));
-  const search = params.toString();
-  return `/admin/payments${search ? `?${search}` : ""}`;
-}
-
-function filterValues(filters: PaymentListFilters): FilterValues {
+/** The filters as search params: the default range is left out, and only typed dates are named. */
+function filterParams({ range, method, status, from, to }: PaymentListFilters) {
   return {
-    method: filters.method ?? undefined,
-    status: filters.status ?? undefined,
-    from: filters.from ?? undefined,
-    to: filters.to ?? undefined,
+    range: range === "week" ? null : range,
+    from: range === "dates" ? from : null,
+    to: range === "dates" ? to : null,
+    method,
+    status,
   };
 }
 
-function hasFilters(filters: PaymentListFilters): boolean {
-  return Boolean(filters.method || filters.status || filters.from || filters.to);
+/** A range's address, keeping the method and status. "Choose dates" starts from the days on screen. */
+function rangeHref(filters: PaymentListFilters, range: PaymentRange): string {
+  return listHref(PATH, filterParams({ ...filters, range }));
 }
 
+/** The method, the status and, once chosen, the dates: a GET form, so it needs its button without JavaScript. */
 function FilterForm({ filters }: { filters: PaymentListFilters }) {
+  const { range } = filterParams(filters);
   return (
-    <form role="search" aria-label="Filter payments" className="mb-4 flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <form
+      role="search"
+      aria-label="Filter payments"
+      className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
+    >
+      {range ? <input type="hidden" name="range" value={range} /> : null}
+      {filters.range === "dates" ? (
+        <>
+          <div className="sm:w-44">
+            <InputField id="filter-from" name="from" type="date" label="From" defaultValue={filters.from ?? ""} />
+          </div>
+          <div className="sm:w-44">
+            <InputField id="filter-to" name="to" type="date" label="To" defaultValue={filters.to ?? ""} />
+          </div>
+        </>
+      ) : null}
+      <div className="sm:w-44">
         <SelectField id="filter-method" name="method" label="Method" defaultValue={filters.method ?? ""} className="w-full">
-          <NativeSelectOption value="">Any method</NativeSelectOption>
+          <NativeSelectOption value="">All methods</NativeSelectOption>
           {PAYMENT_METHODS.map((method) => (
             <NativeSelectOption key={method} value={method}>
               {PAYMENT_METHOD_LABELS[method]}
             </NativeSelectOption>
           ))}
         </SelectField>
+      </div>
+      <div className="sm:w-44">
         <SelectField id="filter-status" name="status" label="Status" defaultValue={filters.status ?? ""} className="w-full">
-          <NativeSelectOption value="">Any status</NativeSelectOption>
+          <NativeSelectOption value="">All statuses</NativeSelectOption>
           {PAYMENT_STATUSES.map((status) => (
             <NativeSelectOption key={status} value={status}>
               {paymentStatusLabel(status)}
             </NativeSelectOption>
           ))}
         </SelectField>
-        <InputField id="filter-from" name="from" type="date" label="Paid from" defaultValue={filters.from ?? ""} />
-        <InputField id="filter-to" name="to" type="date" label="Paid to" defaultValue={filters.to ?? ""} />
       </div>
-      <div className="flex gap-2">
+      <div className="col-span-full flex gap-2">
         <Button type="submit" variant="outline">
           Apply
         </Button>
-        {hasFilters(filters) ? (
-          <Link href="/admin/payments" className={buttonVariants({ variant: "ghost" })}>
+        {filters.method || filters.status ? (
+          <Link href={listHref(PATH, filterParams({ ...filters, method: null, status: null }))} className={buttonVariants({ variant: "ghost" })}>
             Clear
           </Link>
         ) : null}
@@ -91,85 +103,103 @@ function FilterForm({ filters }: { filters: PaymentListFilters }) {
   );
 }
 
-/** Every payment, filtered by method, status, and paid date, with totals per currency and paging that keeps the filters. */
+/** The payment in the wrapping column. In a narrow table and on phones it also says what the other columns would. */
+function PaymentCell({ payment, timeZone }: { payment: AdminPaymentListItem; timeZone: string }) {
+  const { member, membershipId, planName } = payment;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="font-semibold">
+        <TextLink href={`/admin/members/${member.id}`} className="font-semibold text-foreground no-underline hover:underline">
+          {member.name}
+        </TextLink>
+        <span className="@2xl/data-table:hidden">, {formatMoney(payment.amountCents, payment.currency)}</span>
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {membershipId ? (
+          <TextLink href={`/admin/memberships/${membershipId}`} className="text-muted-foreground hover:text-foreground">
+            {planName ?? "Membership"}
+          </TextLink>
+        ) : (
+          (planName ?? "No plan")
+        )}
+      </p>
+      <div>
+        <p className="text-sm text-muted-foreground @4xl/data-table:hidden">
+          {PAYMENT_METHOD_LABELS[payment.method]}
+          <span className="@2xl/data-table:hidden">, {payment.paidAt ? formatLocal(payment.paidAt, timeZone) : "not paid"}</span>
+        </p>
+        {payment.amountRefundedCents > 0 ? (
+          <p className="text-sm text-muted-foreground @2xl/data-table:hidden">
+            {formatMoney(payment.amountRefundedCents, payment.currency)} back
+          </p>
+        ) : null}
+        <PaymentNotes payment={payment} />
+      </div>
+    </div>
+  );
+}
+
+/** The payments of a range of days, by method and status, with what was kept and paging that keeps the filters. */
 export async function PaymentsList({ searchParams }: { searchParams: SearchParams }) {
   const raw = await searchParams;
-  const rawFilters = Object.fromEntries(FILTER_KEYS.map((key) => [key, typeof raw[key] === "string" ? raw[key] : undefined]));
-  await requirePageUser(paymentsHref(rawFilters, parseListPage(raw.page)), "ADMIN");
-  const { payments, total, page, pageCount, totals, filters, timeZone } = await listPayments({ ...rawFilters, page: raw.page });
+  const rawFilters = singleParams(raw, ["range", "from", "to", "method", "status"]);
+  await requirePageUser(listHref(PATH, rawFilters, parseListPage(raw.page)), "ADMIN");
+  const { payments, page, pageCount, totals, filters, timeZone } = await listPayments({ ...rawFilters, page: raw.page });
+  const rangeText = paymentRangeText(filters);
+  const chips = PAYMENT_RANGES.map((range) => ({
+    id: range,
+    label: PAYMENT_RANGE_LABELS[range],
+    href: rangeHref(filters, range),
+    current: range === filters.range,
+  }));
 
   return (
-    <>
+    <div className="flex flex-col gap-5">
+      <FilterChips label="Filter by days" chips={chips} />
       <FilterForm filters={filters} />
-
-      <PaymentTotalsSummary totals={totals} total={total} />
+      <PaymentTotalsSummary totals={totals} rangeText={rangeText} />
 
       {payments.length === 0 ? (
-        <EmptyState title="No payments found" description={hasFilters(filters) ? "Try other filters." : undefined} />
+        <EmptyState title="No payments found" description={`${rangeText}. Try other days, or another method or status.`} />
       ) : (
         <DataTable
           label="Payments"
+          look="rows"
           rows={payments}
           rowKey={(payment) => payment.id}
           columns={[
             {
-              id: "paid",
-              header: "Paid",
-              cell: (payment) => (
-                <div className="flex flex-col items-start gap-1">
-                  <span>{payment.paidAt ? formatLocal(payment.paidAt, timeZone) : "Not paid"}</span>
-                  <PaymentStatusBadge status={payment.status} />
-                </div>
-              ),
+              id: "date",
+              header: "Date",
+              stacked: "hidden",
+              cell: ({ paidAt }) =>
+                paidAt ? (
+                  <>
+                    <p>{formatDay(paidAt, timeZone)}</p>
+                    <p className="text-sm text-muted-foreground">{formatLocalTime(paidAt, timeZone)}</p>
+                  </>
+                ) : (
+                  "Not paid"
+                ),
             },
+            { id: "member", header: "Member", grow: true, cell: (payment) => <PaymentCell payment={payment} timeZone={timeZone} /> },
+            { id: "method", header: "Method", wideOnly: true, cell: (payment) => PAYMENT_METHOD_LABELS[payment.method] },
+            { id: "status", header: "Status", stacked: "end", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
+            { id: "amount", header: "Amount", align: "end", stacked: "hidden", cell: (payment) => <PaymentAmountCell payment={payment} /> },
             {
-              id: "member",
-              header: "Member",
-              grow: true,
-              stackedLabel: false,
-              cell: (payment) => (
-                <>
-                  <p>
-                    <TextLink href={`/admin/members/${payment.member.id}`}>{payment.member.name}</TextLink>
-                  </p>
-                  <p className="text-muted-foreground">
-                    {payment.planName ?? "No plan"}
-                    {payment.membershipId ? (
-                      <>
-                        {" · "}
-                        <TextLink href={`/admin/memberships/${payment.membershipId}`}>View membership</TextLink>
-                      </>
-                    ) : null}
-                    {hasReceipt(payment) ? (
-                      <>
-                        {" · "}
-                        <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone, payment.member.name)} />
-                      </>
-                    ) : null}
-                  </p>
-                  {payment.reference ? <p className="text-muted-foreground">Reference {payment.reference}</p> : null}
-                  {payment.recordedByName ? <p className="text-muted-foreground">Recorded by {payment.recordedByName}</p> : null}
-                </>
-              ),
+              id: "receipt",
+              header: "Receipt",
+              hideHeader: true,
+              cell: (payment) =>
+                hasReceipt(payment) ? (
+                  <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone, payment.member.name)} />
+                ) : null,
             },
-            {
-              id: "amount",
-              header: "Amount",
-              cell: (payment) => (
-                <>
-                  <p className="font-medium">{formatMoney(payment.amountCents, payment.currency)}</p>
-                  {payment.amountRefundedCents > 0 ? (
-                    <p className="text-muted-foreground">Refunded {formatMoney(payment.amountRefundedCents, payment.currency)}</p>
-                  ) : null}
-                </>
-              ),
-            },
-            { id: "method", header: "Method", cell: (payment) => PAYMENT_METHOD_LABELS[payment.method] },
           ]}
         />
       )}
 
-      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => paymentsHref(filterValues(filters), target)} />
-    </>
+      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, filterParams(filters), target)} />
+    </div>
   );
 }

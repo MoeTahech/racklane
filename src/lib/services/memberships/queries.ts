@@ -20,10 +20,10 @@ import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import type { ReceiptFields } from "@/lib/memberships-ui/display";
 import { userListQuery, userSearchWhere } from "@/lib/services/users";
-import { addDaysZoned, localDateOf, localDaysBetween, startOfZonedDay, zonedParts } from "@/lib/time";
+import { addDaysToDate, addDaysZoned, isoDate, localDateOf, localDaysBetween, startOfZonedDay, zonedParts } from "@/lib/time";
 import { correctionOptions, LATEST_VALID_PAYMENT_ORDER, type CorrectionOptions } from "./corrections";
 import { FREEZE_LEAD_DAYS } from "./freezes";
-import { DEFAULT_TIME_ZONE, getGymClock, VALID_PAYMENT_STATUSES } from "./internal";
+import { DEFAULT_TIME_ZONE, getGymClock, notificationRecipient, RECIPIENT_SELECT, VALID_PAYMENT_STATUSES } from "./internal";
 import {
   computePeriod,
   cooldownOutlastsPeriod,
@@ -426,14 +426,21 @@ function freezeLocalDayCount(f: FreezeWindow, timeZone: string): number {
   return localDaysBetween(firstDay, lastDay) + 1;
 }
 
-/** The owner's freeze days (`MyMembership.freezeDays`); null for anyone else or a plan without freezes. */
-function freezeDaysState(m: FreezableMembership, canAct: boolean, now: Date, timeZone: string): FreezeDays | null {
+/** The freeze days left of the plan's cap; null when no freeze can be asked for on it. `canAct`: its owner, while it runs. */
+function freezeDaysSummary(m: FreezableMembership, canAct: boolean, now: Date, timeZone: string): Omit<FreezeDays, "pendingDays"> | null {
   const cap = m.plan.maxFreezeDaysPerYear;
   if (!isFreezableBase(m, canAct) || cap === 0) return null;
+  return { left: freezeDaysLeftNow(m, now, timeZone), cap };
+}
+
+/** The owner's freeze days (`MyMembership.freezeDays`); null for anyone else or a plan without freezes. */
+function freezeDaysState(m: FreezableMembership, canAct: boolean, now: Date, timeZone: string): FreezeDays | null {
+  const summary = freezeDaysSummary(m, canAct, now, timeZone);
+  if (!summary) return null;
   const pendingDays = m.freezes
     .filter((f) => freezeDisplayStatus(f, now) === "REQUESTED")
     .reduce((sum, f) => sum + freezeLocalDayCount(f, timeZone), 0);
-  return { left: freezeDaysLeftNow(m, now, timeZone), cap, pendingDays };
+  return { ...summary, pendingDays };
 }
 
 /** When the last partner seat on each of the memberships ended, for the partner cooldown. */
@@ -829,17 +836,22 @@ export async function listMembers(params: unknown): Promise<{
   };
 }
 
-export type AdminMembershipSummary = MembershipStanding & {
+export type AdminMembershipSummary = MembershipStanding & MembershipEnd & {
   id: string;
   plan: PlanSummary;
   source: MembershipSource;
+  /** Null while it runs and the member holds a seat on it; otherwise how it ended for them. */
+  past: PastMembership | null;
   startsAt: Date;
   currentPeriodStart: Date;
-  currentPeriodEnd: Date;
   owner: { id: string; name: string };
   /** The member's seat on it. */
   seat: { role: MemberRole; joinedAt: Date; endedAt: Date | null };
   creditBalance: number | null;
+  /** The approved and completed freezes, for `periodProgress`. */
+  freezes: FreezeWindow[];
+  /** As the owner sees them (`MyMembership.freezeDays`), without pending requests; null for a partner or a plan without freezes. */
+  freezeDays: Omit<FreezeDays, "pendingDays"> | null;
   /** Set only on the owner's seat: the owner pays an extension, so it is recorded from their page. */
   extension: ExtensionPreview | null;
 };
@@ -910,13 +922,29 @@ export type RecordablePlan = PlanSummary & {
 
 export type MemberDetail = {
   timeZone: string;
-  member: { id: string; name: string; email: string; role: AppRole; emailVerified: boolean; createdAt: Date; anonymized: boolean };
+  member: {
+    id: string;
+    name: string;
+    email: string;
+    role: AppRole;
+    emailVerified: boolean;
+    createdAt: Date;
+    anonymized: boolean;
+    /** Our emails to them are sent, e.g. a receipt (`notificationRecipient`). */
+    getsEmail: boolean;
+  };
   /** Every membership the member holds or held a seat on; running ones first. */
   memberships: AdminMembershipSummary[];
   payments: AdminPaymentListItem[];
   trialsUsed: { kind: TrialKind; membershipId: string; redeemedAt: Date }[];
   recordPayment: { allowed: boolean; openBase: OpenBaseView | null; plans: RecordablePlan[] };
 };
+
+/** What runs comes first, the gym membership before class packs and passes, then what is over. */
+function listRank({ past, plan }: AdminMembershipSummary): number {
+  if (past) return 2;
+  return plan.type === "BASE" ? 0 : 1;
+}
 
 /** An admin's view of one person: profile, memberships, payments, trials used, and the record-payment options. */
 export async function getMemberDetail(userId: string): Promise<MemberDetail | null> {
@@ -944,6 +972,7 @@ export async function getMemberDetail(userId: string): Promise<MemberDetail | nu
         membership: {
           select: {
             ...membershipStateSelect,
+            plan: { select: { ...planSummarySelect, maxFreezeDaysPerYear: true } },
             owner: { select: { id: true, name: true } },
             _count: { select: { members: { where: { role: "PARTNER", endedAt: null } } } },
           },
@@ -973,24 +1002,25 @@ export async function getMemberDetail(userId: string): Promise<MemberDetail | nu
   const balanceOf = await creditBalances(latestSeats.map((seat) => seat.membership));
 
   const memberships = latestSeats
-    .map(({ membership: m, ...seat }) => ({
-      running: seat.endedAt === null && isRunning(m, now),
-      summary: {
+    .map(
+      ({ membership: m, ...seat }): AdminMembershipSummary => ({
         id: m.id,
         plan: m.plan,
         source: m.source,
         ...standing(m, m.freezes, now),
+        ...membershipEnd(m, now),
+        past: seat.endedAt === null && isRunning(m, now) ? null : pastMembership(seat, m, m.freezes, now),
         startsAt: m.startsAt,
         currentPeriodStart: m.currentPeriodStart,
-        currentPeriodEnd: m.currentPeriodEnd,
         owner: m.owner,
         seat: { role: seat.role, joinedAt: seat.joinedAt, endedAt: seat.endedAt },
         creditBalance: balanceOf(m.id),
+        freezes: m.freezes,
+        freezeDays: freezeDaysSummary(m, seat.role === "OWNER" && isRunning(m, now), now, clock.timeZone),
         extension: seat.role === "OWNER" ? extensionPreview(m, clock, now) : null,
-      } satisfies AdminMembershipSummary,
-    }))
-    .sort((a, b) => Number(b.running) - Number(a.running))
-    .map(({ summary }) => summary);
+      }),
+    )
+    .sort((a, b) => listRank(a) - listRank(b));
 
   // Overdue cleanup runs before a payment is recorded, so an open base whose period is over doesn't count.
   const baseSeat = latestSeats.find(
@@ -1024,6 +1054,7 @@ export async function getMemberDetail(userId: string): Promise<MemberDetail | nu
       emailVerified: user.emailVerified,
       createdAt: user.createdAt,
       anonymized: user.anonymizedAt !== null,
+      getsEmail: notificationRecipient(user) !== null,
     },
     memberships,
     payments: payments.map(toAdminPaymentListItem),
@@ -1278,16 +1309,18 @@ export type AuditEntryView = {
 
 export type MembershipDetail = {
   timeZone: string;
-  membership: MembershipStanding & {
+  membership: MembershipStanding & MembershipEnd & {
     id: string;
     plan: PlanSummary;
     source: MembershipSource;
     storedStatus: MembershipStatus;
-    owner: { id: string; name: string; email: string };
+    /** `getsEmail`: our emails to them are sent, e.g. a receipt (`notificationRecipient`). */
+    owner: { id: string; name: string; email: string; getsEmail: boolean };
+    /** The plan's freeze days a year; 0 when it can't be frozen. */
+    maxFreezeDaysPerYear: number;
     createdByName: string | null;
     startsAt: Date;
     currentPeriodStart: Date;
-    currentPeriodEnd: Date;
     cancelAtPeriodEnd: boolean;
     createdAt: Date;
     extension: ExtensionPreview | null;
@@ -1319,7 +1352,8 @@ export async function getMembershipDetail(membershipId: string, { auditPage }: {
       select: {
         ...membershipStateSelect,
         createdAt: true,
-        owner: { select: { id: true, name: true, email: true } },
+        plan: { select: { ...planSummarySelect, maxFreezeDaysPerYear: true } },
+        owner: { select: { id: true, ...RECIPIENT_SELECT } },
         createdBy: { select: { name: true } },
         members: {
           orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
@@ -1421,11 +1455,12 @@ export async function getMembershipDetail(membershipId: string, { auditPage }: {
       source: m.source,
       storedStatus: m.status,
       ...standing(m, m.freezes, now),
-      owner: m.owner,
+      ...membershipEnd(m, now),
+      owner: { id: m.owner.id, name: m.owner.name, email: m.owner.email, getsEmail: notificationRecipient(m.owner) !== null },
+      maxFreezeDaysPerYear: m.plan.maxFreezeDaysPerYear,
       createdByName: m.createdBy?.name ?? null,
       startsAt: m.startsAt,
       currentPeriodStart: m.currentPeriodStart,
-      currentPeriodEnd: m.currentPeriodEnd,
       cancelAtPeriodEnd: m.cancelAtPeriodEnd,
       createdAt: m.createdAt,
       extension: extensionPreview(m, clock, now),
@@ -1479,7 +1514,12 @@ export async function getPaymentCurrency(paymentId: string): Promise<string | nu
 
 // ─── Admin: payments ─────────────────────────────────────────────────────────
 
+/** The payments list's ranges (`?range=`): `week` is the default, `dates` the days typed in `from` and `to`. */
+export const PAYMENT_RANGES = ["week", "today", "month", "all", "dates"] as const;
+export type PaymentRange = (typeof PAYMENT_RANGES)[number];
+
 const paymentListQuery = z.object({
+  range: z.enum(PAYMENT_RANGES).catch("week").default("week"),
   method: z.enum(PAYMENT_METHODS).optional().catch(undefined),
   status: z.enum(PAYMENT_STATUSES).optional().catch(undefined),
   from: z.iso.date().optional().catch(undefined),
@@ -1488,22 +1528,71 @@ const paymentListQuery = z.object({
 });
 
 export type PaymentListFilters = {
+  range: PaymentRange;
   method: PaymentMethod | null;
   status: PaymentStatus | null;
-  /** Local dates (YYYY-MM-DD, inclusive) of `paidAt` in the gym's time zone. */
+  /** The range as local dates (YYYY-MM-DD, inclusive) of `paidAt` in the gym's time zone; null where it is open. */
   from: string | null;
   to: string | null;
 };
 
-/** Per currency: gross collected, refunded, and net; voided, pending, and failed payments excluded. */
-export type PaymentTotals = { currency: string; grossCents: number; refundedCents: number; netCents: number; count: number };
+/** Per currency: taken, refunded, and kept (`net`); voided, pending, and failed payments excluded. */
+export type PaymentTotals = {
+  currency: string;
+  grossCents: number;
+  refundedCents: number;
+  netCents: number;
+  count: number;
+  /** What each method kept, the largest first. They add up to `netCents`. */
+  methods: { method: PaymentMethod; netCents: number }[];
+};
 
 function localDayStart(isoDate: string, timeZone: string, offsetDays = 0): Date {
   const [year, month, day] = isoDate.split("-").map(Number);
   return startOfZonedDay({ year, month, day: day + offsetDays }, timeZone);
 }
 
-/** Payments filtered by method, status, and local paid-date range, with totals over all matching payments. */
+/** The first and last local day of a range on the day it is `now`; typed dates win over the named range. */
+function paymentRangeDays(
+  { range, from, to }: { range: PaymentRange; from?: string; to?: string },
+  now: Date,
+  timeZone: string,
+): Pick<PaymentListFilters, "range" | "from" | "to"> {
+  if (from || to || range === "dates") return { range: "dates", from: from ?? null, to: to ?? null };
+  if (range === "all") return { range, from: null, to: null };
+  const today = localDateOf(now, timeZone);
+  const first = range === "today" ? today : range === "month" ? { ...today, day: 1 } : addDaysToDate(today, -6);
+  return { range, from: isoDate(first), to: isoDate(today) };
+}
+
+/** Counted payments summed per currency, and within it per method. */
+async function paymentTotals(where: Prisma.PaymentWhereInput): Promise<PaymentTotals[]> {
+  const sums = await db.payment.groupBy({
+    by: ["currency", "method"],
+    where: { AND: [where, { status: { notIn: UNCOLLECTED_PAYMENT_STATUSES } }] },
+    orderBy: [{ currency: "asc" }, { method: "asc" }],
+    _sum: { amountCents: true, amountRefundedCents: true },
+    _count: { _all: true },
+  });
+  const byCurrency = new Map<string, PaymentTotals>();
+  for (const { currency, method, _sum, _count } of sums) {
+    const totals = byCurrency.get(currency) ?? { currency, grossCents: 0, refundedCents: 0, netCents: 0, count: 0, methods: [] };
+    const grossCents = _sum.amountCents ?? 0;
+    const refundedCents = _sum.amountRefundedCents ?? 0;
+    totals.grossCents += grossCents;
+    totals.refundedCents += refundedCents;
+    totals.netCents += grossCents - refundedCents;
+    totals.count += _count._all;
+    totals.methods.push({ method, netCents: grossCents - refundedCents });
+    byCurrency.set(currency, totals);
+  }
+  return [...byCurrency.values()].map((totals) => ({ ...totals, methods: totals.methods.toSorted((a, b) => b.netCents - a.netCents) }));
+}
+
+/**
+ * Payments filtered by paid date, method, and status, with totals over all matching payments. Ranges are whole local
+ * days. A payment that isn't paid yet has no paid date, so only `all` lists it.
+ */
 export async function listPayments(params: unknown): Promise<{
   payments: AdminPaymentListItem[];
   total: number;
@@ -1514,8 +1603,10 @@ export async function listPayments(params: unknown): Promise<{
   timeZone: string;
 }> {
   await requireRole("ADMIN");
-  const { method, status, from, to, page } = paymentListQuery.parse(params ?? {});
+  const { method, status, page, ...asked } = paymentListQuery.parse(params ?? {});
+  const now = new Date();
   const { timeZone } = await getGymClock(db);
+  const { range, from, to } = paymentRangeDays(asked, now, timeZone);
 
   const paidAt: Prisma.DateTimeNullableFilter = {
     ...(from ? { gte: localDayStart(from, timeZone) } : {}),
@@ -1527,7 +1618,7 @@ export async function listPayments(params: unknown): Promise<{
     ...(from || to ? { paidAt } : {}),
   };
 
-  const [rows, total, sums] = await Promise.all([
+  const [rows, total, totals] = await Promise.all([
     db.payment.findMany({
       where,
       orderBy: [...PAYMENT_LIST_ORDER],
@@ -1536,20 +1627,8 @@ export async function listPayments(params: unknown): Promise<{
       select: adminPaymentListSelect,
     }),
     db.payment.count({ where }),
-    db.payment.groupBy({
-      by: ["currency"],
-      where: { AND: [where, { status: { notIn: UNCOLLECTED_PAYMENT_STATUSES } }] },
-      orderBy: { currency: "asc" },
-      _sum: { amountCents: true, amountRefundedCents: true },
-      _count: { _all: true },
-    }),
+    paymentTotals(where),
   ]);
-
-  const totals = sums.map((row): PaymentTotals => {
-    const grossCents = row._sum.amountCents ?? 0;
-    const refundedCents = row._sum.amountRefundedCents ?? 0;
-    return { currency: row.currency, grossCents, refundedCents, netCents: grossCents - refundedCents, count: row._count._all };
-  });
 
   return {
     payments: rows.map(toAdminPaymentListItem),
@@ -1557,7 +1636,7 @@ export async function listPayments(params: unknown): Promise<{
     page,
     pageCount: pageCount(total),
     totals,
-    filters: { method: method ?? null, status: status ?? null, from: from ?? null, to: to ?? null },
+    filters: { range, method: method ?? null, status: status ?? null, from, to },
     timeZone,
   };
 }

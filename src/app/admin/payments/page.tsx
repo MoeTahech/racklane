@@ -10,8 +10,8 @@ export const metadata: Metadata = { title: "Payments" };
 export default function AdminPaymentsPage({ searchParams }: PageProps<"/admin/payments">) {
   return (
     <Main>
-      <PageHeader title="Payments" description="Every recorded payment, with totals for the filtered range." />
-      <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
+      <PageHeader title="Payments" description="Every payment, and what was kept in the days you choose." />
+      <Suspense fallback={<Skeleton className="h-96 rounded-2xl" />}>
         <PaymentsList searchParams={searchParams} />
       </Suspense>
     </Main>

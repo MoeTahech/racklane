@@ -12,6 +12,7 @@ import type {
   RecordablePlan,
 } from "@/lib/services/memberships/queries";
 import { freezeDisplayStatus, freezeLocalDays, periodLastDay, type FreezeWindow } from "@/lib/services/memberships/rules";
+import { localDateSchema } from "@/lib/services/memberships/schemas";
 import {
   addDaysToDate,
   addDaysZoned,
@@ -128,6 +129,16 @@ function localDateRangeText(first: LocalDate, last: LocalDate): string {
   if (first.month !== last.month) return `${from.day} ${from.month} to ${to}`;
   if (first.day !== last.day) return `${from.day} to ${to}`;
   return to;
+}
+
+/** Days given as YYYY-MM-DD, open where null: "24 to 30 Dec 2026", "From 1 Dec 2026", "Up to 30 Dec 2026", "All days" for neither. */
+export function paymentRangeText({ from, to }: { from: string | null; to: string | null }): string {
+  const first = from ? localDateSchema.parse(from) : null;
+  const last = to ? localDateSchema.parse(to) : null;
+  if (first && last) return localDateRangeText(first, last);
+  if (first) return `From ${formatLocalDate(first)}`;
+  if (last) return `Up to ${formatLocalDate(last)}`;
+  return "All days";
 }
 
 /** "10 to 17 Jan 2027 (8 days)", "28 Dec 2026 to 3 Jan 2027 (7 days)", or "4 Dec 2026 (1 day)". */
@@ -546,6 +557,20 @@ export function paymentHistoryLines(p: PaymentHistory, timeZone: string): string
 }
 
 // ─── Record payment ──────────────────────────────────────────────────────────
+
+const PAID_HOW: Readonly<Record<PaymentMethod, string>> = {
+  CASH: " in cash",
+  WHISH: " with Whish",
+  OMT: " with OMT",
+  BANK_TRANSFER: " by bank transfer",
+  OTHER: "",
+  STRIPE: " by card",
+};
+
+/** An amount and how it was paid: "$81 in cash", "$135 with OMT"; "$81" for another or no method. */
+export function paidText(amountCents: number, currency: string, method: PaymentMethod | null): string {
+  return `${formatMoney(amountCents, currency)}${method ? PAID_HOW[method] : ""}`;
+}
 
 export type RecordPaymentNotice = {
   tone: "info" | "warning" | "error";

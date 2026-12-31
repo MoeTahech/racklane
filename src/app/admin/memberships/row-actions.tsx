@@ -105,7 +105,7 @@ export function VoidPaymentButton({ paymentId, description, context }: { payment
       triggerLabel="Void"
       triggerContext={context}
       pendingLabel="Voiding…"
-      triggerSize="sm"
+      triggerVariant="secondary"
       title="Void this payment?"
       description={`Use this for a payment recorded by mistake. ${description}`}
       confirmLabel="Void payment"
@@ -201,7 +201,7 @@ export function RefundPaymentButton({ target, context }: { target: RefundTarget;
       triggerLabel="Refund"
       triggerContext={context}
       pendingLabel="Refunding…"
-      triggerSize="sm"
+      triggerVariant="secondary"
       title="Record a refund?"
       description={`Record money paid back for this ${formatMoney(target.amountCents, target.currency)} payment. ${effect}`}
       confirmLabel="Record refund"
@@ -293,7 +293,7 @@ export function CancelFreezeButton({ freezeId, daysText, rangeText }: { freezeId
       triggerLabel="Cancel freeze"
       triggerContext={`, ${rangeText}`}
       pendingLabel="Cancelling…"
-      triggerSize="sm"
+      triggerVariant="secondary"
       title="Cancel this approved freeze?"
       description={`The freeze won't happen, and the membership's end moves back by ${daysText}.`}
       confirmLabel="Cancel freeze"
@@ -318,7 +318,7 @@ export function RemovePartnerButton({ seatId, name }: { seatId: string; name: st
       triggerLabel="Remove"
       triggerContext={` partner ${name}`}
       pendingLabel="Removing…"
-      triggerSize="sm"
+      triggerVariant="secondary"
       title={`Remove ${name}?`}
       description={`${name} loses access right away. The owner can invite someone else.`}
       confirmLabel="Remove partner"
@@ -339,7 +339,7 @@ export function RevokeInviteButton({ inviteId, email }: { inviteId: string; emai
     <ConfirmDialog
       triggerLabel="Withdraw"
       pendingLabel="Withdrawing…"
-      triggerSize="sm"
+      triggerVariant="secondary"
       title="Withdraw this invite?"
       description={`The link sent to ${email} will stop working. The owner can send a new invite.`}
       confirmLabel="Withdraw invite"

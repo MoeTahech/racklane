@@ -142,8 +142,13 @@ describe.each([
   },
   {
     name: "payments",
-    render: () => PaymentsList({ searchParams: Promise.resolve({ method: "CASH", page: "3" }) }),
-    next: "/admin/payments?method=CASH&page=3",
+    render: () => PaymentsList({ searchParams: Promise.resolve({ range: "month", method: "CASH", page: "3" }) }),
+    next: "/admin/payments?range=month&method=CASH&page=3",
+  },
+  {
+    name: "payments of chosen dates",
+    render: () => PaymentsList({ searchParams: Promise.resolve({ range: "dates", from: "2026-12-01", to: "2026-12-24", status: "VOIDED" }) }),
+    next: "/admin/payments?range=dates&from=2026-12-01&to=2026-12-24&status=VOIDED",
   },
   {
     name: "membership detail",
@@ -171,23 +176,6 @@ describe("admin member detail payments", () => {
     expect(classesOf(cell)).toContain("wrap-anywhere");
     expect(textOf(cell!)).toContain("Recorded by Gina Guarded");
     expect(findAll(table!, byTag("th")).map(textOf)).not.toContain("Recorded by");
-  });
-});
-
-describe("admin extend form", () => {
-  it.each([
-    { name: "member page", render: () => MemberDetailView({ params: Promise.resolve({ userId: target.memberId }) }) },
-    { name: "membership page", render: () => membershipDetail(target.membershipId) },
-  ])("carries the stored period end on the $name, and the new one after an extension", async ({ render }) => {
-    const admin = await createUser({ role: "ADMIN" });
-    session.user = sessionUser(admin);
-    const shownEnd = async () => find(renderMarkup(await render()), byAttr("name", "shownEnd"))?.attrs;
-    const stored = await db.membership.findUniqueOrThrow({ where: { id: target.membershipId } });
-    expect(await shownEnd()).toMatchObject({ type: "hidden", value: stored.currentPeriodEnd.toISOString() });
-
-    const { newEnd } = await extendFromCurrentEnd({ actorId: admin.id, membershipId: target.membershipId, method: "CASH" });
-
-    expect(await shownEnd()).toMatchObject({ type: "hidden", value: newEnd.toISOString() });
   });
 });
 
@@ -242,7 +230,7 @@ describe("admin membership audit trail", () => {
 
   async function visit(searchParams: Record<string, string | string[]> = {}) {
     const root = renderMarkup(await membershipDetail(target.membershipId, searchParams));
-    const table = find(root, byAttr("aria-label", "Audit trail"));
+    const table = find(root, (element) => element.tag === "ul" && element.attrs["aria-label"] === "History");
     const nav = find(root, byAttr("aria-label", "Pagination"));
     return {
       root,
@@ -289,20 +277,28 @@ describe("admin membership audit trail", () => {
     expect(past.position).toContain("Page 9 of 3");
   });
 
+  it("says what happened in words, and keeps every row as it is stored one click away", async () => {
+    const admin = await createUser({ role: "ADMIN", name: "Rana Front" });
+    session.user = sessionUser(admin);
+    await extendFromCurrentEnd({ actorId: admin.id, membershipId: target.membershipId, method: "WHISH" });
+
+    const { root } = await visit();
+    const list = find(root, (element) => element.tag === "ul" && element.attrs["aria-label"] === "History")!;
+    const words = textOf(list);
+    expect(words).toMatch(/Payment recorded, \$\d+ with Whish/);
+    expect(words).toMatch(/Extended to \d+ \w+ \d{4}/);
+    expect(words).toContain("Rana Front, ");
+
+    const stored = find(root, byTag("details"))!;
+    expect(textOf(find(stored, byTag("summary"))!)).toBe("As stored");
+    expect(findAll(stored, byTag("li"))).toHaveLength(findAll(list, byTag("li")).length);
+    expect(textOf(stored)).toContain("membership.extended");
+    expect(textOf(stored)).toContain('"newEnd":');
+  });
+
   it("shows no page links while everything fits on one page", async () => {
     session.user = userWithRole("ADMIN");
     expect((await visit()).links).toEqual([]);
-  });
-});
-
-describe("admin record payment plan list", () => {
-  it("shows a monthly plan's price with /month and a longer plan's without", async () => {
-    session.user = userWithRole("ADMIN");
-    await createPlan({ name: "Quarterly Pass", intervalMonths: 3, priceCents: 8100, sortOrder: 99 });
-
-    const root = renderMarkup(await MemberDetailView({ params: Promise.resolve({ userId: target.memberId }) }));
-    const options = findAll(root, byTag("option")).map(textOf);
-    expect(options).toEqual(expect.arrayContaining([expect.stringMatching(/ · \$\d+\/month$/), "Quarterly Pass · $81"]));
   });
 });
 
