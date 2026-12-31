@@ -8,6 +8,7 @@ const TONES = {
 const SIZES = {
   default: { box: "size-8", text: "text-xs" },
   lg: { box: "size-10", text: "text-sm" },
+  xl: { box: "size-12.5 sm:size-14", text: "text-lg" },
 } as const;
 
 type InitialsAvatarProps = { name: string; tone?: keyof typeof TONES; size?: keyof typeof SIZES };

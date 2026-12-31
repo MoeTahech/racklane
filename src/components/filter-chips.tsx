@@ -4,8 +4,8 @@ export type FilterChip = {
   /** The filter's name in the address, unique in the list. */
   id: string;
   label: string;
-  /** How many rows the filter shows. */
-  count: number;
+  /** How many rows the filter shows. Left out where that isn't what the chip is for, e.g. a range of days. */
+  count?: number;
   href: string;
   current: boolean;
 };
@@ -27,8 +27,13 @@ export function FilterChips({ label, chips }: { label: string; chips: readonly F
               aria-current={current ? "true" : undefined}
               className="group/chip flex h-10 items-center gap-2 rounded-full border border-border px-4 text-[0.9375rem] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-accent aria-[current=true]:border-foreground aria-[current=true]:bg-foreground aria-[current=true]:font-semibold aria-[current=true]:text-background aria-[current=true]:[scroll-initial-target:nearest] pointer-coarse:h-11"
             >
-              {name}{" "}
-              <span className="text-muted-foreground group-aria-[current=true]/chip:text-background/70">{count}</span>
+              {name}
+              {count === undefined ? null : (
+                <>
+                  {" "}
+                  <span className="text-muted-foreground group-aria-[current=true]/chip:text-background/70">{count}</span>
+                </>
+              )}
             </Link>
           </li>
         ))}

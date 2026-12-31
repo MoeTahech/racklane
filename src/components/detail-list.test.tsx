@@ -33,6 +33,14 @@ describe("DetailList", () => {
     for (const dd of findAll(root, byTag("dd"))) expect(classesOf(dd)).toContain("wrap-anywhere");
   });
 
+  it("keeps each pair on a line of its own as rows, still inside one dl", () => {
+    const root = renderMarkup(<DetailList items={ITEMS} look="rows" />);
+    const pairs = elements(find(root, byTag("dl"))!);
+    expect(pairs.map((pair) => elements(pair).map((child) => child.tag))).toEqual(ITEMS.map(() => ["dt", "dd"]));
+    expect(pairs.map((pair) => textOf(find(pair, byTag("dt"))!))).toEqual(["Period", "Shared by", "Reference"]);
+    for (const dd of findAll(root, byTag("dd"))) expect(classesOf(dd)).toContain("wrap-anywhere");
+  });
+
   it("renders an empty list without rows", () => {
     const root = renderMarkup(<DetailList items={[]} />);
     expect(findAll(root, byTag("dt"))).toEqual([]);

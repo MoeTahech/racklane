@@ -11,18 +11,40 @@ export type FieldControlProps = {
   "aria-describedby": string | undefined;
 };
 
-type FieldProps = { id: string; label: string; hint?: ReactNode; error?: string };
+type FieldProps = {
+  id: string;
+  label: string;
+  hint?: ReactNode;
+  error?: string;
+  /** Adds "(optional)" to the label. */
+  optional?: boolean;
+};
 
 /**
  * Label, control, hint and error with the ids and ARIA wiring between them. The hint stays while
  * an error shows (it often says how to fix it); the control is described by the error first.
  */
-export function FormField({ id, label, hint, error, children }: FieldProps & { children: (control: FieldControlProps) => ReactNode }) {
+export function FormField({
+  id,
+  label,
+  hint,
+  error,
+  optional,
+  children,
+}: FieldProps & { children: (control: FieldControlProps) => ReactNode }) {
   const errorId = error ? `${id}-error` : undefined;
   const hintId = hint ? `${id}-hint` : undefined;
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id}>
+        {optional ? (
+          <span>
+            {label} <span className="font-normal text-muted-foreground">(optional)</span>
+          </span>
+        ) : (
+          label
+        )}
+      </FieldLabel>
       {children({
         id,
         "aria-invalid": error ? true : undefined,
@@ -38,17 +60,24 @@ export function FormField({ id, label, hint, error, children }: FieldProps & { c
   );
 }
 
-export function InputField({ id, label, hint, error, ...input }: FieldProps & Omit<ComponentProps<typeof Input>, "id">) {
+export function InputField({ id, label, hint, error, optional, ...input }: FieldProps & Omit<ComponentProps<typeof Input>, "id">) {
   return (
-    <FormField id={id} label={label} hint={hint} error={error}>
+    <FormField id={id} label={label} hint={hint} error={error} optional={optional}>
       {(control) => <Input {...input} {...control} />}
     </FormField>
   );
 }
 
-export function TextareaField({ id, label, hint, error, ...textarea }: FieldProps & Omit<ComponentProps<typeof Textarea>, "id">) {
+export function TextareaField({
+  id,
+  label,
+  hint,
+  error,
+  optional,
+  ...textarea
+}: FieldProps & Omit<ComponentProps<typeof Textarea>, "id">) {
   return (
-    <FormField id={id} label={label} hint={hint} error={error}>
+    <FormField id={id} label={label} hint={hint} error={error} optional={optional}>
       {(control) => <Textarea {...textarea} {...control} />}
     </FormField>
   );
@@ -81,9 +110,16 @@ export function CheckboxField({
   );
 }
 
-export function SelectField({ id, label, hint, error, ...select }: FieldProps & Omit<ComponentProps<typeof NativeSelect>, "id">) {
+export function SelectField({
+  id,
+  label,
+  hint,
+  error,
+  optional,
+  ...select
+}: FieldProps & Omit<ComponentProps<typeof NativeSelect>, "id">) {
   return (
-    <FormField id={id} label={label} hint={hint} error={error}>
+    <FormField id={id} label={label} hint={hint} error={error} optional={optional}>
       {(control) => <NativeSelect {...select} {...control} />}
     </FormField>
   );

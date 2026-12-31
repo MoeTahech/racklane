@@ -17,6 +17,17 @@ describe("FormDialog", () => {
     expect(find(root, byTag("button"))?.attrs).toMatchObject({ "aria-haspopup": "dialog", "aria-expanded": "false" });
   });
 
+  it("renders only its button as a panel too", () => {
+    const root = renderMarkup(
+      <FormDialog label="Extend, $81" title="Extend" look="panel">
+        {() => <form method="post" />}
+      </FormDialog>,
+    );
+    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Extend, $81"]);
+    expect(find(root, byTag("form"))).toBeUndefined();
+    expect(find(root, byTag("button"))?.attrs).toMatchObject({ "aria-haspopup": "dialog", "aria-expanded": "false" });
+  });
+
   it("tells repeated buttons apart by hidden text after the visible label", () => {
     const button = find(render(" of Ann Bell"), byTag("button"))!;
     expect(textOf(button)).toBe("Change role of Ann Bell");

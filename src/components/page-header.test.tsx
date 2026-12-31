@@ -38,6 +38,21 @@ describe("PageHeader", () => {
     expect(classesOf(below as never)).toEqual(expect.arrayContaining(["flex-col", "sm:flex-row"]));
     expect(classesOf(below as never)).not.toContain("flex-row");
   });
+
+  it("puts the way back to the list before the title, outside the heading", () => {
+    const root = renderMarkup(<PageHeader title="Sami Khan" back={{ href: "/admin/members", label: "All members" }} />);
+    const [link] = findAll(root, byTag("a"));
+    expect([textOf(link), link.attrs.href]).toEqual(["All members", "/admin/members"]);
+    expect(textOf(root)).toBe("All membersSami Khan");
+    expect(textOf(find(root, byTag("h1"))!)).toBe("Sami Khan");
+  });
+
+  it("shows a person's initials beside their name, for the eye only", () => {
+    const root = renderMarkup(<PageHeader title="Sami Khan" person />);
+    const avatar = find(root, (element) => element.attrs["aria-hidden"] === "true")!;
+    expect(textOf(avatar)).toBe("SK");
+    expect(textOf(find(root, byTag("h1"))!)).toBe("Sami Khan");
+  });
 });
 
 describe("SectionHeader", () => {

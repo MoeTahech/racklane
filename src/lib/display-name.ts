@@ -46,6 +46,11 @@ export function initials(name: string): string {
   return first + last;
 }
 
+/** The first word of the name, for a sentence about someone ("Sami gets a receipt by email."). */
+export function firstName(name: string): string {
+  return words(name)[0] ?? "";
+}
+
 /** First name plus last initial ("Sami Khan" → "Sami K."), or the single word. */
 export function shortName(name: string): string {
   const parts = words(name);

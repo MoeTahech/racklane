@@ -25,6 +25,8 @@ export type DataTableColumn<T> = {
    * when the growing column says it there in its own words. Otherwise it gets its own line.
    */
   stacked?: "end" | "hidden";
+  /** Shown only in a table at least 56rem wide. In a narrower one, and while stacked, the growing column says it. */
+  wideOnly?: boolean;
 };
 
 export type DataTableLook = "cards" | "rows";
@@ -74,6 +76,7 @@ export function DataTable<T>({
                   className={cn(
                     "h-12 px-5 text-left align-middle text-sm font-semibold whitespace-nowrap text-muted-foreground",
                     column.align === "end" && "text-right",
+                    column.wideOnly && "hidden @4xl/data-table:table-cell",
                   )}
                 >
                   {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
@@ -107,7 +110,8 @@ function DataTableCell<T>({ column, row, look }: { column: DataTableColumn<T>; r
     <td
       role="cell"
       className={cn(
-        "block min-w-0 @2xl/data-table:table-cell @2xl/data-table:px-5 @2xl/data-table:py-3.5 @2xl/data-table:align-middle",
+        column.wideOnly ? "hidden @4xl/data-table:table-cell" : "block @2xl/data-table:table-cell",
+        "min-w-0 @2xl/data-table:px-5 @2xl/data-table:py-3.5 @2xl/data-table:align-middle",
         look === "rows" && !column.grow && column.stacked !== "end" && "col-span-full",
         (empty || (look === "rows" && column.stacked === "hidden")) && "hidden",
         column.grow ? "wrap-anywhere @2xl/data-table:w-full" : "@2xl/data-table:whitespace-nowrap",

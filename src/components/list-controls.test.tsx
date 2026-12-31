@@ -25,6 +25,11 @@ describe("FilterChips", () => {
     ]);
   });
 
+  it("leaves the count out where there is none", () => {
+    const ranges = renderMarkup(<FilterChips label="Filter by days" chips={[{ id: "today", label: "Today", href: "/list", current: true }]} />);
+    expect(textOf(find(ranges, byTag("a"))!)).toBe("Today");
+  });
+
   it("marks only the chosen filter", () => {
     expect(links.map((link) => link.attrs["aria-current"])).toEqual([undefined, "true"]);
   });

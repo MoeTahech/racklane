@@ -26,6 +26,20 @@ describe("focus indicator", () => {
   });
 });
 
+describe("an optional field", () => {
+  it.each([
+    ["input", <InputField key="input" id="f" label="Reference" optional />],
+    ["select", <SelectField key="select" id="f" label="Reference" optional />],
+    ["textarea", <TextareaField key="textarea" id="f" label="Reference" optional />],
+  ])("%s says so in its label", (tag, element) => {
+    const root = renderMarkup(element);
+    const label = find(root, byTag("label"))!;
+    expect(textOf(label)).toBe("Reference (optional)");
+    expect(label.attrs.for).toBe("f");
+    expect(find(root, byTag(tag))?.attrs).not.toHaveProperty("optional");
+  });
+});
+
 describe("CheckboxField", () => {
   it("renders a native checkbox labelled by its label element, submitting its value under its name", () => {
     const root = renderMarkup(<CheckboxField id="expiring" name="expiring" value="true" label="Ending soon" defaultChecked />);

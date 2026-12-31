@@ -125,6 +125,16 @@ describe("DataTable with the rows look", () => {
     expect(classesOf(actions)).toContain("col-span-full");
   });
 
+  it("shows a column that is only for wide tables from 56rem on, header and cell alike", () => {
+    const wide = renderMarkup(
+      <DataTable label="Invites" look="rows" rows={ROWS} rowKey={(r) => r.id} columns={[COLUMNS[0], { ...COLUMNS[1], wideOnly: true }]} />,
+    );
+    for (const cell of [findAll(wide, byTag("th"))[1], elements(elements(find(wide, byTag("tbody"))!)[0])[1]]) {
+      expect(classesOf(cell)).toEqual(expect.arrayContaining(["hidden", "@4xl/data-table:table-cell"]));
+      expect(classesOf(cell)).not.toContain("@2xl/data-table:table-cell");
+    }
+  });
+
   it("shows no labels above the values", () => {
     expect(findAll(row, byAttr("aria-hidden", "true"))).toEqual([]);
   });
