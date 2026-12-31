@@ -272,7 +272,8 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **"Ending" leaves out passes, trials, class packs and online memberships,** which can't be extended, so its number can be lower than "Ending in 7 days"
   on the Memberships page. The link says where it leads instead of repeating a number.
 - **"New" is 14 local days, today included,** and only people with the member role. Any membership, a trial or a partner's seat takes them off the list.
-- **"Taken today" is one card, not five rows and a table:** the latest five payments, then "See all payments". It says when money went back today.
+- **"Taken today" is one card, not five rows and a table:** the latest five payments, then "See all payments". It counts
+  what was paid today, less what of that was refunded; a refund today of an older payment lowers that older day, as on the payments page.
 - **The search says "Member's name or email"** and keeps its button; the longer text of the picture is the field's name, and was cut off on phones.
 - **A part that can't be loaded says so** and logs only the error's name (`loadOrNull`, which the menu's count uses too).
 - **On the Memberships page the line shows only while requests wait.** If the count can't be loaded it stays away; the menu works the same way.
