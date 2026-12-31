@@ -264,8 +264,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   change (invite found expired, overdue membership ended) commit it, then throw.
   `queries.ts` read models for pages: member (`getMyMemberships`, `getMyTrialEligibility`,
   `listJoinablePlans`) and admin (`listMembers`, `getMemberDetail`, `listMemberships`,
-  `listPendingFreezes` and `countPendingFreezes`, which share `pendingFreezesWhere`, so the menu's
-  count and the queue never disagree; `getMembershipDetail(id, { auditPage })`, whose audit trail is
+  `listPendingFreezes` (`limit`, and the `total`) and `countPendingFreezes`, which share `pendingFreezesWhere`, so the menu's
+  count and the queue never disagree; for the Today page `listMembershipsToExtend`, `listNewWithoutMembership`, `getTakenToday`
+  (at most `TODAY_LIST_LIMIT` rows, with the total) and `getGymMoment`; `getMembershipDetail(id, { auditPage })`, whose audit trail is
   paged by `AUDIT_PAGE_SIZE` (50; `?auditPage=` on the page) and never cut off; `listPayments`). Each calls `requireUser`/
   `requireRole("ADMIN")` first, works out display status from stored dates via the rules (SQL
   status filters mirror `effectiveStatus`), never writes, and returns the gym `timeZone`.
@@ -296,8 +297,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
   `stat-tiles.tsx` and `manage-card.tsx`, which has a freeze card ("Need a break?", "On a break" while frozen, else
   "Freezes") and a partner card, each only when it has something to say; tiles stack below 22rem and from `lg`, beside
-  the period card; `FreezeRequestDisclosure` in `membership-actions.tsx` opens the freeze form) and admin `/admin/members[/[userId]]`,
-  `/admin/memberships[/[id]]`, `/admin/payments`. A page's data component sits in a sibling file
+  the period card; `FreezeRequestDisclosure` in `membership-actions.tsx` opens the freeze form) and admin `/admin/today`
+  (`ADMIN_HOME`, the start; the only list of freeze requests, `?freezes=all` for all of them), `/admin/members[/[userId]]`,
+  `/admin/memberships[/[id]]`, `/admin/payments`. Each part of Today is its own component in its own `<Suspense>`, checks the admin itself
+  and loads through `loadOrNull(message, load)` (`src/lib/load-or-null.ts`: null and one log line on a failure, null without one on an
+  auth error, Next's own errors go on), so one failed part never breaks the page; a new part does the same. A page's data component sits in a sibling file
   (`members-list.tsx`, …) because `page.tsx` may only export what Next allows. `admin/layout.tsx`
   gates the whole admin area: inside its `<Suspense>` (neutral `AdminAreaFallback`), `AdminArea`
   (`admin-area.tsx`) awaits `requirePageUser(ADMIN_HOME, "ADMIN")` and only then renders the
@@ -341,7 +345,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
   Class Trial, else send invite, else none, and every other action is outline; `changePlanOptions` for the member page's
   change-plan hint (owned manual recurring base only); `paymentHistoryLines`: recorder, reference, note,
-  void/refund who/when/why, admin pages only; `paidText` "$81 in cash"; `paymentRangeText`); `audit-text.ts` (`auditEntryText`: an audit row
+  void/refund who/when/why, admin pages only; `paidText` "$81 in cash"; `paymentRangeText`; `nearDayText`: "today", "yesterday", else "Friday 1 January"; `endsSoonText`); `audit-text.ts` (`auditEntryText`: an audit row
   in words for the admin's history. A new membership audit action gets its words there; until then it shows as stored); `messages.ts` (typed `Record` per audience over
   every `MembershipErrorCode`, so a new code fails `tsc`); `forms.ts` (schemas shared by client
   and server, `ActionResult`); `use-membership-form.ts` (`useMembershipForm(action, schema)` for
@@ -566,15 +570,16 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
-  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`), `PersonCell` (that column for a person: initials, linked name, a
+  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`; `headless` keeps the header row for screen readers only), `RowButtons` (a row's
+  buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, linked name, a
   second line, `phoneDetail` for phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
-  `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (GET, `keep` holds the filter); build their addresses with
+  `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (GET, `keep` holds the filter, `action` names a list on another page); build their addresses with
   `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
   `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; known gap: without JavaScript it
   can't be opened) and `FormPanel` (that panel around a `useMembershipForm` form, inside an `ActionResultsProvider`: hand its options to the
   hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. Tests that need
   the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`);
-  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `note` ("1 waiting"); `PageHeader` takes `back` (the link to its list), `person` (initials beside a name), `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
+  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `note` ("1 waiting"); `PageHeader` puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name), `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
   `lg` (more room, 24 px title: member pages) and `tile`; membership page
   pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
   Text on it is `foreground` or `pass-muted`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
@@ -613,7 +618,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   through `globals.css`, which also keeps focused controls above the bottom bar (`scroll-padding-bottom`). `NavLinks` reads `usePathname`, which suspends under
   dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`. `NavLinks`
   takes `badges` (`NavBadges`, server-rendered nodes by `href`; the fallback shows none):
-  `adminNavBadges()` (`pending-freeze-count.tsx`) puts the waiting freeze requests on Memberships,
+  `adminNavBadges()` (`pending-freeze-count.tsx`) puts the waiting freeze requests on Today,
   each behind its own `<Suspense>`, rendering nothing on an auth error or a failed query. Only
   admins get it: `AdminArea` passes it to `AdminNav` and `AdminTabBar`, and `UserNav` to `MobileNav` when the header's
   user has admin access (`MobileNav` takes `access`, role and flag; an admin without

@@ -264,6 +264,20 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **Without JavaScript** neither payment form can be opened now; both worked without it before. Accepted for the admin area (point 3).
 - A confirmation opened from a panel dims the panel too (`forceRender` on its backdrop).
 
+### PR 7
+
+- **"See all freeze requests" stays on Today** (`?freezes=all`): the queue left the Memberships page, and no other page lists the requests.
+- **A request keeps its plan, the membership's end and the day it was asked** as muted lines, since the old queue had them. The dates keep their year,
+  and "Friday 1 January" is written out, as everywhere.
+- **"Ending" leaves out passes, trials, class packs and online memberships,** which can't be extended, so its number can be lower than "Ending in 7 days"
+  on the Memberships page. The link says where it leads instead of repeating a number.
+- **"New" is 14 local days, today included,** and only people with the member role. Any membership, a trial or a partner's seat takes them off the list.
+- **"Taken today" is one card, not five rows and a table:** the latest five payments, then "See all payments". It says when money went back today.
+- **The search says "Member's name or email"** and keeps its button; the longer text of the picture is the field's name, and was cut off on phones.
+- **A part that can't be loaded says so** and logs only the error's name (`loadOrNull`, which the menu's count uses too).
+- **On the Memberships page the line shows only while requests wait.** If the count can't be loaded it stays away; the menu works the same way.
+- **Page titles no longer shrink beside their buttons:** at 768 px a member's name from PR 6 stood one letter per line. The buttons go below when both don't fit.
+
 ## After all PRs
 
 The accessibility checks deferred in `docs/spec.md` (Going live, step 9), once, on the final look. Then production.

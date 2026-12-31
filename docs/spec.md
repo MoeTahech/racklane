@@ -267,7 +267,7 @@ the freeze cap is set per plan.
   hidden and the page says the plan's freeze days for the last 12 months are used up.
 - **Freeze reason category.** A freeze request requires a category: Travel, Injury or
   illness, Work, or Other. There is no free text, so no health details are stored. The
-  owner sees it on their own requests; admins see it in the pending freeze queue and on
+  owner sees it on their own requests; admins see it in the freeze requests on Today and on
   the membership's freezes. A Couples partner never sees it. It is kept out of audit
   details, like notes and reasons.
 - **Change plan hint.** A member who owns a current recurring `BASE` membership (not a Day
@@ -395,6 +395,14 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     removed sees "Left", the day they left and the days they were on it, whatever happens to
     the membership afterwards. Members never see
     who recorded a payment, its reference or note, or void and refund reasons.
+- **Admin Today** (`/admin/today`, where the admin area starts): what the front desk has to do.
+  A search that opens the members list, the pending freeze requests (soonest start first, with
+  each request's reason category; approve, or reject with an optional reason the member sees),
+  front-desk memberships of recurring gym plans that end within 7 days (soonest first, "Extend,
+  $x"), members who joined in the last 14 days and never had a membership (newest first), and what
+  was taken today (kept after refunds, by method, and the latest payments). Each list shows five
+  and says how many there are, with a link to the rest. Each part loads on its own, so one that
+  can't be loaded says so and the others work.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
   membership and what its end means today ("54 days left", "Back on 6 Jan 2027"). Filters with
   counts: all, active, frozen, past due, ended (had a base membership, none running), no
@@ -405,9 +413,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   recording would end another membership). Below are what runs now, with its days left and freeze
   days left, their payments (with recorder and reference), earlier memberships, their details and
   the trials they used.
-- **Admin Memberships** (`/admin/memberships`): the pending freeze queue (soonest start
-  first, with each request's reason category; approve, or reject with an optional reason
-  the member sees) above the memberships: running (the start, soonest end first), ending in
+- **Admin Memberships** (`/admin/memberships`): while freeze requests wait, one line that leads to
+  them on Today; below it the memberships: running (the start, soonest end first), ending in
   7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan and
   source. "Past due" shows in both lists only when there is one, or while it is chosen. A
   membership's page shows how it stands, "Extend, $x" (the same side panel), seats, invites, payments
@@ -416,8 +423,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   history (newest first, 50 per page) in words, with the audit rows as stored one click away.
   The admin menu (sidebar, phone menu, and the bar at the bottom of a phone with the front
   desk's pages) shows the number of waiting freeze requests next to
-  Memberships, by the same rule as the queue and without its limit: nothing at 0, "99+" above 99,
-  read out as "Memberships, 3 freeze requests waiting". It updates after any admin action and
+  Today, by the same rule as the list there and without its limit: nothing at 0, "99+" above 99,
+  read out as "Today, 3 freeze requests waiting". It updates after any admin action and
   on a page load, not while the admin only navigates (no polling).
 - **Admin Payments** (`/admin/payments`): the payments of the last 7 days, today, this
   month, any days chosen, or all of them (whole local days, inclusive), narrowed by method and
