@@ -52,6 +52,13 @@ describe("SearchForm", () => {
     expect(find(form, byAttr("type", "submit"))).toBeDefined();
   });
 
+  it("searches its own page, or the list it names", () => {
+    expect(find(render(), byAttr("role", "search"))?.attrs).not.toHaveProperty("action");
+    const elsewhere = renderMarkup(<SearchForm label="Find a member" placeholder="Name" action="/people" />);
+    expect(find(elsewhere, byAttr("role", "search"))?.attrs.action).toBe("/people");
+    expect(find(elsewhere, byAttr("name", "q"))?.attrs.value).toBe("");
+  });
+
   it("keeps the chosen filter, and sends nothing for one that isn't set", () => {
     const hidden = (keep?: Record<string, string | undefined>) =>
       findAll(render(keep), byAttr("type", "hidden")).map((input) => [input.attrs.name, input.attrs.value]);

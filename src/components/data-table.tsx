@@ -55,7 +55,10 @@ export function DataTable<T>({
   rowKey,
   columns,
   look = "cards",
+  headless = false,
 }: {
+  /** Keeps the column names for screen readers only, for a list of people and their buttons. */
+  headless?: boolean;
   label: string;
   rows: readonly T[];
   rowKey: (row: T) => Key;
@@ -66,7 +69,10 @@ export function DataTable<T>({
     <div className="@container/data-table">
       <div className={look === "rows" ? PANEL : PANEL_FROM_2XL}>
         <table role="table" aria-label={label} className="block w-full text-sm @2xl/data-table:table @2xl/data-table:text-[0.9375rem]">
-          <thead role="rowgroup" className="sr-only @2xl/data-table:not-sr-only @2xl/data-table:table-header-group">
+          <thead
+            role="rowgroup"
+            className={cn("sr-only", !headless && "@2xl/data-table:not-sr-only @2xl/data-table:table-header-group")}
+          >
             <tr role="row" className="border-b">
               {columns.map((column) => (
                 <th

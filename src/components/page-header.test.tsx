@@ -39,6 +39,11 @@ describe("PageHeader", () => {
     expect(classesOf(below as never)).not.toContain("flex-row");
   });
 
+  it("moves the actions under the title when both don't fit, instead of squeezing the title", () => {
+    const row = renderMarkup(<PageHeader title="Sami Khan" person actions={<a href="/x">All</a>} />).children[0];
+    expect(classesOf(row as never)).toContain("sm:flex-wrap");
+  });
+
   it("puts the way back to the list before the title, outside the heading", () => {
     const root = renderMarkup(<PageHeader title="Sami Khan" back={{ href: "/admin/members", label: "All members" }} />);
     const [link] = findAll(root, byTag("a"));

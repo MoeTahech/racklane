@@ -7,15 +7,17 @@ type SearchFormProps = {
   label: string;
   placeholder: string;
   /** What was searched for, sent as `q`. */
-  query: string;
+  query?: string;
+  /** The list's path, for a search on another page than the list. */
+  action?: string;
   /** Other parts of the address the search keeps, e.g. the chosen filter. The page isn't one: a new search starts at page 1. */
   keep?: Readonly<Record<string, string | undefined>>;
 };
 
-/** A list's search: a plain GET form on the page's own address, so it works without JavaScript. */
-export function SearchForm({ label, placeholder, query, keep = {} }: SearchFormProps) {
+/** A list's search: a plain GET form, on the page's own address unless `action` names another, so it works without JavaScript. */
+export function SearchForm({ label, placeholder, query = "", action, keep = {} }: SearchFormProps) {
   return (
-    <form role="search" className="relative">
+    <form role="search" action={action} className="relative">
       <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-4.5 size-5 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"

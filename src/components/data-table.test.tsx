@@ -60,6 +60,12 @@ describe("DataTable", () => {
     expect(classesOf(find(render(), byTag("thead")))).toEqual(expect.arrayContaining(["sr-only", "@2xl/data-table:not-sr-only"]));
   });
 
+  it("keeps the whole header row for screen readers only when headless", () => {
+    const root = renderMarkup(<DataTable label="Invites" headless rows={ROWS} rowKey={(row) => row.id} columns={COLUMNS} />);
+    expect(classesOf(find(root, byTag("thead")))).toEqual(["sr-only"]);
+    expect(findAll(root, byTag("th")).map(textOf)).toEqual(["Email", "Status", "Actions"]);
+  });
+
   it("labels values in card mode with aria-hidden copies of the header", () => {
     const [email, status, actions] = elements(bodyRows()[0]);
     expect(find(email, byAttr("aria-hidden"))).toBeUndefined();

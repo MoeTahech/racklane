@@ -57,7 +57,8 @@ export function PageHeader({ title, back, person = false, eyebrow, description, 
           </TextLink>
         </p>
       ) : null}
-      <div className={cn("mb-6 flex flex-col gap-3 sm:flex-row sm:justify-between", person ? "gap-5 sm:items-center" : "sm:items-end")}>
+      {/* The actions go under the title where both don't fit: a title breaks anywhere, so it would shrink to one letter a line. */}
+      <div className={cn("mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-between", person ? "gap-5 sm:items-center" : "sm:items-end")}>
         {person ? (
           <div className="flex min-w-0 items-center gap-4.5">
             <InitialsAvatar name={title} tone="surface" size="xl" />
