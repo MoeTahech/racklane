@@ -381,8 +381,8 @@ admin pages, a plan or hours editor, new dependencies, and checking previews wit
 - **A plan the builder can't reach.** If plans are switched off so that the only plan for two people differs from the
   start choice (one person, gym floor) in both people and classes, both ways to it are disabled and its price never
   shows. The seeded plans don't have this. A future plan editor has to handle it.
-- **Printed pages repeat the header.** The fixed bar and the "Skip to content" link are on every printed page, over
-  the text there.
+- **Printed pages repeat the header.** The fixed bar is on every printed page, over the text there. The "Skip to
+  content" link isn't printed.
 
 ## Risks
 
