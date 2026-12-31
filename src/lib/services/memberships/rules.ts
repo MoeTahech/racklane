@@ -383,6 +383,25 @@ export function computePeriod(plan: PeriodPlan, start: Date, clock: GymClock): P
   }
 }
 
+// ─── Payment totals ──────────────────────────────────────────────────────────
+
+/**
+ * Each amount's part of their sum in whole percents that add up to 100. Rounded down, then the percents still missing go
+ * one each to the largest remainders, the first of equal ones; an amount of 0 has none, so it stays at 0. All 0 when the sum is.
+ */
+export function wholePercents(amounts: readonly number[]): number[] {
+  if (amounts.some((amount) => !Number.isSafeInteger(amount * 100) || amount < 0)) throw new RangeError(`Not whole amounts from 0: ${amounts.join(", ")}`);
+  const sum = amounts.reduce((total, amount) => total + amount, 0);
+  if (sum === 0) return amounts.map(() => 0);
+
+  const remainders = amounts.map((amount) => (amount * 100) % sum);
+  const percents = amounts.map((amount, index) => (amount * 100 - remainders[index]) / sum);
+  const missing = 100 - percents.reduce((total, percent) => total + percent, 0);
+  const largestFirst = amounts.map((_, index) => index).sort((a, b) => remainders[b] - remainders[a] || a - b);
+  for (const index of largestFirst.slice(0, missing)) percents[index] += 1;
+  return percents;
+}
+
 // ─── Receipts ────────────────────────────────────────────────────────────────
 
 /** Payment statuses that collected money, and so have a receipt; pending and failed payments never did. */

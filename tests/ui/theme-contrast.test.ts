@@ -67,6 +67,18 @@ const PAIRS: [string, string, number][] = [
   // The progress bar against its track.
   ["primary", "border", NON_TEXT],
   ["muted-foreground", "border", NON_TEXT],
+  // The payments panel: its text, the outline of the chosen box, and each method's colour in a box and in the bar.
+  ["foreground", "panel", TEXT],
+  ["muted-foreground", "panel", TEXT],
+  ["link", "panel", TEXT],
+  ["link-hover", "panel", TEXT],
+  ["primary", "card", NON_TEXT],
+  ["primary", "panel", NON_TEXT],
+  ["ring", "panel", NON_TEXT],
+  ...["cash", "whish", "omt", "bank", "card", "other"].flatMap((method): [string, string, number][] => [
+    [`method-${method}`, "card", NON_TEXT],
+    [`method-${method}`, "panel", NON_TEXT],
+  ]),
   // The membership card, at the lightest end of its gradient. Its lanes are dimmed where text can be.
   ["foreground", "pass-warm-1", TEXT],
   ["foreground", "pass-cold-1", TEXT],

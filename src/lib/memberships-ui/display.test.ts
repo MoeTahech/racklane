@@ -31,6 +31,11 @@ import {
   pastPeriodText,
   paidText,
   paymentCoversText,
+  keptFromText,
+  noPaymentsText,
+  notCountedText,
+  paidAtText,
+  paymentDaysTitle,
   paymentRangeText,
   periodEndParts,
   periodProgress,
@@ -568,6 +573,79 @@ describe("paymentRangeText", () => {
     [null, null, "All days"],
   ])("%s to %s → %s", (from, to, expected) => {
     expect(paymentRangeText({ from, to })).toBe(expected);
+  });
+});
+
+describe("paymentDaysTitle", () => {
+  // 1 January 2027, 00:30 in Beirut, while it is still 2026 in UTC.
+  const newYear = new Date("2026-12-31T22:30:00.000Z");
+  const lateDecember = new Date("2026-12-31T12:00:00.000Z");
+
+  it.each([
+    ["2026-12-25", "2026-12-31", "25 to 31 December"],
+    ["2026-11-28", "2026-12-04", "28 November to 4 December"],
+    ["2026-12-31", "2026-12-31", "Thursday 31 December"],
+    ["2025-12-25", "2025-12-31", "25 to 31 Dec 2025"],
+    ["2025-12-31", "2026-01-02", "31 Dec 2025 to 2 Jan 2026"],
+    ["2026-12-01", null, "From 1 Dec 2026"],
+    [null, "2026-12-30", "Up to 30 Dec 2026"],
+    [null, null, "All days"],
+  ])("%s to %s → %s", (from, to, expected) => {
+    expect(paymentDaysTitle({ from, to }, TZ, lateDecember)).toBe(expected);
+  });
+
+  it("goes by the year at the gym", () => {
+    expect(paymentDaysTitle({ from: "2026-12-26", to: "2027-01-01" }, TZ, newYear)).toBe("26 Dec 2026 to 1 Jan 2027");
+    expect(paymentDaysTitle({ from: "2027-01-01", to: "2027-01-01" }, TZ, newYear)).toBe("Friday 1 January");
+  });
+});
+
+describe("keptFromText and notCountedText", () => {
+  it.each([
+    [14, false, "kept from 14 payments"],
+    [1, false, "kept from 1 payment"],
+    [0, false, "no payments"],
+    [2, true, "from 2 matching payments"],
+    [1, true, "from 1 matching payment"],
+    [0, true, "no matching payments"],
+  ])("%i payments, searched %s → %s", (count, searched, expected) => {
+    expect(keptFromText(count, searched)).toBe(expected);
+  });
+
+  it.each([
+    [0, null, null],
+    [1, null, "1 voided or unpaid payment doesn't count"],
+    [3, null, "3 voided or unpaid payments don't count"],
+    [3, "Voided", "Voided payments don't count"],
+    [0, "Voided", null],
+  ])("%i not counted, status %s → %s", (notCounted, status, expected) => {
+    expect(notCountedText(notCounted, status)).toBe(expected);
+  });
+});
+
+describe("noPaymentsText", () => {
+  it.each([
+    ["CASH", null, "", "No payments in cash"],
+    ["WHISH", "Partly refunded", "", "No partly refunded payments by Whish"],
+    ["OMT", null, "maya", "No payments by OMT match “maya”"],
+    ["BANK_TRANSFER", "Voided", "maya", "No voided payments by bank transfer match “maya”"],
+    ["STRIPE", null, "", "No payments by card"],
+    ["OTHER", null, "", "No payments by another method"],
+  ] as const)("%s, status %s, search %j → %s", (method, status, query, expected) => {
+    expect(noPaymentsText({ method, status, query })).toBe(expected);
+  });
+});
+
+describe("paidAtText", () => {
+  const now = new Date("2026-12-31T12:00:00.000Z");
+
+  it.each([
+    ["2026-12-31T11:19:00.000Z", "31 Dec, 13:19"],
+    ["2026-12-30T22:05:00.000Z", "31 Dec, 00:05"],
+    ["2026-01-01T09:00:00.000Z", "1 Jan, 11:00"],
+    ["2025-12-31T09:00:00.000Z", "31 Dec 2025, 11:00"],
+  ])("%s → %s", (paidAt, expected) => {
+    expect(paidAtText(new Date(paidAt), TZ, now)).toBe(expected);
   });
 });
 

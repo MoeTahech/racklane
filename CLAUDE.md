@@ -266,8 +266,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `queries.ts` read models for pages: member (`getMyMemberships`, `getMyTrialEligibility`,
   `listJoinablePlans`) and admin (`listMembers`, `getMemberDetail`, `listMemberships`,
   `listPendingFreezes` (`limit`, and the `total`) and `countPendingFreezes`, which share `pendingFreezesWhere`, so the menu's
-  count and the queue never disagree; for the Today page `listMembershipsToExtend`, `listNewWithoutMembership`, `getTakenToday`
-  (at most `TODAY_LIST_LIMIT` rows, with the total) and `getGymMoment`; `getMembershipDetail(id, { auditPage })`, whose audit trail is
+  count and the queue never disagree; for the Today page `listMembershipsToExtend`, `listNewWithoutMembership`
+  (at most `TODAY_LIST_LIMIT` rows, with the total), `getTakenToday` (totals only) and `getGymMoment`; `getMembershipDetail(id, { auditPage })`, whose audit trail is
   paged by `AUDIT_PAGE_SIZE` (50; `?auditPage=` on the page) and never cut off; `listPayments`). Each calls `requireUser`/
   `requireRole("ADMIN")` first, works out display status from stored dates via the rules (SQL
   status filters mirror `effectiveStatus`), never writes, and returns the gym `timeZone`.
@@ -283,8 +283,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `searchMembers` for Today (`TODAY_SEARCH_LIMIT` rows and the total). Counts, pages and totals follow it. **An empty search adds no user filter to
   memberships and payments:** `userSearchWhere("")` leaves out anonymized people, whose memberships and payments still count.
   `listPayments` takes `?range=` (`PAYMENT_RANGES`; `week`, the last 7 local days, is the default) or typed `from`/`to`, which win (`dates`);
-  pending and failed payments have no paid date, so only `all` holds them. Its totals per currency list what each method kept, and the
-  methods add up to the net. `getMemberDetail` lists what runs first (`past` null), the gym membership before packs; its and the
+  pending and failed payments have no paid date, so only `all` holds them. **Its totals follow every filter but the method,** which changes only
+  the list, its `total` and its pages. Per currency they list each method's net, count and share, in the order of `PAYMENT_METHODS`: the methods add up to
+  the net and the shares to 100 (`wholePercents` in `rules.ts`). There is always one currency at least, the chosen method is in it even at 0, and
+  `notCounted` is how many matching payments are voided, pending or failed. `getMemberDetail` lists what runs first (`past` null), the gym membership before packs; its and the
   membership's `getsEmail` (`notificationRecipient`) decides whether a payment form promises a receipt.
   `getPaymentCurrency(paymentId)` (admin) gives the refund action a payment's currency; the form
   never sends it. `getPaymentReceipt(paymentId)` (payer or admin) backs `/receipts/[paymentId]`: null,
@@ -509,7 +511,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`zonedParts`, `zonedToInstant`, `addDaysZoned`, `addMonthsZoned`, `startOfZonedDay`,
   `localMinutes`, `localElapsedMs`, `formatLocal`, `formatLocalTime`). Calendar-date math on a
   `LocalDate`: `addDaysToDate`, `addMonthsToDate` (clamped), `localDaysBetween`, `localDateOf`
-  (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges), `formatLocalDateInWords` ("Monday 18 January"). New code does no ad-hoc offset
+  (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges), `formatLocalDateInWords` ("Monday 18 January"), `formatLocalDayMonth` ("18 January"). New code does no ad-hoc offset
   arithmetic and builds no own `Intl.DateTimeFormat`. DST gaps resolve forward, overlaps
   to the earlier instant.
 - UI: design tokens in `src/app/globals.css`: one dark look in `:root` (plan `docs/plans/app-look.md`), no
@@ -525,9 +527,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   **The admin area is compact** (`data-compact` on `AdminArea`): the shared components carry its smaller sizes as `compact:` classes (`compact-row:`
   for buttons and fields in a list row or a filter form), so other pages keep theirs. Heights of controls are `compact:pointer-fine:`, so touch
   sizes stay; a size that has a `md:` twin needs a `compact:md:` one too. Dialogs, panels and menus are portals, outside it. Admin pages
-  space their parts with `PageParts`, `PageSections` and `PageColumns` (`page-parts.tsx`), never with own gaps. A container's upper limit
+  space their parts with `PageParts`, `PageSections`, `PageColumns` (`wideAside` for a column that holds lists) and `ListWithPanel` (a list with a
+  panel on its right, above it where the list would get too narrow and on paper; a link in place of its rows is a `ListLink`, which moves the focus
+  to the list's place before it goes away; `page-parts.tsx`), never with own gaps. A container's upper limit
   is written `@max-2xl/name:`; `max-@2xl/name:` makes no CSS.
-  Orange also marks what waits for the admin (`CountChip` with `waiting`).
+  Orange also marks what waits for the admin (`CountChip` with `waiting`). `panel` is the raised panel of `PaymentsPanel`; a `method-*` colour
+  belongs to its payment method, whatever it kept, always beside the name (3:1 on `card` and `panel`, tested).
   `border-strong` is only the outline button's edge (panels and rows keep `border`,
   controls use `input`). `header-*` tokens style the header; `primary` on `header` is a tested
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
@@ -587,11 +592,13 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
-  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`; `headless` keeps the header row for screen readers only), `RowButtons` (a row's
+  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`, or from 46rem with `"46rem"`; `headless` keeps the header row for screen readers only), `RowButtons` (a row's
   buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, linked name, a
   second line, `phoneDetail` for phones, `narrowDetail` for a table without its `wideOnly` columns, `highlight` for the searched text, which also keeps a matching email on
   phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
-  `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (`path` is the list, `keep` its filters, `found` the result in words from `foundText`), side by side in a `ListToolbar`; build their addresses with
+  `PaymentsPanel` (what was kept, per currency: the amount, a decorative bar and a box per method, each a link to its payments; on Payments and Today),
+  `FilterChips` (a list's filters as links, with counts where they help; `after` puts a `FilterSelect` in the same row: a select that goes to the chosen
+  option's address at once, so it needs the script; a choice made before it loaded is applied then) and `SearchForm` (`path` is the list, `keep` its filters, `found` the result in words from `foundText`), side by side in a `ListToolbar`; build their addresses with
   `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `SearchForm` is a GET form without a button that searches while typing, 250 ms after the
   last key, with `router.replace`. **Typing is never interrupted:** the field is uncontrolled and owns its text, so never give it a `value` or a `key` that follows the
   address, and keep it at one place in the tree whatever the list shows. The rules are in `LiveSearch` (`src/lib/forms/live-search.ts`, no DOM, tested with fake timers):

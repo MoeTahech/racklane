@@ -25,9 +25,17 @@ export type DataTableColumn<T> = {
    * after the other), or `hidden`, when the growing column says it there in its own words. Otherwise it gets its own line.
    */
   stacked?: "end" | "hidden";
-  /** Shown only in a table at least 56rem wide. In a narrower one, and while stacked, the growing column says it. */
-  wideOnly?: boolean;
+  /**
+   * Shown only in a table at least 56rem wide, or 46rem for a column that fits sooner. In a narrower one, and while stacked,
+   * the growing column says it.
+   */
+  wideOnly?: boolean | "46rem";
 };
+
+function wideOnlyClass(wideOnly: DataTableColumn<unknown>["wideOnly"]): string | false {
+  if (!wideOnly) return false;
+  return wideOnly === "46rem" ? "hidden @min-[46rem]/data-table:table-cell" : "hidden @4xl/data-table:table-cell";
+}
 
 export type DataTableLook = "cards" | "rows";
 
@@ -83,7 +91,7 @@ export function DataTable<T>({
                   className={cn(
                     "h-12 px-5 text-left align-middle text-sm font-semibold whitespace-nowrap text-muted-foreground compact:h-8.5 compact:px-4 compact:text-[0.8125rem]",
                     column.align === "end" && "text-right",
-                    column.wideOnly && "hidden @4xl/data-table:table-cell",
+                    wideOnlyClass(column.wideOnly),
                   )}
                 >
                   {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
@@ -117,7 +125,7 @@ function DataTableCell<T>({ column, row, look }: { column: DataTableColumn<T>; r
     <td
       role="cell"
       className={cn(
-        column.wideOnly ? "hidden @4xl/data-table:table-cell" : "block @2xl/data-table:table-cell",
+        wideOnlyClass(column.wideOnly) || "block @2xl/data-table:table-cell",
         // As a table cell the height is a minimum.
         "min-w-0 @2xl/data-table:px-5 @2xl/data-table:py-3.5 @2xl/data-table:align-middle compact:@2xl/data-table:h-13 compact:@2xl/data-table:px-4 compact:@2xl/data-table:py-1.25 compact:@2xl/data-table:leading-[1.3]",
         look === "rows" && (column.grow ? "flex-1" : column.stacked === "end" ? "flex-none" : "basis-full"),

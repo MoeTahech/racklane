@@ -8,7 +8,7 @@ import { ENDING_TITLE, EndingSoon } from "./ending-soon";
 import { FindMember, isSearching } from "./find-member";
 import { FREEZES_TITLE, FreezeRequests } from "./freeze-requests";
 import { NEW_MEMBERS_TITLE, NewMembers } from "./new-members";
-import { TakenToday, TakenTodayFallback } from "./taken-today";
+import { TAKEN_TITLE, TakenToday } from "./taken-today";
 import { TodayDate } from "./today-date";
 import { TodaySectionFallback } from "./today-section";
 
@@ -21,10 +21,16 @@ async function TodayLists({ searchParams }: { searchParams: SearchParams }) {
   if (await isSearching(searchParams)) return null;
   return (
     <PageColumns
+      wideAside
       aside={
-        <Suspense fallback={<TakenTodayFallback />}>
-          <TakenToday />
-        </Suspense>
+        <>
+          <Suspense fallback={<TodaySectionFallback title={TAKEN_TITLE} />}>
+            <TakenToday />
+          </Suspense>
+          <Suspense fallback={<TodaySectionFallback title={NEW_MEMBERS_TITLE} />}>
+            <NewMembers />
+          </Suspense>
+        </>
       }
     >
       <Suspense fallback={<TodaySectionFallback title={FREEZES_TITLE} />}>
@@ -32,9 +38,6 @@ async function TodayLists({ searchParams }: { searchParams: SearchParams }) {
       </Suspense>
       <Suspense fallback={<TodaySectionFallback title={ENDING_TITLE} />}>
         <EndingSoon />
-      </Suspense>
-      <Suspense fallback={<TodaySectionFallback title={NEW_MEMBERS_TITLE} />}>
-        <NewMembers />
       </Suspense>
     </PageColumns>
   );

@@ -402,7 +402,7 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   each request's reason category; approve, or reject with an optional reason the member sees),
   front-desk memberships of recurring gym plans that end within 7 days (soonest first, "Extend,
   $x"), members who joined in the last 14 days and never had a membership (newest first), and what
-  was taken today (kept after refunds, by method, and the latest payments). Each list shows five
+  was taken today (kept after refunds, by method; each method leads to its payments). Each list shows five
   and says how many there are, with a link to the rest. Each part loads on its own, so one that
   can't be loaded says so and the others work.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
@@ -431,8 +431,11 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   on a page load, not while the admin only navigates (no polling).
 - **Admin Payments** (`/admin/payments`): the payments of the last 7 days, today, this
   month, any days chosen, or all of them (whole local days, inclusive), narrowed by method,
-  status and a search for the member, with totals per currency (kept after refunds, then per method, count, taken,
-  refunded) over all payments matching the filters, not just the page. Totals exclude
+  status and a search for the member, with a panel beside them that totals, per
+  currency, what was kept after refunds and what went back, then each method's amount, number of
+  payments and share (whole percents that add up to 100). The totals cover all payments matching
+  the dates, status and search, not just the page, and never follow the method: choosing one in
+  the panel narrows only the list. Totals exclude
   voided, pending, and failed payments. Disputed payments are counted for now; the Stripe
   milestone revisits that.
 - **Confirmations.** These actions ask in a dialog: void (reason required), refund (amount

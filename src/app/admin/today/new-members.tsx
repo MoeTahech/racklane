@@ -12,7 +12,7 @@ import { listNewWithoutMembership } from "@/lib/services/memberships/queries";
 import { localDateOf } from "@/lib/time";
 import { PartUnavailable, TodayRows, TodaySection } from "./today-section";
 
-export const NEW_MEMBERS_TITLE = "New, without a membership";
+export const NEW_MEMBERS_TITLE = "New, no membership";
 
 /** People who signed up lately and have nothing yet: newest first, each with the way to their page. */
 export async function NewMembers() {

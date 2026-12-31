@@ -44,6 +44,7 @@ import {
   RECEIPT_PAYMENT_STATUSES,
   remainingUsableDays,
   runningFreezeEnd,
+  wholePercents,
   type FreezeWindow,
   type GymClock,
   type MembershipState,
@@ -64,7 +65,8 @@ export type MemberFilter = (typeof MEMBER_FILTERS)[number];
 export const MEMBERSHIP_FILTERS = ["running", "ending", "past_due", "frozen", "ended"] as const;
 export type MembershipFilter = (typeof MEMBERSHIP_FILTERS)[number];
 export const MEMBERSHIP_SOURCES = ["MANUAL", "TRIAL", "STRIPE"] as const satisfies readonly MembershipSource[];
-export const PAYMENT_METHODS = ["CASH", "WHISH", "OMT", "BANK_TRANSFER", "OTHER", "STRIPE"] as const satisfies readonly PaymentMethod[];
+/** In the order the totals show them, whatever each one kept, so a method always has the same place. */
+export const PAYMENT_METHODS = ["CASH", "WHISH", "OMT", "BANK_TRANSFER", "STRIPE", "OTHER"] as const satisfies readonly PaymentMethod[];
 export const PAYMENT_STATUSES = [
   "SUCCEEDED",
   "PARTIALLY_REFUNDED",
@@ -1676,6 +1678,14 @@ export type PaymentListFilters = {
   query: string;
 };
 
+export type MethodTotals = {
+  method: PaymentMethod;
+  netCents: number;
+  count: number;
+  /** Its part of the currency's `netCents` in whole percents, which add up to 100 (`wholePercents`). */
+  share: number;
+};
+
 /** Per currency: taken, refunded, and kept (`net`); voided, pending, and failed payments excluded. */
 export type PaymentTotals = {
   currency: string;
@@ -1683,9 +1693,15 @@ export type PaymentTotals = {
   refundedCents: number;
   netCents: number;
   count: number;
-  /** What each method kept, the largest first. They add up to `netCents`. */
-  methods: { method: PaymentMethod; netCents: number }[];
+  /**
+   * What each method with payments kept, in the order of `PAYMENT_METHODS`; their amounts and counts add up to the
+   * currency's. The chosen method is in it without payments too, so that it can be let go again.
+   */
+  methods: MethodTotals[];
 };
+
+/** What the totals are in when no payment says so; the schema's default. */
+const DEFAULT_CURRENCY = "usd";
 
 function localDayStart(isoDate: string, timeZone: string, offsetDays = 0): Date {
   const [year, month, day] = isoDate.split("-").map(Number);
@@ -1705,32 +1721,44 @@ function paymentRangeDays(
   return { range, from: isoDate(first), to: isoDate(today) };
 }
 
-/** Counted payments summed per currency, and within it per method. */
-async function paymentTotals(where: Prisma.PaymentWhereInput): Promise<PaymentTotals[]> {
-  const sums = await db.payment.groupBy({
-    by: ["currency", "method"],
-    where: { AND: [where, { status: { notIn: UNCOLLECTED_PAYMENT_STATUSES } }] },
-    orderBy: [{ currency: "asc" }, { method: "asc" }],
+/**
+ * The payments that match `where` summed per currency, and within it per method: one entry at least, with nothing in it when
+ * nothing counts. `notCounted` is how many matching payments are voided, pending or failed.
+ */
+async function paymentTotals(
+  where: Prisma.PaymentWhereInput,
+  chosen: PaymentMethod | null = null,
+): Promise<{ totals: PaymentTotals[]; notCounted: number }> {
+  const groups = await db.payment.groupBy({
+    by: ["currency", "method", "status"],
+    where,
+    orderBy: [{ currency: "asc" }, { method: "asc" }, { status: "asc" }],
     _sum: { amountCents: true, amountRefundedCents: true },
     _count: { _all: true },
   });
-  const byCurrency = new Map<string, PaymentTotals>();
-  for (const { currency, method, _sum, _count } of sums) {
-    const totals = byCurrency.get(currency) ?? { currency, grossCents: 0, refundedCents: 0, netCents: 0, count: 0, methods: [] };
-    const grossCents = _sum.amountCents ?? 0;
-    const refundedCents = _sum.amountRefundedCents ?? 0;
-    totals.grossCents += grossCents;
-    totals.refundedCents += refundedCents;
-    totals.netCents += grossCents - refundedCents;
-    totals.count += _count._all;
-    totals.methods.push({ method, netCents: grossCents - refundedCents });
-    byCurrency.set(currency, totals);
-  }
-  return [...byCurrency.values()].map((totals) => ({ ...totals, methods: totals.methods.toSorted((a, b) => b.netCents - a.netCents) }));
+  const counted = groups.filter(({ status }) => !UNCOLLECTED_PAYMENT_STATUSES.includes(status));
+  const currencies = [...new Set((counted.length > 0 ? counted : groups.slice(0, 1)).map(({ currency }) => currency))];
+
+  const totals = (currencies.length > 0 ? currencies : [DEFAULT_CURRENCY]).map((currency): PaymentTotals => {
+    const sumOf = (rows: typeof counted) => {
+      const grossCents = rows.reduce((sum, { _sum }) => sum + (_sum.amountCents ?? 0), 0);
+      const refundedCents = rows.reduce((sum, { _sum }) => sum + (_sum.amountRefundedCents ?? 0), 0);
+      return { grossCents, refundedCents, netCents: grossCents - refundedCents, count: rows.reduce((sum, { _count }) => sum + _count._all, 0) };
+    };
+    const rows = counted.filter((row) => row.currency === currency);
+    const methods = PAYMENT_METHODS.map((method) => {
+      const { netCents, count } = sumOf(rows.filter((row) => row.method === method));
+      return { method, netCents, count };
+    }).filter(({ method, count }) => count > 0 || method === chosen);
+    const shares = wholePercents(methods.map(({ netCents }) => netCents));
+    return { currency, ...sumOf(rows), methods: methods.map((entry, index) => ({ ...entry, share: shares[index] })) };
+  });
+  return { totals, notCounted: groups.reduce((sum, { _count }) => sum + _count._all, 0) - totals.reduce((sum, { count }) => sum + count, 0) };
 }
 
 /**
- * Payments filtered by paid date, method, status and member, with totals over all matching payments. Ranges are whole
+ * Payments filtered by paid date, method, status and member. The totals, and `notCounted` beside them, follow everything
+ * but the method, since that is chosen among them: it changes the list, its `total` and its pages only. Ranges are whole
  * local days. A payment that isn't paid yet has no paid date, so only `all` lists it. Without a search the members don't
  * matter: `userSearchWhere` leaves out anonymized people, whose payments still count.
  */
@@ -1740,8 +1768,10 @@ export async function listPayments(params: unknown): Promise<{
   page: number;
   pageCount: number;
   totals: PaymentTotals[];
+  notCounted: number;
   filters: PaymentListFilters;
   timeZone: string;
+  now: Date;
 }> {
   await requireRole("ADMIN");
   const { method, status, page, q, ...asked } = paymentListQuery.parse(params ?? {});
@@ -1754,14 +1784,14 @@ export async function listPayments(params: unknown): Promise<{
     ...(from ? { gte: localDayStart(from, timeZone) } : {}),
     ...(to ? { lt: localDayStart(to, timeZone, 1) } : {}),
   };
-  const where: Prisma.PaymentWhereInput = {
-    ...(method ? { method } : {}),
+  const ofAnyMethod: Prisma.PaymentWhereInput = {
     ...(status ? { status } : {}),
     ...(from || to ? { paidAt } : {}),
     ...(query ? { user: userSearchWhere(query) } : {}),
   };
+  const where: Prisma.PaymentWhereInput = { ...ofAnyMethod, ...(method ? { method } : {}) };
 
-  const [rows, total, totals] = await Promise.all([
+  const [rows, total, { totals, notCounted }] = await Promise.all([
     db.payment.findMany({
       where,
       orderBy: [...PAYMENT_LIST_ORDER],
@@ -1770,7 +1800,7 @@ export async function listPayments(params: unknown): Promise<{
       select: adminPaymentListSelect,
     }),
     db.payment.count({ where }),
-    paymentTotals(where),
+    paymentTotals(ofAnyMethod, method),
   ]);
 
   return {
@@ -1779,23 +1809,18 @@ export async function listPayments(params: unknown): Promise<{
     page,
     pageCount: pageCount(total),
     totals,
+    notCounted,
     filters: { range, method: method ?? null, status: status ?? null, from, to, query },
     timeZone,
+    now,
   };
 }
 
-/** What was paid on the current local day: the same totals as `listPayments`, and the latest payments they count. */
-export async function getTakenToday(): Promise<{ totals: PaymentTotals[]; latest: AdminPaymentListItem[] }> {
+/** What was paid on the current local day: the same totals as `listPayments`, and how many payments they count together. */
+export async function getTakenToday(): Promise<{ totals: PaymentTotals[]; count: number }> {
   await requireRole("ADMIN");
   const { timeZone } = await getGymClock(db);
   const today = isoDate(localDateOf(new Date(), timeZone));
-  const where: Prisma.PaymentWhereInput = {
-    paidAt: { gte: localDayStart(today, timeZone), lt: localDayStart(today, timeZone, 1) },
-    status: { notIn: UNCOLLECTED_PAYMENT_STATUSES },
-  };
-  const [totals, latest] = await Promise.all([
-    paymentTotals(where),
-    db.payment.findMany({ where, orderBy: [...PAYMENT_LIST_ORDER], take: TODAY_LIST_LIMIT, select: adminPaymentListSelect }),
-  ]);
-  return { totals, latest: latest.map(toAdminPaymentListItem) };
+  const { totals } = await paymentTotals({ paidAt: { gte: localDayStart(today, timeZone), lt: localDayStart(today, timeZone, 1) } });
+  return { totals, count: totals.reduce((sum, { count }) => sum + count, 0) };
 }

@@ -124,6 +124,8 @@
  * WCAG AA contrast by tests/ui/theme-contrast.test.ts; keep values as 6-digit hex.
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate: a bright
  * `status-*` label asks for a look, a grey one is fine or over, and `-sign` colours the sign in front.
+ * `panel` is the raised panel the payment methods' boxes lie on. A `method-*` colour belongs to its method, whatever it
+ * kept; they stay apart with colour blindness, and a name always stands beside them.
  * `pass-*` is the membership card (`PassCard`): its gradient, warm or cold, and what is on it.
  * `landing-*` is for the landing page only. `landing-photo` is the lightest grey allowed behind small
  * text on a photo, `landing-title-photo` behind large titles.
@@ -186,6 +188,14 @@
   --status-refunded: #2c2c33;
   --status-refunded-foreground: #d6d6dc;
   --status-refunded-sign: #c4c4cb;
+
+  --panel: #26262c;
+  --method-cash: #fa662a;
+  --method-whish: #3987e5;
+  --method-omt: #d55181;
+  --method-bank: #c98500;
+  --method-card: #199e70;
+  --method-other: #8a8a95;
 
   --pass-warm-1: #7a2410;
   --pass-warm-2: #451819;
@@ -298,6 +308,13 @@
   --color-status-refunded: var(--status-refunded);
   --color-status-refunded-foreground: var(--status-refunded-foreground);
   --color-status-refunded-sign: var(--status-refunded-sign);
+  --color-panel: var(--panel);
+  --color-method-cash: var(--method-cash);
+  --color-method-whish: var(--method-whish);
+  --color-method-omt: var(--method-omt);
+  --color-method-bank: var(--method-bank);
+  --color-method-card: var(--method-card);
+  --color-method-other: var(--method-other);
   --color-pass-warm-1: var(--pass-warm-1);
   --color-pass-warm-2: var(--pass-warm-2);
   --color-pass-warm-3: var(--pass-warm-3);
@@ -383,6 +400,7 @@
     --status-refunded: #ffffff;
     --status-refunded-foreground: #111113;
     --status-refunded-sign: #52525b;
+    --panel: #ffffff;
     --pass-warm-1: #ffffff;
     --pass-warm-2: #ffffff;
     --pass-warm-3: #ffffff;

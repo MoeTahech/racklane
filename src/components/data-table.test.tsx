@@ -146,6 +146,16 @@ describe("DataTable with the rows look", () => {
     }
   });
 
+  it("shows a column that fits sooner from 46rem on, header and cell alike", () => {
+    const wide = renderMarkup(
+      <DataTable label="Invites" look="rows" rows={ROWS} rowKey={(r) => r.id} columns={[COLUMNS[0], { ...COLUMNS[1], wideOnly: "46rem" }]} />,
+    );
+    for (const cell of [findAll(wide, byTag("th"))[1], elements(elements(find(wide, byTag("tbody"))!)[0])[1]]) {
+      expect(classesOf(cell)).toEqual(expect.arrayContaining(["hidden", "@min-[46rem]/data-table:table-cell"]));
+      expect(classesOf(cell)).not.toContain("@2xl/data-table:table-cell");
+    }
+  });
+
   it("shows no labels above the values", () => {
     expect(findAll(row, byAttr("aria-hidden", "true"))).toEqual([]);
   });

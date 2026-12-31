@@ -881,6 +881,9 @@ describe("listNewWithoutMembership", () => {
   });
 });
 
+/** The totals when no payment counts. */
+const NOTHING_KEPT = { currency: "usd", grossCents: 0, refundedCents: 0, netCents: 0, count: 0, methods: [] };
+
 describe("getTakenToday", () => {
   it("counts the local day only, with the same totals as the payments page for today", async () => {
     const admin = await createUser({ role: "ADMIN" });
@@ -899,36 +902,36 @@ describe("getTakenToday", () => {
 
     signInAs(admin);
     const taken = await getTakenToday();
-    expect(taken.latest.map((p) => p.id)).toEqual([refunded, early.paymentId]);
-    expect(taken.totals).toEqual([
-      {
-        currency: "usd",
-        grossCents: 6000,
-        refundedCents: 500,
-        netCents: 5500,
-        count: 2,
-        methods: [
-          { method: "CASH", netCents: 3000 },
-          { method: "WHISH", netCents: 2500 },
-        ],
-      },
-    ]);
+    expect(taken).toEqual({
+      count: 2,
+      totals: [
+        {
+          currency: "usd",
+          grossCents: 6000,
+          refundedCents: 500,
+          netCents: 5500,
+          count: 2,
+          methods: [
+            { method: "CASH", netCents: 3000, count: 1, share: 55 },
+            { method: "WHISH", netCents: 2500, count: 1, share: 45 },
+          ],
+        },
+      ],
+    });
     expect(taken.totals).toEqual((await listPayments({ range: "today" })).totals);
   });
 
-  it("shows the latest few, and nothing on a day without payments", async () => {
+  it("has nothing on a day without payments, and counts those of every currency together", async () => {
     const admin = await createUser({ role: "ADMIN" });
     signInAs(admin);
-    expect(await getTakenToday()).toEqual({ totals: [], latest: [] });
+    expect(await getTakenToday()).toEqual({ totals: [NOTHING_KEPT], count: 0 });
 
-    const ids: string[] = [];
-    for (let i = 0; i < TODAY_LIST_LIMIT + 1; i++) {
-      vi.setSystemTime(at(i * 60_000));
-      ids.unshift((await manualMembership({ admin })).paymentId);
-    }
+    await manualMembership({ admin });
+    await manualMembership({ admin });
+    await manualMembership({ admin, plan: await createPlan({ priceCents: 2500, currency: "eur" }) });
     const taken = await getTakenToday();
-    expect(taken.latest.map((p) => p.id)).toEqual(ids.slice(0, TODAY_LIST_LIMIT));
-    expect(taken.totals[0].count).toBe(TODAY_LIST_LIMIT + 1);
+    expect(taken.totals.map(({ currency, count }) => [currency, count])).toEqual([["eur", 1], ["usd", 2]]);
+    expect(taken.count).toBe(3);
   });
 });
 
@@ -1561,31 +1564,82 @@ describe("listPayments", () => {
     signInAs(admin);
     const all = await listPayments({});
     expect(all.total).toBe(4);
-    expect(all.totals).toEqual([
-      { currency: "eur", grossCents: 2500, refundedCents: 0, netCents: 2500, count: 1, methods: [{ method: "CASH", netCents: 2500 }] },
-      {
-        currency: "usd",
-        grossCents: 6000,
-        refundedCents: 500,
-        netCents: 5500,
-        count: 2,
-        methods: [
-          { method: "CASH", netCents: 3000 },
-          { method: "WHISH", netCents: 2500 },
-        ],
-      },
-    ]);
+    const eurCash = { method: "CASH", netCents: 2500, count: 1, share: 100 };
+    const eurTotals = { currency: "eur", grossCents: 2500, refundedCents: 0, netCents: 2500, count: 1, methods: [eurCash] };
+    const usdTotals = {
+      currency: "usd",
+      grossCents: 6000,
+      refundedCents: 500,
+      netCents: 5500,
+      count: 2,
+      methods: [
+        { method: "CASH", netCents: 3000, count: 1, share: 55 },
+        { method: "WHISH", netCents: 2500, count: 1, share: 45 },
+      ],
+    };
+    expect(all.totals).toEqual([eurTotals, usdTotals]);
+    expect(all.notCounted).toBe(1);
 
+    // The other currency has nothing by the chosen method, and says so instead of leaving the choice out.
     const whish = await listPayments({ method: "WHISH" });
     expect(whish.payments.map((p) => p.id)).toEqual([refunded]);
+    expect(whish.total).toBe(1);
     expect(whish.totals).toEqual([
-      { currency: "usd", grossCents: 3000, refundedCents: 500, netCents: 2500, count: 1, methods: [{ method: "WHISH", netCents: 2500 }] },
+      { ...eurTotals, methods: [eurCash, { method: "WHISH", netCents: 0, count: 0, share: 0 }] },
+      usdTotals,
     ]);
+    expect(whish.notCounted).toBe(1);
 
     const voidedOnly = await listPayments({ status: "VOIDED" });
     expect(voidedOnly.payments.map((p) => p.id)).toEqual([voided.paymentId]);
-    expect(voidedOnly.totals).toEqual([]);
+    expect(voidedOnly.totals).toEqual([NOTHING_KEPT]);
+    expect(voidedOnly.notCounted).toBe(1);
     expect(all.payments.find((p) => p.id === eur.paymentId)).toMatchObject({ member: { id: eur.member.id }, planName: "Test Plan" });
+  });
+
+  it("changes the list and its pages with the method, never the totals, whatever else is filtered", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createPlan();
+    const maya = await createOwnedMembership(await createUser({ name: "Maya Haddad" }), plan);
+    const omar = await createOwnedMembership(await createUser({ name: "Omar Aziz" }), plan);
+    for (let i = 0; i < 27; i++) await createManualPayment(maya, admin.id, { amountCents: 1000 });
+    await createManualPayment(maya, admin.id, { amountCents: 4500, method: "OTHER" });
+    await createManualPayment(maya, admin.id, { amountCents: 2000, method: "OMT", paidAt: at(-DAY * 20) });
+    await createManualPayment(omar, admin.id, { amountCents: 9000, method: "WHISH" });
+
+    signInAs(admin);
+    for (const [others, kept, counts] of [
+      [{}, 40500, [27, 1, 1]],
+      [{ q: "maya" }, 31500, [27, 1]],
+      [{ q: "maya", range: "all" }, 33500, [27, 1, 1]],
+      [{ status: "SUCCEEDED", range: "today" }, 40500, [27, 1, 1]],
+    ] as const) {
+      const everyMethod = await listPayments(others);
+      const [totals] = everyMethod.totals;
+      expect(totals.netCents).toBe(kept);
+      expect(totals.methods.map(({ count }) => count)).toEqual(counts);
+      expect(totals.methods.reduce((sum, { share }) => sum + share, 0)).toBe(100);
+      for (const { method, count, netCents } of totals.methods) {
+        const list = await listPayments({ ...others, method });
+        expect(list.totals, `${JSON.stringify(others)} ${method}`).toEqual(everyMethod.totals);
+        expect(list.total).toBe(count);
+        expect(list.pageCount).toBe(Math.ceil(count / 25));
+        expect(list.payments.every((payment) => payment.method === method)).toBe(true);
+        if (count <= 25) expect(list.payments.reduce((sum, payment) => sum + payment.amountCents, 0)).toBe(netCents);
+      }
+    }
+
+    // Chosen without payments: the box is there to let it go again, in its own place, also when nothing else is.
+    const none = { netCents: 0, count: 0, share: 0 };
+    const [withBank] = (await listPayments({ method: "BANK_TRANSFER" })).totals;
+    expect(withBank.methods.map(({ method }) => method)).toEqual(["CASH", "WHISH", "BANK_TRANSFER", "OTHER"]);
+    expect(withBank.methods[2]).toEqual({ method: "BANK_TRANSFER", ...none });
+    expect(withBank.netCents).toBe(40500);
+    expect(await listPayments({ method: "OMT", q: "nobody" })).toMatchObject({
+      total: 0,
+      notCounted: 0,
+      totals: [{ ...NOTHING_KEPT, methods: [{ method: "OMT", ...none }] }],
+    });
   });
 
   it("finds a member's payments by name or email, with the totals and the pages of what it found", async () => {
@@ -1611,10 +1665,20 @@ describe("listPayments", () => {
       total: 3,
       pageCount: 1,
       filters: { query: "maya", range: "week" },
-      totals: [{ currency: "usd", netCents: 3400, count: 3, methods: [{ method: "WHISH", netCents: 2000 }, { method: "CASH", netCents: 1400 }] }],
+      totals: [
+        {
+          currency: "usd",
+          netCents: 3400,
+          count: 3,
+          methods: [
+            { method: "CASH", netCents: 1400, count: 2, share: 41 },
+            { method: "WHISH", netCents: 2000, count: 1, share: 59 },
+          ],
+        },
+      ],
     });
     expect(await listPayments({ q: "lea" })).toMatchObject({ total: 26, pageCount: 2, totals: [{ netCents: 2600 }] });
-    expect(await listPayments({ q: "nobody" })).toMatchObject({ payments: [], total: 0, pageCount: 1, totals: [] });
+    expect(await listPayments({ q: "nobody" })).toMatchObject({ payments: [], total: 0, pageCount: 1, totals: [NOTHING_KEPT] });
   });
 
   it("counts what a removed person paid, and only a search leaves it out", async () => {
@@ -1629,7 +1693,7 @@ describe("listPayments", () => {
       expect(list.payments.map((p) => p.id), String(q)).toEqual([payment.id]);
       expect(list).toMatchObject({ total: 1, totals: [{ netCents: 5000 }], filters: { query: "" } });
     }
-    expect(await listPayments({ q: "removed" })).toMatchObject({ payments: [], total: 0, totals: [] });
+    expect(await listPayments({ q: "removed" })).toMatchObject({ payments: [], total: 0, totals: [NOTHING_KEPT] });
   });
 
   it("filters by local paid date in the gym's time zone", async () => {
@@ -1689,14 +1753,26 @@ describe("listPayments", () => {
     await pay({ method: "STRIPE", amountCents: 800, status: "PENDING", paidAt: null });
 
     signInAs(admin);
-    const [totals] = (await listPayments({ range: "all" })).totals;
+    const { totals: all, notCounted, total } = await listPayments({ range: "all" });
+    expect(all).toHaveLength(1);
+    const [totals] = all;
     expect(totals).toMatchObject({ grossCents: 26599, refundedCents: 7500, netCents: 19099, count: 4 });
+    // In the fixed order, not by what they kept. A method that kept nothing stays, with 0%.
     expect(totals.methods).toEqual([
-      { method: "CASH", netCents: 10099 },
-      { method: "OMT", netCents: 9000 },
-      { method: "WHISH", netCents: 0 },
+      { method: "CASH", netCents: 10099, count: 2, share: 53 },
+      { method: "WHISH", netCents: 0, count: 1, share: 0 },
+      { method: "OMT", netCents: 9000, count: 1, share: 47 },
     ]);
     expect(totals.methods.reduce((sum, m) => sum + m.netCents, 0)).toBe(totals.netCents);
+    expect(totals.methods.reduce((sum, m) => sum + m.count, 0)).toBe(totals.count);
+    expect([notCounted, total]).toEqual([3, 7]);
+
+    // A fully refunded payment still counts, a pending one doesn't.
+    expect(await listPayments({ range: "all", status: "REFUNDED" })).toMatchObject({
+      notCounted: 0,
+      totals: [{ grossCents: 3000, refundedCents: 3000, netCents: 0, count: 1, methods: [{ method: "WHISH", share: 0 }] }],
+    });
+    expect(await listPayments({ range: "all", status: "PENDING" })).toMatchObject({ total: 1, notCounted: 1, totals: [NOTHING_KEPT] });
   });
 
   it("works the ranges out in whole local days, right up to midnight", async () => {
@@ -1773,7 +1849,7 @@ describe("listPayments", () => {
 
     const reversed = await listPayments({ from: "2026-12-10", to: "2026-12-01" });
     expect(reversed.payments).toEqual([]);
-    expect(reversed.totals).toEqual([]);
+    expect(reversed.totals).toEqual([NOTHING_KEPT]);
   });
 });
 

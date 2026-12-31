@@ -107,7 +107,7 @@ const PAGES: PageCase[] = [
     name: "payments",
     path: () => "/admin/payments",
     render: () => PaymentsList({ searchParams: Promise.resolve({}) }),
-    marker: (root) => Boolean(find(root, byAttr("aria-label", "Filter payments"))),
+    marker: (root) => Boolean(find(root, byAttr("aria-label", "Filter by days"))),
   },
   {
     name: "trainers",
@@ -543,7 +543,7 @@ describe("admin list filters", () => {
     expect(textOf(renderMarkup(await MembershipsList({ searchParams: Promise.resolve({}) })))).not.toContain("With Paul");
   });
 
-  it("payments: the search, the days and the form keep each other", async () => {
+  it("payments: the search, the days and the method keep each other", async () => {
     const root = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "gina", range: "all", method: "CASH" }) }));
     expect(chipsOf(root, "Filter by days").hrefs[0]).toMatch(/^\/admin\/payments\?q=gina&/);
     expect(chipsOf(root, "Filter by days").hrefs.every((href) => href?.includes("q=gina") && href.includes("method=CASH"))).toBe(true);
@@ -551,10 +551,8 @@ describe("admin list filters", () => {
       ["range", "all"],
       ["method", "CASH"],
     ]);
-    expect(hiddenInputs(root, "Filter payments")).toEqual([
-      ["q", "gina"],
-      ["range", "all"],
-    ]);
+    const boxes = findAll(find(root, byAttr("aria-label", "Totals"))!, byTag("a"));
+    expect(boxes.map((box) => box.attrs.href)).toEqual(["/admin/payments?q=gina&range=all"]);
     expect(marksOf(root)).toEqual(["Gina"]);
   });
 
@@ -575,9 +573,9 @@ describe("admin list filters", () => {
   });
 
   it("payments: a search without payments in the days leads to all of them, and there back to everyone", async () => {
-    const inDays = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "zed", method: "CASH" }) }));
+    const inDays = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "zed", status: "SUCCEEDED" }) }));
     expect(noMatchesOf(inDays)).toEqual([
-      ["No payments by “zed” in these dates.Look in all dates", "/admin/payments?q=zed&range=all&method=CASH"],
+      ["No payments by “zed” in these dates.Look in all dates", "/admin/payments?q=zed&range=all&status=SUCCEEDED"],
     ]);
     const everywhere = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "zed", range: "all" }) }));
     expect(noMatchesOf(everywhere)).toEqual([["No payments by “zed”.Show everyone", "/admin/payments?range=all"]]);
@@ -756,8 +754,8 @@ describe("admin today", () => {
     expect(findAll(root, byTag("h2")).map(textOf)).toEqual([
       "Freeze requests",
       "Ending in the next 7 days",
-      "New, without a membership",
-      "Taken today",
+      "Taken today 1 payment",
+      "New, no membership",
     ]);
   });
 
@@ -771,7 +769,7 @@ describe("admin today", () => {
     expect(marksOf(root)).toEqual(["Gina"]);
 
     for (const q of ["", "  ", ["gina", "omar"]]) {
-      expect(findAll(await visit({ q }), byTag("h2")).map(textOf), String(q)).toContain("Taken today");
+      expect(findAll(await visit({ q }), byTag("h2")).map(textOf), String(q)).toContain("Taken today 1 payment");
     }
   });
 
@@ -830,7 +828,7 @@ describe("admin today", () => {
     for (let i = 0; i < 6; i++) members.push(await createUser({ name: `New ${i}`, createdAt: new Date(Date.now() - i * 60_000) }));
 
     const root = renderMarkup(await NewMembers());
-    expect(textOf(find(root, byTag("h2"))!)).toBe("New, without a membership 6 people");
+    expect(textOf(find(root, byTag("h2"))!)).toBe("New, no membership 6 people");
     const links = findAll(find(root, byAttr("aria-label", "New members without a membership"))!, byTag("a"));
     expect(links.slice(0, 2).map((link) => [textOf(link), link.attrs.href])).toEqual([
       ["New 0", `/admin/members/${members[0].id}`],
@@ -842,18 +840,20 @@ describe("admin today", () => {
 
   it("adds up today's payments by method, with a way to all of them", async () => {
     const root = renderMarkup(await TakenToday());
-    expect(textOf(root)).toContain("$30");
-    expect(textOf(find(root, byTag("dl"))!)).toBe("Cash$30");
-    expect(textOf(find(root, byAttr("aria-label", "Latest payments"))!)).toContain("Gina Guarded");
-    expect(textOf(find(root, byAttr("href", "/admin/payments?range=today"))!)).toBe("See all payments");
+    expect(textOf(find(root, byTag("h2"))!)).toBe("Taken today 1 payment");
+    expect(findAll(root, byTag("a")).map((link) => [textOf(link), link.attrs.href])).toEqual([
+      ["See all", "/admin/payments?range=today"],
+      ["Cash 1 payment $30 100%", "/admin/payments?range=today&method=CASH"],
+    ]);
+    expect(textOf(root)).not.toContain("Gina Guarded");
   });
 
   it("says so when nothing was paid today", async () => {
     await db.payment.deleteMany();
     const root = renderMarkup(await TakenToday());
+    expect(textOf(find(root, byTag("h2"))!)).toBe("Taken today");
     expect(textOf(root)).toContain("No payments yet");
-    expect(find(root, byAttr("aria-label", "Latest payments"))).toBeUndefined();
-    expect(find(root, byAttr("href", "/admin/payments?range=today"))).toBeDefined();
+    expect(find(root, byAttr("data-slot", "currency-totals"))).toBeUndefined();
   });
 
   it.each([
@@ -863,8 +863,11 @@ describe("admin today", () => {
     { part: "payments", model: () => db.payment, log: "[today] payments unavailable" },
   ])("shows the other parts when the $part can't be loaded, and logs no details", async ({ model, log }) => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const broken = vi.spyOn(model() as unknown as { findMany: () => Promise<unknown> }, "findMany");
-    broken.mockRejectedValue(new Error("connection to db.example.test lost"));
+    const lost = new Error("connection to db.example.test lost");
+    const broken =
+      log === "[today] payments unavailable"
+        ? vi.spyOn(db.payment as unknown as { groupBy: () => Promise<unknown> }, "groupBy").mockRejectedValue(lost)
+        : vi.spyOn(model() as unknown as { findMany: () => Promise<unknown> }, "findMany").mockRejectedValue(lost);
     try {
       const root = await visit();
       expect(findAll(root, byTag("h2"))).toHaveLength(4);

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import { FilterChips } from "./filter-chips";
+import { FilterSelect } from "./filter-select";
 import { NoMatches } from "./no-matches";
 import { OpenRowLink, PersonCell } from "./person-cell";
 import { SearchForm } from "./search-form";
@@ -50,6 +51,41 @@ describe("FilterChips", () => {
   it("is 44 px tall on a coarse pointer, inside a row with room for the focus outline", () => {
     expect(classesOf(links[0])).toContain("pointer-coarse:h-11");
     expect(classesOf(find(root, byTag("ul")))).toEqual(expect.arrayContaining(["overflow-x-auto", "py-1"]));
+  });
+});
+
+describe("FilterSelect", () => {
+  const root = renderMarkup(
+    <FilterChips
+      label="Filter by days"
+      chips={[{ id: "today", label: "Today", href: "/list", current: true }]}
+      after={
+        <FilterSelect
+          label="Status"
+          value="VOIDED"
+          options={[
+            { id: "", label: "All statuses", href: "/list" },
+            { id: "VOIDED", label: "Voided", href: "/list?status=VOIDED" },
+          ]}
+        />
+      }
+    />,
+  );
+
+  it("is a named select with the chosen option, beside the chips and not in their list", () => {
+    const select = find(root, byTag("select"))!;
+    expect(select.attrs["aria-label"]).toBe("Status");
+    expect(findAll(select, byTag("option")).map((option) => [textOf(option), "selected" in option.attrs])).toEqual([
+      ["All statuses", false],
+      ["Voided", true],
+    ]);
+    expect(find(find(root, byTag("nav"))!, byTag("select"))).toBeUndefined();
+  });
+
+  it("isn't printed, and scrolls with the chips on a phone", () => {
+    expect(classesOf(find(root, byAttr("data-slot", "native-select-wrapper")))).toContain("print:hidden");
+    expect(classesOf(elements(root)[0])).toEqual(expect.arrayContaining(["overflow-x-auto", "py-1"]));
+    expect(classesOf(find(root, byTag("ul")))).not.toContain("overflow-x-auto");
   });
 });
 

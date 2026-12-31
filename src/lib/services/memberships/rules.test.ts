@@ -32,6 +32,7 @@ import {
   remainingUsableMs,
   runningFreezeEnd,
   shiftPeriodEnd,
+  wholePercents,
   type FreezeWindow,
   type GymClock,
   type MembershipState,
@@ -859,6 +860,39 @@ describe("cooldownOutlastsPeriod", () => {
 
   it("is true when the cooldown ends after the period", () => {
     expect(cooldownOutlastsPeriod(availableFrom, new Date(availableFrom.getTime() - 1))).toBe(true);
+  });
+});
+
+describe("wholePercents", () => {
+  it.each([
+    { name: "exact parts", amounts: [5000, 3000, 2000], percents: [50, 30, 20] },
+    { name: "the largest remainder gets the missing percent", amounts: [63100, 8000, 3000], percents: [85, 11, 4] },
+    { name: "thirds, where the first of equal ones gets it", amounts: [100, 100, 100], percents: [34, 33, 33] },
+    { name: "several missing percents, one each", amounts: [1, 1, 1, 1, 1, 1], percents: [17, 17, 17, 17, 16, 16] },
+    { name: "an amount of 0 stays at 0", amounts: [100, 0, 100, 100], percents: [34, 0, 33, 33] },
+    { name: "a tiny part rounds down to 0", amounts: [99999, 1], percents: [100, 0] },
+    { name: "one amount is all of it", amounts: [1], percents: [100] },
+    { name: "nothing kept has no parts", amounts: [0, 0], percents: [0, 0] },
+    { name: "no amounts", amounts: [], percents: [] },
+  ])("$name", ({ amounts, percents }) => {
+    expect(wholePercents(amounts)).toEqual(percents);
+  });
+
+  it("always adds up to 100, and is never a whole percent away from the exact part", () => {
+    for (let a = 1; a <= 40; a++) {
+      for (let b = 0; b <= 40; b++) {
+        const amounts = [a * 100, b * 337, 1999, (a + b) * 81];
+        const sum = amounts.reduce((total, amount) => total + amount, 0);
+        const percents = wholePercents(amounts);
+        expect(percents.reduce((total, percent) => total + percent, 0), amounts.join()).toBe(100);
+        percents.forEach((percent, index) => expect(Math.abs(percent - (amounts[index] * 100) / sum)).toBeLessThan(1));
+      }
+    }
+  });
+
+  it("refuses amounts that can't be kept money", () => {
+    expect(() => wholePercents([100, -1])).toThrow(RangeError);
+    expect(() => wholePercents([0.005])).toThrow(RangeError);
   });
 });
 

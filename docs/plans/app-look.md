@@ -170,7 +170,7 @@ Pictures: `Today`, `TodayPhone`. New page `/admin/today`; `ADMIN_HOME`, the head
    page shows one line with a link instead of the list.
 3. **Ending in the next 7 days:** running front-desk memberships of recurring base plans, soonest first, each with "Extend, $x" (the panel from PR 6).
 4. **New, without a membership:** members who joined in the last 14 days and never had a membership; "Start a membership" opens their page.
-5. **Taken today:** the totals from PR 6 for today, and the latest payments.
+5. **Taken today:** the totals from PR 6 for today, and the latest payments. (Since `tighter-pages.md` PR 3 the payments panel, without the latest payments.)
 6. Each list shows at most 5 and links to the full list with the total. Each part has its own `<Suspense>` and a short empty text ("No freeze requests").
    One failed part never breaks the page. All read models check the admin first and are tested for the wrong roles.
 
@@ -261,7 +261,9 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **Payments keep the reference and who recorded them** as muted lines, and voided payments keep their receipt, as today.
 - **Payments start with the last 7 days,** not with everything. Pending and failed payments have no paid date, so they show only under All. An address
   with `from` or `to` alone still works; typed dates win over a named range. Method and status stay selects with "Apply", which works without JavaScript.
+  (Since `tighter-pages.md` PR 3 the method is chosen in the panel, and the status select has no "Apply".)
 - **The range stands in the totals' last line** ("24 to 30 Dec 2026: 6 payments, …"), not under the page title, which is sent before the dates are known.
+  (Since `tighter-pages.md` PR 3 it is the panel's title, "25 to 31 December".)
 - **Without JavaScript** neither payment form can be opened now; both worked without it before. Accepted for the admin area (point 3).
 - A confirmation opened from a panel dims the panel too (`forceRender` on its backdrop).
 
@@ -275,6 +277,7 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **"New" is 14 local days, today included,** and only people with the member role. Any membership, a trial or a partner's seat takes them off the list.
 - **"Taken today" is one card, not five rows and a table:** the latest five payments, then "See all payments". It counts
   what was paid today, less what of that was refunded; a refund today of an older payment lowers that older day, as on the payments page.
+  (Since `tighter-pages.md` PR 3 it is a section with the payments panel, whose boxes and "See all" lead to today's payments.)
 - **The search says "Member's name or email"** and keeps its button; the longer text of the picture is the field's name, and was cut off on phones.
   (Since `tighter-pages.md` PR 1 every search says "Name or email" and has no button.)
 - **A part that can't be loaded says so** and logs only the error's name (`loadOrNull`, which the menu's count uses too).

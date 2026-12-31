@@ -274,6 +274,11 @@ export function formatLocalDateInWords(date: LocalDate): string {
     .join(" ");
 }
 
+/** A calendar date without its year, in words: "31 December". */
+export function formatLocalDayMonth(date: LocalDate): string {
+  return displayFormatter("UTC", { day: "numeric", month: "long" }).format(localDateInstant(date));
+}
+
 /** Local 24-hour time as HH:MM. */
 export function formatLocalTime(instant: Date, timeZone: string): string {
   assertInstant(instant);

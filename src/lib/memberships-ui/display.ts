@@ -21,6 +21,7 @@ import {
   formatLocalDate,
   formatLocalDateInWords,
   formatLocalDateParts,
+  formatLocalDayMonth,
   formatLocalTime,
   localDateOf,
   localDaysBetween,
@@ -154,6 +155,62 @@ export function paymentRangeText({ from, to }: { from: string | null; to: string
   if (first) return `From ${formatLocalDate(first)}`;
   if (last) return `Up to ${formatLocalDate(last)}`;
   return "All days";
+}
+
+/**
+ * The same days as a title: "25 to 31 December", "28 November to 4 December", "Thursday 31 December" for one day. Days
+ * outside this year keep theirs, and so do open ranges, in the words of `paymentRangeText`.
+ */
+export function paymentDaysTitle(range: { from: string | null; to: string | null }, timeZone: string, now: Date): string {
+  if (!range.from || !range.to) return paymentRangeText(range);
+  const [first, last] = [localDateSchema.parse(range.from), localDateSchema.parse(range.to)];
+  const { year } = localDateOf(now, timeZone);
+  if (first.year !== year || last.year !== year) return paymentRangeText(range);
+  if (range.from === range.to) return formatLocalDateInWords(first);
+  return `${first.month === last.month ? first.day : formatLocalDayMonth(first)} to ${formatLocalDayMonth(last)}`;
+}
+
+/** What the amount kept is the sum of: "kept from 14 payments", "from 2 matching payments" for a search, "no payments". */
+export function keptFromText(count: number, searched: boolean): string {
+  const payments = `${searched ? "matching " : ""}${count === 1 ? "payment" : "payments"}`;
+  if (count === 0) return `no ${payments}`;
+  return `${searched ? "from" : "kept from"} ${count} ${payments}`;
+}
+
+/**
+ * Why the totals have fewer payments than the list, or none: "2 voided or unpaid payments don't count", and "Voided
+ * payments don't count" when `status`, the chosen one's label, is such a kind. Null when every payment counts.
+ */
+export function notCountedText(notCounted: number, status: string | null): string | null {
+  if (notCounted === 0) return null;
+  if (status) return `${status} payments don't count`;
+  return notCounted === 1 ? "1 voided or unpaid payment doesn't count" : `${notCounted} voided or unpaid payments don't count`;
+}
+
+const PAID_BY: Readonly<Record<PaymentMethod, string>> = {
+  CASH: "in cash",
+  WHISH: "by Whish",
+  OMT: "by OMT",
+  BANK_TRANSFER: "by bank transfer",
+  OTHER: "by another method",
+  STRIPE: "by card",
+};
+
+/**
+ * Which filters found nothing while a method is chosen: "No payments in cash", "No partly refunded payments by Whish",
+ * "No payments by Whish match “maya”". `status` is the chosen one's label.
+ */
+export function noPaymentsText({ method, status, query }: { method: PaymentMethod; status: string | null; query: string }): string {
+  const payments = `${status ? `${status.toLowerCase()} ` : ""}payments ${PAID_BY[method]}`;
+  return `No ${payments}${query ? ` match “${query}”` : ""}`;
+}
+
+/** When a payment was made, for a list's row: "31 Dec, 13:19", with the year once the day has come round again since. */
+export function paidAtText(paidAt: Date, timeZone: string, now: Date): string {
+  const day = localDateOf(paidAt, timeZone);
+  const { day: date, month } = formatLocalDateParts(day);
+  const withinAYear = localDaysBetween(addMonthsToDate(localDateOf(now, timeZone), -12), day) > 0;
+  return `${withinAYear ? `${date} ${month}` : formatLocalDate(day)}, ${formatLocalTime(paidAt, timeZone)}`;
 }
 
 /** "10 to 17 Jan 2027 (8 days)", "28 Dec 2026 to 3 Jan 2027 (7 days)", or "4 Dec 2026 (1 day)". */
