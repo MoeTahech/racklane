@@ -103,7 +103,7 @@ const PAGES: PageCase[] = [
     name: "memberships list",
     path: () => "/admin/memberships",
     render: () => MembershipsList({ searchParams: Promise.resolve({}) }),
-    marker: (root) => Boolean(find(root, byAttr("aria-label", "Filter memberships"))),
+    marker: (root) => Boolean(find(root, byAttr("aria-label", "Filter by status"))),
   },
   {
     name: "membership detail",
@@ -535,7 +535,7 @@ describe("admin list filters", () => {
     for (const root of [members, memberships, users]) expect(find(root, byTag("table"))).toBeUndefined();
   });
 
-  it("memberships: the search, the filters and the plan form keep each other, and a partner found is named", async () => {
+  it("memberships: the search and the filters keep each other, and a partner found is named", async () => {
     const partner = await createUser({ name: "Paul Partner" });
     await db.membershipMember.create({
       data: { membershipId: target.membershipId, userId: partner.id, role: "PARTNER", planType: "BASE", joinedAt: new Date() },
@@ -544,8 +544,6 @@ describe("admin list filters", () => {
     expect(chipsOf(root, "Filter by status").hrefs[0]).toBe("/admin/memberships?q=paul&source=MANUAL");
     expect(chipsOf(root, "Filter by status").names[0]).toBe("Running 1");
     expect(hiddenInputs(root)).toEqual([["source", "MANUAL"]]);
-    expect(hiddenInputs(root, "Filter memberships")).toEqual([["q", "paul"]]);
-    expect(findAll(root, byTag("a")).find((link) => textOf(link) === "Clear")?.attrs.href).toBe("/admin/memberships?q=paul");
     expect(textOf(root)).toContain("With Paul Partner");
     expect(marksOf(root)).toEqual(["Paul"]);
     expect(textOf(renderMarkup(await MembershipsList({ searchParams: Promise.resolve({}) })))).not.toContain("With Paul");
@@ -595,14 +593,15 @@ describe("admin list filters", () => {
     const memberships = async (status?: string) =>
       chipsOf(renderMarkup(await MembershipsList({ searchParams: Promise.resolve({ status }) })), "Filter by status");
     expect((await memberships("past_due")).current).toEqual(["Past due 0"]);
-    expect((await memberships()).names).toEqual(["Running 1", "Ending in 7 days 0", "Frozen 0", "Ended 0"]);
+    expect((await memberships()).names).toEqual(["Running 1", "Frozen 0", "Ended 0"]);
+    // The old address of "Ending in 7 days", which is the first group of the running ones now.
+    expect((await memberships("ending")).current).toEqual(["Running 1"]);
   });
 
-  it("memberships: filters and the plan and source form keep each other", async () => {
+  it("memberships: the filters and the search keep the chosen source", async () => {
     const root = renderMarkup(await MembershipsList({ searchParams: Promise.resolve({ status: "ended", source: "MANUAL" }) }));
     expect(chipsOf(root, "Filter by status").hrefs).toEqual([
       "/admin/memberships?source=MANUAL",
-      "/admin/memberships?status=ending&source=MANUAL",
       "/admin/memberships?status=frozen&source=MANUAL",
       "/admin/memberships?status=ended&source=MANUAL",
     ]);
@@ -610,9 +609,6 @@ describe("admin list filters", () => {
       ["status", "ended"],
       ["source", "MANUAL"],
     ]);
-    expect(hiddenInputs(root, "Filter memberships")).toEqual([["status", "ended"]]);
-    const clear = findAll(root, byTag("a")).find((link) => textOf(link) === "Clear");
-    expect(clear?.attrs.href).toBe("/admin/memberships?status=ended");
   });
 
   it("memberships: a row opens the membership, named with its plan", async () => {
@@ -620,7 +616,6 @@ describe("admin list filters", () => {
     const plan = await db.plan.findFirstOrThrow();
     const links = findAll(root, (element) => element.tag === "a" && element.attrs.href === `/admin/memberships/${target.membershipId}`);
     expect(links.filter((link) => link.attrs["aria-hidden"] !== "true").map(textOf)).toEqual([`Gina Guarded, ${plan.name}`]);
-    expect(textOf(root)).toContain("Front desk, 1 seat");
   });
 
   it("memberships: an ended one names no seats", async () => {
@@ -628,7 +623,7 @@ describe("admin list filters", () => {
     await db.membershipMember.updateMany({ where: { membershipId: target.membershipId }, data: { endedAt: ended.endedAt } });
     await db.membership.update({ where: { id: target.membershipId }, data: ended });
     const table = find(renderMarkup(await MembershipsList({ searchParams: Promise.resolve({ status: "ended" }) })), byAttr("aria-label", "Memberships"));
-    expect(textOf(table!)).toContain("Front desk");
+    expect(textOf(find(table!, byTag("h2"))!)).toBe("Ended 1 membership");
     expect(textOf(table!)).not.toContain("seat");
   });
 
@@ -828,7 +823,7 @@ describe("admin today", () => {
     expect(buttons[0]).toMatch(/^Extend, \$30, Ends \d, Basic$/);
     expect(textOf(table)).toMatch(/Basic, ends \w+/);
     expect(findAll(table, byAttr("data-slot", "ends-soon")).map(textOf)).toEqual(Array(5).fill("2 days left"));
-    expect(find(root, byAttr("href", "/admin/memberships?status=ending"))).toBeDefined();
+    expect(find(root, byAttr("href", "/admin/memberships"))).toBeDefined();
   });
 
   it("leads from each new person to their page", async () => {

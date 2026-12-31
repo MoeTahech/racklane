@@ -6,7 +6,7 @@ import type {
   PaymentMethod,
   TrialKind,
 } from "@/generated/prisma/client";
-import type { MemberFilter, MembershipFilter, PaymentRange } from "@/lib/services/memberships/queries";
+import type { MemberFilter, MembershipFilter, MembershipGroupId, PaymentRange } from "@/lib/services/memberships/queries";
 
 export const PAYMENT_METHOD_LABELS: Readonly<Record<PaymentMethod, string>> = {
   CASH: "Cash",
@@ -36,10 +36,20 @@ export const MEMBER_FILTER_LABELS: Readonly<Record<MemberFilter | "all", string>
 /** The filters of the admin's memberships list. */
 export const MEMBERSHIP_FILTER_LABELS: Readonly<Record<MembershipFilter, string>> = {
   running: "Running",
-  ending: "Ending in 7 days",
-  past_due: "Past due",
   frozen: "Frozen",
+  past_due: "Past due",
   ended: "Ended",
+};
+
+/** The titles of the groups in that list. */
+export const MEMBERSHIP_GROUP_TITLES: Readonly<Record<MembershipGroupId, string>> = {
+  soon: "Ends in the next 7 days",
+  month: "Ends in 8 to 30 days",
+  later: "Ends later",
+  passes: "Passes, packs and trials",
+  frozen: MEMBERSHIP_FILTER_LABELS.frozen,
+  past_due: MEMBERSHIP_FILTER_LABELS.past_due,
+  ended: MEMBERSHIP_FILTER_LABELS.ended,
 };
 
 /** The ranges of the admin's payments list. */

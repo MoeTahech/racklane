@@ -38,7 +38,10 @@ export function PersonCell({ name, initialsOf = name, href, linkContext, detail,
   const detailFrom = narrowDetail === undefined ? "hidden @2xl/data-table:block" : "hidden @4xl/data-table:block";
   return (
     <div className="flex items-center gap-3">
-      <InitialsAvatar name={initialsOf} tone="surface" size="lg" />
+      {/* On the narrowest phones the text beside a button needs their room. */}
+      <div className="shrink-0 max-[360px]:hidden">
+        <InitialsAvatar name={initialsOf} tone="surface" size="lg" />
+      </div>
       <div className="min-w-0">
         <p className="font-semibold">
           {href ? (

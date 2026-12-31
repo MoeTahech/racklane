@@ -325,3 +325,11 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
 - **The page starts the list's one load** and hands its promise to the list and to the switch, each in its own `<Suspense>`. The load checks the admin first, so both are refused together.
 - **After an arrow the new range is read out,** since the focus stays where it is. After a search only `SearchForm` speaks.
 - **An address past the last page** shows "0 of 42", and its Previous arrow leads to the last page.
+- **"In the next 7 days" counts the gym's local days** on Members, Memberships and Today, like the text: from the midnight that leaves 7 days until the period is over, at closing time or
+  at midnight. Before, a membership ending later in the day than it is now joined the list hours after it said "7 days left".
+- **Online memberships:** one that won't renew ends like any other, so it is in the first group and on Today too, without Extend. One that renews goes by its date, but it doesn't end within
+  7 days: when the renewal is that close, or late, it is in "Ends later". Neither exists yet.
+- **The number in a title** says people for gym memberships, of which somebody has one at a time, and memberships for passes, packs and trials and for Ended, where one person can be there twice.
+- **The row no longer says "Front desk, 1 seat".** The picture has only the plan there, and the source is a filter. A search still names the partner, and the email when it found somebody by that.
+- **The groups come from two steps,** the four counts and then only this page's rows. Credits are one more query for the whole page, not one per row.
+- **"See everything that ends in 7 days" on Today** leads to the list, where that is the first group.

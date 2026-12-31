@@ -256,6 +256,12 @@ export function formatLocalDate(date: LocalDate): string {
   return localDateFormatter().format(localDateInstant(date));
 }
 
+/** A calendar date with its weekday, for a day close enough to plan by: "Sat 2 Jan 2027". */
+export function formatLocalDateWithWeekday(date: LocalDate): string {
+  const weekday = displayFormatter("UTC", { weekday: "short" }).format(localDateInstant(date));
+  return `${weekday} ${formatLocalDate(date)}`;
+}
+
 /** The pieces of `formatLocalDate` ("12", "Dec", "2026"), for date ranges that share a month or year. */
 export function formatLocalDateParts(date: LocalDate): { day: string; month: string; year: string } {
   const parts = { day: "", month: "", year: "" };

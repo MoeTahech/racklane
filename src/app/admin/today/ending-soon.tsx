@@ -5,7 +5,6 @@ import { EndsSoon } from "@/components/membership-end";
 import { PersonCell } from "@/components/person-cell";
 import { requirePageUser } from "@/lib/auth/session";
 import { countText } from "@/lib/found-text";
-import { listHref } from "@/lib/list-href";
 import { loadOrNull } from "@/lib/load-or-null";
 import { daysLeftText, endsSoonText } from "@/lib/memberships-ui/display";
 import { listMembershipsToExtend } from "@/lib/services/memberships/queries";
@@ -25,7 +24,7 @@ export async function EndingSoon() {
       <TodaySection
         title={ENDING_TITLE}
         count={list?.total ? countText(list.total, "person", "people") : undefined}
-        more={more ? { href: listHref("/admin/memberships", { status: "ending" }), label: "See everything that ends in 7 days" } : null}
+        more={more ? { href: "/admin/memberships", label: "See everything that ends in 7 days" } : null}
       >
         <ActionResults />
         {!list ? (
@@ -45,18 +44,20 @@ export async function EndingSoon() {
               />
             )}
             oneAction
-            actions={({ id, planName, owner, extension }) => (
-              <ExtendButton
-                membershipId={id}
-                planName={planName}
-                payer={owner}
-                extension={extension}
-                timeZone={list.timeZone}
-                variant="secondary"
-                size="default"
-                context={`, ${owner.name}, ${planName}`}
-              />
-            )}
+            actions={({ id, planName, owner, extension }) =>
+              extension ? (
+                <ExtendButton
+                  membershipId={id}
+                  planName={planName}
+                  payer={owner}
+                  extension={extension}
+                  timeZone={list.timeZone}
+                  variant="secondary"
+                  size="default"
+                  context={`, ${owner.name}, ${planName}`}
+                />
+              ) : null
+            }
           />
         )}
       </TodaySection>

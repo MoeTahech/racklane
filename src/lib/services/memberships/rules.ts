@@ -58,17 +58,21 @@ export function isOverdue(m: MembershipState, now: Date): boolean {
   return !isEnded(m) && !isAutoRenewing(m) && m.currentPeriodEnd.getTime() <= now.getTime();
 }
 
-/** How long before its end a membership counts as ending soon, on Today and in every list. */
-const ENDING_SOON_MS = 7 * DAY_MS;
+/** With this many days left or fewer a membership counts as ending soon, on Today and in every list. */
+export const ENDING_SOON_DAYS = 7;
 
-/** The latest period end that is still soon at `now`, for the queries' twin of `isEndingSoon`. */
-export function endingSoonUntil(now: Date): Date {
-  return new Date(now.getTime() + ENDING_SOON_MS);
+/**
+ * The latest period end with at most `days` days left, counted as the lists show them: whole local days until the period's last
+ * day (`periodLastDay`). That is the start of the day after it, where a period without a closing time ends.
+ */
+export function latestEndWithin(days: number, now: Date, timeZone: string): Date {
+  return startOfZonedDay(addDaysToDate(localDateOf(now, timeZone), days + 1), timeZone);
 }
 
-/** Running, not auto-renewing, and ending within 7 days. */
-export function isEndingSoon(m: MembershipState, now: Date): boolean {
-  return !isEnded(m) && !isAutoRenewing(m) && !isOverdue(m, now) && m.currentPeriodEnd.getTime() <= endingSoonUntil(now).getTime();
+/** Running, not auto-renewing, and with 7 days left or fewer. The queries' twin is `endingSoonWhere`. */
+export function isEndingSoon(m: MembershipState, now: Date, timeZone: string): boolean {
+  if (isEnded(m) || isAutoRenewing(m) || isOverdue(m, now)) return false;
+  return m.currentPeriodEnd.getTime() <= latestEndWithin(ENDING_SOON_DAYS, now, timeZone).getTime();
 }
 
 /**

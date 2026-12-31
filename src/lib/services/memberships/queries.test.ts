@@ -793,12 +793,13 @@ describe("listMembershipsToExtend", () => {
     return { owner, membership: await createOwnedMembership(owner, plan, { startsAt: at(-20 * DAY), ...overrides }) };
   }
 
-  it("lists front-desk memberships of recurring gym plans that end within 7 days, soonest first", async () => {
+  it("lists front-desk memberships of recurring gym plans with 7 days left or fewer, soonest first", async () => {
     const admin = await createUser({ role: "ADMIN" });
     const plan = await createPlan({ name: "Basic", priceCents: 3000 });
-    const later = await owned("Later", plan, { currentPeriodEnd: at(7 * DAY) });
+    // 9 December is 7 days away; a period without a closing time ends at the midnight after it.
+    const later = await owned("Later", plan, { currentPeriodEnd: localMidnight(2026, 12, 10) });
     const sooner = await owned("Sooner", plan, { currentPeriodEnd: at(HOUR) });
-    await owned("Next week", plan, { currentPeriodEnd: at(7 * DAY + 1) });
+    await owned("Next week", plan, { currentPeriodEnd: new Date(localMidnight(2026, 12, 10).getTime() + 1) });
     await owned("Over", plan, { currentPeriodEnd: at(-HOUR) });
     await owned("Cancelled", plan, { currentPeriodEnd: at(DAY), status: "CANCELLED" });
     await owned("Online", plan, { currentPeriodEnd: at(DAY), source: "STRIPE", status: "PAST_DUE" });
@@ -814,11 +815,19 @@ describe("listMembershipsToExtend", () => {
       id: later.membership.id,
       planName: "Basic",
       owner: { id: later.owner.id, name: "Later" },
-      currentPeriodEnd: at(7 * DAY),
+      currentPeriodEnd: localMidnight(2026, 12, 10),
     });
     // The same extension as the membership's own page offers.
     expect(list.memberships[0].extension).toEqual((await getMembershipDetail(sooner.membership.id))!.membership.extension);
     expect(Object.keys(list.memberships[0].owner).sort()).toEqual(["getsEmail", "id", "name"]);
+  });
+
+  it("has one paid online once it won't renew, without an extension", async () => {
+    const { membership } = await owned("Leaving", await createPlan(), { currentPeriodEnd: at(DAY), source: "STRIPE" });
+    await db.membership.update({ where: { id: membership.id }, data: { stripeSubscriptionId: "sub_leaving", cancelAtPeriodEnd: true } });
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    expect(await listMembershipsToExtend()).toMatchObject({ total: 1, memberships: [{ id: membership.id, extension: null }] });
   });
 
   it("shows the first few and counts them all, once per couple", async () => {
@@ -936,6 +945,9 @@ describe("getTakenToday", () => {
 });
 
 describe("listMemberships", () => {
+  /** The rows of a page in their order, whatever group they are in. */
+  const rowsOf = ({ groups }: Awaited<ReturnType<typeof listMemberships>>) => groups.flatMap(({ memberships }) => memberships);
+
   /** One membership in each state the display status distinguishes, each with its own owner. */
   async function membershipsInEveryState() {
     const basic = await createPlan({ name: "Basic" });
@@ -965,7 +977,7 @@ describe("listMemberships", () => {
     const m = await membershipsInEveryState();
     signInAs(await createUser({ role: "ADMIN" }));
 
-    const ids = async (status: string) => (await listMemberships({ status })).memberships.map((row) => row.id).sort();
+    const ids = async (status: string) => rowsOf(await listMemberships({ status })).map((row) => row.id).sort();
     const rows = await db.membership.findMany({
       include: { plan: true, freezes: { select: { status: true, startsAt: true, endsAt: true } } },
     });
@@ -992,11 +1004,12 @@ describe("listMemberships", () => {
       const { counts } = await listMemberships(scope);
       for (const status of MEMBERSHIP_FILTERS) {
         const list = await listMemberships({ ...scope, status });
-        expect(list.memberships, `${status} ${JSON.stringify(scope)}`).toHaveLength(counts[status]);
+        expect(rowsOf(list), `${status} ${JSON.stringify(scope)}`).toHaveLength(counts[status]);
+        expect(list.groups.reduce((sum, { total }) => sum + total, 0)).toBe(counts[status]);
         expect(list.counts).toEqual(counts);
       }
     }
-    expect((await listMemberships({})).counts).toEqual({ running: 6, ending: 1, past_due: 1, frozen: 1, ended: 4 });
+    expect((await listMemberships({})).counts).toEqual({ running: 6, past_due: 1, frozen: 1, ended: 4 });
   });
 
   it("starts with the running ones, returns display statuses, and ignores unknown filter values", async () => {
@@ -1005,12 +1018,165 @@ describe("listMemberships", () => {
 
     const result = await listMemberships({ status: "BOGUS", source: "nope", planId: "not-a-uuid", page: "x" });
     expect(result.filters).toEqual({ query: "", status: "running", planId: null, source: null });
-    expect(result.memberships).toHaveLength(5);
-    expect(result.memberships.find((row) => row.id === m.frozen.id)).toMatchObject({ status: "FROZEN", frozenUntil: at(3 * DAY), accessUntil: null });
-    expect(result.memberships.find((row) => row.id === m.pastDue.id)).toMatchObject({ status: "PAST_DUE", accessUntil: at(3 * DAY), frozenUntil: null });
+    expect(rowsOf(result)).toHaveLength(5);
+    expect(rowsOf(result).find((row) => row.id === m.frozen.id)).toMatchObject({ status: "FROZEN", frozenUntil: at(3 * DAY), accessUntil: null });
+    expect(rowsOf(result).find((row) => row.id === m.pastDue.id)).toMatchObject({ status: "PAST_DUE", accessUntil: at(3 * DAY), frozenUntil: null });
+    // The address of a filter that is a group now.
+    expect((await listMemberships({ status: "ending" })).filters.status).toBe("running");
 
     const ended = await listMemberships({ status: "ended" });
-    expect(ended.memberships.find((row) => row.id === m.overdue.id)).toMatchObject({ status: "EXPIRED", endedAt: at(-HOUR) });
+    expect(rowsOf(ended).find((row) => row.id === m.overdue.id)).toMatchObject({ status: "EXPIRED", endedAt: at(-HOUR) });
+  });
+
+  /** The page's groups as "name total: rows", to compare a whole page at once. */
+  const shape = ({ groups }: Awaited<ReturnType<typeof listMemberships>>) =>
+    groups.map(({ id, total, memberships }) => [id, total, memberships.length]);
+
+  it("groups the running ones by their last local day, each in exactly one group, with the first one equal to Today's list", async () => {
+    const basic = await createPlan({ name: "Basic" });
+    const make = async (plan: { id: string }, overrides: Parameters<typeof createMembership>[2]) =>
+      (await createMembership((await createUser()).id, plan.id, { startsAt: at(-20 * DAY), ...overrides })).id;
+    const renewsLate = async (id: string, cancelAtPeriodEnd: boolean) => {
+      await db.membership.update({ where: { id }, data: { stripeSubscriptionId: `sub_${id}`, cancelAtPeriodEnd } });
+      return id;
+    };
+    const justAfter = (instant: Date) => new Date(instant.getTime() + 1);
+    // From 2 December: 9 December has 7 days left, 1 January 30.
+    const weekEnds = localMidnight(2026, 12, 10);
+    const monthEnds = localMidnight(2027, 1, 2);
+
+    const today = await make(basic, { currentPeriodEnd: at(HOUR) });
+    const frozen = await make(basic, { currentPeriodEnd: at(3 * DAY) });
+    await createFreeze(frozen, (await createUser()).id, { status: "APPROVED", startsAt: at(-DAY), endsAt: at(2 * DAY) });
+    const leavesOnline = await renewsLate(await make(basic, { source: "STRIPE", currentPeriodEnd: at(4 * DAY) }), true);
+    const lastOfWeek = await make(basic, { currentPeriodEnd: weekEnds });
+    const firstOfMonth = await make(basic, { currentPeriodEnd: justAfter(weekEnds) });
+    const leavesOnlineLater = await renewsLate(await make(basic, { source: "STRIPE", currentPeriodEnd: at(12 * DAY) }), true);
+    const lastOfMonth = await make(basic, { currentPeriodEnd: monthEnds });
+    // What renews itself goes by its date too, but doesn't end within 7 days, however close that is, or already past.
+    const renewalLate = await make(basic, { source: "STRIPE", currentPeriodEnd: at(-HOUR) });
+    const renewsTomorrow = await make(basic, { source: "STRIPE", currentPeriodEnd: at(DAY) });
+    const pastDue = await make(basic, { source: "STRIPE", status: "PAST_DUE", currentPeriodEnd: at(20 * DAY) });
+    const later = await make(basic, { currentPeriodEnd: justAfter(monthEnds) });
+    const dayPass = await make(await createDayPassPlan(), { currentPeriodEnd: at(HOUR) });
+    const trial = await make(await createGymTrialPlan(), { source: "TRIAL", currentPeriodEnd: at(2 * HOUR) });
+    const pack = await make(await createClassPackPlan(), { currentPeriodEnd: at(60 * DAY) });
+    await make(basic, { currentPeriodEnd: at(-HOUR) });
+    await make(basic, { status: "CANCELLED" });
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    const list = await listMemberships({});
+    expect(list.groups.map(({ id, total, memberships }) => [id, total, memberships.map((row) => row.id)])).toEqual([
+      ["soon", 4, [today, frozen, leavesOnline, lastOfWeek]],
+      ["month", 4, [firstOfMonth, leavesOnlineLater, pastDue, lastOfMonth]],
+      ["later", 3, [renewalLate, renewsTomorrow, later]],
+      ["passes", 3, [dayPass, trial, pack]],
+    ]);
+    expect(list.counts.running).toBe(14);
+
+    const toExtend = await listMembershipsToExtend();
+    expect(toExtend.total).toBe(4);
+    expect(toExtend.memberships.map((row) => row.id)).toEqual(list.groups[0].memberships.map((row) => row.id));
+
+    // Yellow is the same rule: every gym membership in the first group and none outside it.
+    for (const { id, memberships } of list.groups.filter(({ id }) => id !== "passes")) {
+      expect(memberships.every((row) => row.endsSoon === (id === "soon")), id).toBe(true);
+    }
+    // The members list and a membership's own page say the same.
+    const soonNames = async (id: string) => (await getMembershipDetail(id))!.membership.endsSoon;
+    expect([await soonNames(lastOfWeek), await soonNames(firstOfMonth)]).toEqual([true, false]);
+
+    // An extension is offered in the first group only, and only for what is paid at the front desk.
+    expect(rowsOf(list).filter((row) => row.extension !== null).map((row) => row.id)).toEqual([today, frozen, lastOfWeek]);
+    expect(list.groups[0].memberships[0].extension).toEqual((await getMembershipDetail(today))!.membership.extension);
+  });
+
+  it("shows every running membership once across pages of 25, and goes on with a group on the next page", async () => {
+    const basic = await createPlan({ name: "Basic" });
+    const premium = await createPlan({ name: "Premium" });
+    const pass = await createDayPassPlan();
+    const make = async (plan: { id: string }, count: number, end: (index: number) => Date) => {
+      for (let i = 0; i < count; i++) await createMembership((await createUser()).id, plan.id, { startsAt: at(-20 * DAY), currentPeriodEnd: end(i) });
+    };
+    await make(basic, 7, () => at(3 * DAY));
+    await make(basic, 30, (i) => at((8 + (i % 20)) * DAY));
+    await make(premium, 13, (i) => at((40 + i) * DAY));
+    await make(pass, 6, () => at(HOUR));
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    const pages = await Promise.all(["1", "2", "3", "4"].map((page) => listMemberships({ page })));
+    expect(pages.map(shape)).toEqual([
+      [["soon", 7, 7], ["month", 30, 18]],
+      [["month", 30, 12], ["later", 13, 13]],
+      [["passes", 6, 6]],
+      [],
+    ]);
+    expect(pages[0]).toMatchObject({ pageCount: 3, counts: { running: 56 } });
+
+    const shown = pages.flatMap(rowsOf).map((row) => row.id);
+    const running = await db.membership.findMany({ select: { id: true } });
+    expect(shown).toHaveLength(56);
+    expect([...shown].sort()).toEqual(running.map((row) => row.id).sort());
+    expect((await listMembershipsToExtend()).total).toBe(pages[0].groups[0].total);
+
+    // A plan narrows the groups, their numbers and the pages.
+    const onlyBasic = await Promise.all(["1", "2"].map((page) => listMemberships({ page, planId: basic.id })));
+    expect(onlyBasic.map(shape)).toEqual([[["soon", 7, 7], ["month", 30, 18]], [["month", 30, 12]]]);
+    expect(shape(await listMemberships({ planId: premium.id }))).toEqual([["later", 13, 13]]);
+  });
+
+  it("follows the search and the source in the groups' numbers", async () => {
+    const basic = await createPlan({ name: "Basic" });
+    const make = async (name: string, overrides: Parameters<typeof createMembership>[2]) =>
+      createMembership((await createUser({ name })).id, basic.id, { startsAt: at(-20 * DAY), ...overrides });
+    await make("Maya Saab", { currentPeriodEnd: at(DAY) });
+    await make("Karim Nassar", { currentPeriodEnd: at(DAY) });
+    await make("Maya Khoury", { currentPeriodEnd: at(50 * DAY) });
+    await make("Omar Aziz", { source: "STRIPE", currentPeriodEnd: at(50 * DAY) });
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    expect(shape(await listMemberships({}))).toEqual([["soon", 2, 2], ["later", 2, 2]]);
+    expect(shape(await listMemberships({ q: "maya" }))).toEqual([["soon", 1, 1], ["later", 1, 1]]);
+    expect(shape(await listMemberships({ source: "STRIPE" }))).toEqual([["later", 1, 1]]);
+    expect(shape(await listMemberships({ q: "nobody" }))).toEqual([]);
+  });
+
+  it("makes every other filter one group, with the whole number", async () => {
+    const basic = await createPlan({ name: "Basic" });
+    for (let i = 0; i < 27; i++) {
+      await createMembership((await createUser()).id, basic.id, { status: "CANCELLED", startsAt: at(-60 * DAY), endedAt: at(-i * DAY) });
+    }
+    const frozen = await createMembership((await createUser()).id, basic.id, { currentPeriodEnd: at(2 * DAY) });
+    await createFreeze(frozen.id, frozen.ownerId, { status: "APPROVED", startsAt: at(-DAY), endsAt: at(DAY) });
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    expect(shape(await listMemberships({ status: "ended" }))).toEqual([["ended", 27, 25]]);
+    expect(shape(await listMemberships({ status: "ended", page: "2" }))).toEqual([["ended", 27, 2]]);
+    const frozenList = await listMemberships({ status: "frozen" });
+    expect(shape(frozenList)).toEqual([["frozen", 1, 1]]);
+    expect(rowsOf(frozenList)[0].extension).toBeNull();
+  });
+
+  it("knows a class pack without credits, with one query for all of them", async () => {
+    const plan = await createClassPackPlan();
+    const pack = async (deltas: number[]) => {
+      const { id, ownerId } = await createMembership((await createUser()).id, plan.id);
+      await db.creditLedger.createMany({
+        data: deltas.map((delta) => ({ membershipId: id, userId: ownerId, delta, reason: delta > 0 ? ("GRANT" as const) : ("EXPIRY" as const) })),
+      });
+      return id;
+    };
+    const used = await pack([1, -1]);
+    const left = await pack([2, -1]);
+    const never = await pack([]);
+    const basic = await createMembership((await createUser()).id, (await createPlan()).id);
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    const groupBy = vi.spyOn(db.creditLedger, "groupBy");
+    const rows = rowsOf(await listMemberships({}));
+    expect(groupBy).toHaveBeenCalledTimes(1);
+    groupBy.mockRestore();
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.usedUp]))).toEqual({ [used]: true, [left]: false, [never]: true, [basic.id]: false });
   });
 
   it("sorts the running ones by soonest end and the ended ones by latest end, marked ended or not, across pages", async () => {
@@ -1031,7 +1197,7 @@ describe("listMemberships", () => {
     for (let i = 0; i < 24; i++) older.push(await make({ status: "EXPIRED", currentPeriodEnd: at((-40 - i) * DAY - HOUR), startsAt: at(-100 * DAY) }, at((-40 - i) * DAY)));
 
     signInAs(await createUser({ role: "ADMIN" }));
-    const ids = async (params: Record<string, string>) => (await listMemberships(params)).memberships.map((row) => row.id);
+    const ids = async (params: Record<string, string>) => rowsOf(await listMemberships(params)).map((row) => row.id);
     expect(await ids({})).toEqual([sooner, later]);
     const all = [overdueShort, cancelled, expired, overdueLong, ...older];
     expect(await ids({ status: "ended" })).toEqual(all.slice(0, 25));
@@ -1040,7 +1206,7 @@ describe("listMemberships", () => {
     expect(await listMemberships({ status: "ended" })).toMatchObject({ pageCount: 2, counts: { ended: 28 } });
   });
 
-  it("lists running, non-renewing memberships ending within 7 days, soonest first", async () => {
+  it("starts with the running, non-renewing memberships with 7 days left or fewer, soonest first", async () => {
     const plan = await createPlan();
     const make = async (overrides: Parameters<typeof createMembership>[2]) => {
       const owner = await createUser();
@@ -1048,19 +1214,19 @@ describe("listMemberships", () => {
     };
     const sixDays = await make({ currentPeriodEnd: at(6 * DAY) });
     const sevenDays = await make({ currentPeriodEnd: at(7 * DAY) });
-    await make({ currentPeriodEnd: at(7 * DAY + 1) });
+    await make({ currentPeriodEnd: at(8 * DAY) });
     const oneDay = await make({ currentPeriodEnd: at(DAY) });
     await make({ currentPeriodEnd: at(-HOUR) });
     await make({ source: "STRIPE", currentPeriodEnd: at(2 * DAY) });
 
     signInAs(await createUser({ role: "ADMIN" }));
-    const result = await listMemberships({ status: "ending" });
-    expect(result.memberships.map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
-    expect(result.counts).toMatchObject({ ending: 3, running: 5 });
+    const result = await listMemberships({});
+    expect(result.groups[0].memberships.map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
+    expect(result.groups[0]).toMatchObject({ id: "soon", total: 3 });
+    expect(result.counts).toMatchObject({ running: 5 });
 
     // The rows say so by the same rule, in every list.
-    const running = await listMemberships({});
-    expect(running.memberships.filter((row) => row.endsSoon).map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
+    expect(rowsOf(result).filter((row) => row.endsSoon).map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
   });
 
   it("filters by plan and source, and pages", async () => {
@@ -1071,14 +1237,14 @@ describe("listMemberships", () => {
     const trial = await createMembership((await createUser()).id, basic.id, { source: "TRIAL" });
 
     signInAs(await createUser({ role: "ADMIN" }));
-    expect((await listMemberships({ planId: premium.id })).memberships.map((row) => row.id)).toEqual([premiumRow.id]);
-    expect((await listMemberships({ source: "TRIAL" })).memberships.map((row) => row.id)).toEqual([trial.id]);
+    expect(rowsOf(await listMemberships({ planId: premium.id })).map((row) => row.id)).toEqual([premiumRow.id]);
+    expect(rowsOf(await listMemberships({ source: "TRIAL" })).map((row) => row.id)).toEqual([trial.id]);
 
     const first = await listMemberships({ planId: basic.id });
     const second = await listMemberships({ planId: basic.id, page: "2" });
     expect(first).toMatchObject({ counts: { running: 27 }, pageCount: 2, page: 1 });
-    expect(first.memberships).toHaveLength(25);
-    expect(second.memberships).toHaveLength(2);
+    expect(rowsOf(first)).toHaveLength(25);
+    expect(rowsOf(second)).toHaveLength(2);
     expect(first.plans.map((p) => p.name).sort()).toEqual(["Basic", "Premium"]);
   });
 
@@ -1095,7 +1261,7 @@ describe("listMemberships", () => {
     const over = await createMembership((await person("Omar Aziz", "maya.fan@example.test")).id, basic.id, { status: "CANCELLED" });
 
     signInAs(await createUser({ role: "ADMIN" }));
-    const find = async (params: Record<string, unknown>) => (await listMemberships(params)).memberships.map((row) => row.id);
+    const find = async (params: Record<string, unknown>) => rowsOf(await listMemberships(params)).map((row) => row.id);
     expect(await find({ q: " MAYA " })).toEqual([own.id, shared.id]);
     expect(await find({ q: "maya", status: "ended" })).toEqual([over.id]);
     expect(await find({ q: "maya", planId: couples.id })).toEqual([shared.id]);
@@ -1106,12 +1272,9 @@ describe("listMemberships", () => {
     expect(await find({ q: "lea" })).toEqual([]);
 
     const searched = await listMemberships({ q: "maya" });
-    expect(searched).toMatchObject({ counts: { running: 2, ending: 1, frozen: 0, past_due: 0, ended: 1 }, filters: { query: "maya" }, pageCount: 1 });
-    expect(searched.memberships.map((row) => [row.partnerNames, row.openSeats])).toEqual([
-      [[], 0],
-      [["Maya Saab"], 2],
-    ]);
-    expect(await listMemberships({ q: "nobody" })).toMatchObject({ memberships: [], counts: { running: 0, ended: 0 }, pageCount: 1 });
+    expect(searched).toMatchObject({ counts: { running: 2, frozen: 0, past_due: 0, ended: 1 }, filters: { query: "maya" }, pageCount: 1 });
+    expect(rowsOf(searched).map((row) => row.partnerNames)).toEqual([[], ["Maya Saab"]]);
+    expect(await listMemberships({ q: "nobody" })).toMatchObject({ groups: [], counts: { running: 0, ended: 0 }, pageCount: 1 });
   });
 
   it("keeps a removed person's membership in the list and the counts, and only a search leaves it out", async () => {
@@ -1122,10 +1285,10 @@ describe("listMemberships", () => {
 
     for (const q of [undefined, "", "   ", ["removed"], "x".repeat(101)]) {
       const list = await listMemberships({ q });
-      expect(list.memberships.map((row) => row.id), String(q)).toEqual([membership.id]);
+      expect(rowsOf(list).map((row) => row.id), String(q)).toEqual([membership.id]);
       expect(list).toMatchObject({ counts: { running: 1 }, filters: { query: "" } });
     }
-    expect(await listMemberships({ q: "removed" })).toMatchObject({ memberships: [], counts: { running: 0 } });
+    expect(await listMemberships({ q: "removed" })).toMatchObject({ groups: [], counts: { running: 0 } });
   });
 });
 

@@ -185,6 +185,12 @@ describe("PersonCell", () => {
     expect([hidden("example"), hidden("maya"), hidden("")]).toEqual([false, true, true]);
   });
 
+  it("leaves the initials out below 360 px", () => {
+    const root = renderMarkup(<PersonCell name="Ann Bell" />);
+    const around = findAll(root, byTag("div")).find((element) => elements(element)[0]?.attrs["data-slot"] === "initials-avatar");
+    expect(classesOf(around)).toContain("max-[360px]:hidden");
+  });
+
   it("takes the initials from the name alone, without a link when there is none", () => {
     const root = renderMarkup(<PersonCell name="Ann Bell (you)" initialsOf="Ann Bell" />);
     expect(textOf(find(root, byAttr("data-slot", "initials-avatar"))!)).toBe("AB");

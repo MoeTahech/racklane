@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FreezeStatus, MembershipStatus } from "@/generated/prisma/client";
-import { addDaysToDate, startOfZonedDay } from "@/lib/time";
+import { addDaysToDate, localDateOf, localDaysBetween, startOfZonedDay } from "@/lib/time";
 import {
   PARTNER_CHANGE_COOLDOWN_DAYS,
   PAST_DUE_GRACE_MS,
@@ -22,6 +22,7 @@ import {
   isOverdue,
   isUsableAt,
   isUsedUp,
+  latestEndWithin,
   openBaseReplacement,
   overdueEndStatus,
   partnerAvailableFrom,
@@ -194,19 +195,57 @@ describe("isOverdue", () => {
 });
 
 describe("isEndingSoon", () => {
-  it("is true in the last 7 days, to the millisecond, until the period is over", () => {
-    const m = membership();
-    expect(isEndingSoon(m, shift(END, -7 * DAY - 1))).toBe(false);
-    expect(isEndingSoon(m, shift(END, -7 * DAY))).toBe(true);
-    expect(isEndingSoon(m, shift(END, -1))).toBe(true);
-    expect(isEndingSoon(m, END)).toBe(false);
+  // Periods end at closing time, 22:00 in Beirut on 1 February, or at the midnight after it on a day without opening hours.
+  const atClosing = membership({ currentPeriodEnd: at("2027-02-01T20:00:00Z") });
+  const atMidnight = membership({ currentPeriodEnd: at("2027-02-01T22:00:00Z") });
+
+  it("starts at the midnight that leaves 7 local days, whatever the hour it ends at", () => {
+    // 24 and 25 January meet at 22:00 UTC.
+    const dayBegins = at("2027-01-24T22:00:00Z");
+    for (const m of [atClosing, atMidnight]) {
+      expect(isEndingSoon(m, shift(dayBegins, -1), BEIRUT)).toBe(false);
+      expect(isEndingSoon(m, dayBegins, BEIRUT)).toBe(true);
+    }
+  });
+
+  it("lasts until the period is over: at closing time, or at midnight", () => {
+    for (const m of [atClosing, atMidnight]) {
+      expect(isEndingSoon(m, shift(m.currentPeriodEnd, -1), BEIRUT)).toBe(true);
+      expect(isEndingSoon(m, m.currentPeriodEnd, BEIRUT)).toBe(false);
+    }
+  });
+
+  it("is exactly what the lists show as 7 days left or fewer, every hour of the last days", () => {
+    for (const m of [atClosing, atMidnight]) {
+      for (let hours = 1; hours <= 9 * 24; hours++) {
+        const now = shift(m.currentPeriodEnd, -hours * HOUR);
+        const daysLeft = localDaysBetween(localDateOf(now, BEIRUT), periodLastDay(m.currentPeriodEnd, BEIRUT));
+        expect(isEndingSoon(m, now, BEIRUT), now.toISOString()).toBe(daysLeft <= 7);
+      }
+    }
+  });
+
+  it("goes by the gym's days, not by 24 hours, when the clocks change", () => {
+    // Sunday 28 March 2027 has 23 hours and starts at 01:00.
+    const m = membership({ currentPeriodEnd: at("2027-04-04T19:00:00Z") });
+    const sunday = startOfZonedDay({ year: 2027, month: 3, day: 28 }, BEIRUT);
+    expect(isEndingSoon(m, shift(sunday, -1), BEIRUT)).toBe(false);
+    expect(isEndingSoon(m, sunday, BEIRUT)).toBe(true);
   });
 
   it("is false for what renews itself or has ended, and true for a subscription that won't renew", () => {
     const soon = shift(END, -DAY);
-    expect(isEndingSoon(stripeSubscription(), soon)).toBe(false);
-    expect(isEndingSoon(stripeSubscription({ cancelAtPeriodEnd: true }), soon)).toBe(true);
-    expect(isEndingSoon(membership({ status: "CANCELLED" }), soon)).toBe(false);
+    expect(isEndingSoon(stripeSubscription(), soon, BEIRUT)).toBe(false);
+    expect(isEndingSoon(stripeSubscription({ cancelAtPeriodEnd: true }), soon, BEIRUT)).toBe(true);
+    expect(isEndingSoon(membership({ status: "CANCELLED" }), soon, BEIRUT)).toBe(false);
+  });
+});
+
+describe("latestEndWithin", () => {
+  it("is the midnight after the last day with that many days left", () => {
+    const now = at("2027-01-31T21:59:00Z");
+    expect(latestEndWithin(0, now, BEIRUT)).toEqual(at("2027-01-31T22:00:00Z"));
+    expect(latestEndWithin(30, now, BEIRUT)).toEqual(at("2027-03-02T22:00:00Z"));
   });
 });
 

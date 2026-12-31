@@ -18,6 +18,7 @@ import { hasAdminAccess } from "@/lib/auth/admin-access";
 import type { AppRole } from "@/lib/auth/constants";
 import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { groupsOnPage } from "@/lib/list-pages";
 import type { ReceiptFields } from "@/lib/memberships-ui/display";
 import { parseListSearch, userListQuery, userSearchWhere } from "@/lib/services/users";
 import { addDaysToDate, addDaysZoned, isoDate, localDateOf, localDaysBetween, startOfZonedDay, zonedParts } from "@/lib/time";
@@ -28,7 +29,7 @@ import {
   computePeriod,
   cooldownOutlastsPeriod,
   effectiveStatus,
-  endingSoonUntil,
+  ENDING_SOON_DAYS,
   extendPeriod,
   freezeDaysLeft,
   freezeDisplayStatus,
@@ -38,6 +39,8 @@ import {
   isEndingSoon,
   isOverdue,
   isUsableAt,
+  isUsedUp,
+  latestEndWithin,
   openBaseReplacement,
   partnerAvailableFrom,
   pastDueAccessEnd,
@@ -61,9 +64,14 @@ export const AUDIT_PAGE_SIZE = 50;
 /** The members list's filters (`?status=`), which together hold everyone once: by the status of a running base membership, else by having had one. */
 export const MEMBER_FILTERS = ["active", "frozen", "past_due", "ended", "none"] as const;
 export type MemberFilter = (typeof MEMBER_FILTERS)[number];
-/** The memberships list's filters (`?status=`). `running`, the default, holds the ones in `ending`, `past_due` and `frozen` too. */
-export const MEMBERSHIP_FILTERS = ["running", "ending", "past_due", "frozen", "ended"] as const;
+/** The memberships list's filters (`?status=`). `running`, the default, holds the ones in `frozen` and `past_due` too. */
+export const MEMBERSHIP_FILTERS = ["running", "frozen", "past_due", "ended"] as const;
 export type MembershipFilter = (typeof MEMBERSHIP_FILTERS)[number];
+/** The groups of the running memberships, in the order of the list (`endGroupWhere`). */
+export const END_GROUPS = ["soon", "month", "later", "passes"] as const;
+export type EndGroup = (typeof END_GROUPS)[number];
+/** The most days left in the group `month`. */
+const END_GROUP_MONTH_DAYS = 30;
 export const MEMBERSHIP_SOURCES = ["MANUAL", "TRIAL", "STRIPE"] as const satisfies readonly MembershipSource[];
 /** In the order the totals show them, whatever each one kept, so a method always has the same place. */
 export const PAYMENT_METHODS = ["CASH", "WHISH", "OMT", "BANK_TRANSFER", "STRIPE", "OTHER"] as const satisfies readonly PaymentMethod[];
@@ -100,6 +108,9 @@ async function countEach<K extends string>(filters: readonly K[], count: (filter
 }
 
 // ─── Shared shapes ───────────────────────────────────────────────────────────
+
+/** The gym's time zone and the one `now` of a query, for everything that counts local days. */
+type GymMoment = { timeZone: string; now: Date };
 
 const planSummarySelect = {
   id: true,
@@ -230,19 +241,43 @@ function runningStatusWhere(status: "ACTIVE" | "PAST_DUE" | "FROZEN", now: Date)
   }
 }
 
-/** `isEndingSoon`: running, not auto-renewing, and ending within 7 days. */
-function expiringWhere(now: Date): Prisma.MembershipWhereInput {
+/** `isEndingSoon`. */
+function endingSoonWhere({ timeZone, now }: GymMoment): Prisma.MembershipWhereInput {
   return {
-    AND: [runningWhere(now), { NOT: autoRenewingWhere() }, { currentPeriodEnd: { lte: endingSoonUntil(now) } }],
+    AND: [runningWhere(now), { NOT: autoRenewingWhere() }, { currentPeriodEnd: { lte: latestEndWithin(ENDING_SOON_DAYS, now, timeZone) } }],
   };
+}
+
+/** A membership somebody extends when its period is over; the others are passes, packs and trials. */
+const GYM_MEMBERSHIP = { type: "BASE", billing: "RECURRING" } as const satisfies Prisma.PlanWhereInput;
+
+/**
+ * One group of the running memberships. Together the four hold each of them once: the first three share the gym memberships
+ * by the days left, the last holds the rest. `soon` is Today's list too, so the two can't disagree. What renews itself doesn't end
+ * within 7 days, however close its date is or already past, so then it is `later`.
+ */
+function endGroupWhere(group: EndGroup, moment: GymMoment): Prisma.MembershipWhereInput {
+  const { timeZone, now } = moment;
+  const soon = endingSoonWhere(moment);
+  const month: Prisma.MembershipWhereInput = {
+    currentPeriodEnd: { gt: latestEndWithin(ENDING_SOON_DAYS, now, timeZone), lte: latestEndWithin(END_GROUP_MONTH_DAYS, now, timeZone) },
+  };
+  switch (group) {
+    case "soon":
+      return { AND: [soon, { plan: GYM_MEMBERSHIP }] };
+    case "month":
+      return { AND: [runningWhere(now), month, { plan: GYM_MEMBERSHIP }] };
+    case "later":
+      return { AND: [runningWhere(now), { NOT: soon }, { NOT: month }, { plan: GYM_MEMBERSHIP }] };
+    case "passes":
+      return { AND: [runningWhere(now), { NOT: { plan: GYM_MEMBERSHIP } }] };
+  }
 }
 
 function membershipFilterWhere(filter: MembershipFilter, now: Date): Prisma.MembershipWhereInput {
   switch (filter) {
     case "running":
       return runningWhere(now);
-    case "ending":
-      return expiringWhere(now);
     case "past_due":
       return runningStatusWhere("PAST_DUE", now);
     case "frozen":
@@ -720,11 +755,11 @@ export type MembershipEnd = Omit<MembershipStanding, "usable"> & {
   accessUntil: Date | null;
   /** The end of the freeze that is running, which is when the membership starts again. */
   frozenUntil: Date | null;
-  /** In its last 7 days, by the rule of Today's list (`isEndingSoon`). */
+  /** With 7 days left or fewer, by the rule of Today's list (`isEndingSoon`). */
   endsSoon: boolean;
 };
 
-function membershipEnd(m: StatefulMembership & { freezes: readonly FreezeWindow[] }, now: Date): MembershipEnd {
+function membershipEnd(m: StatefulMembership & { freezes: readonly FreezeWindow[] }, { timeZone, now }: GymMoment): MembershipEnd {
   const { status, endedAt, endsAtClosing } = standing(m, m.freezes, now);
   return {
     status,
@@ -733,7 +768,7 @@ function membershipEnd(m: StatefulMembership & { freezes: readonly FreezeWindow[
     currentPeriodEnd: m.currentPeriodEnd,
     accessUntil: status === "PAST_DUE" ? pastDueAccessEnd(m) : null,
     frozenUntil: status === "FROZEN" ? runningFreezeEnd(m.freezes, now) : null,
-    endsSoon: isEndingSoon(m, now),
+    endsSoon: isEndingSoon(m, now, timeZone),
   };
 }
 
@@ -763,7 +798,7 @@ const memberListQuery = userListQuery.extend({ status: z.enum(MEMBER_FILTERS).op
 export type MemberListCounts = Record<MemberFilter | "all", number>;
 
 /** One page of people with their base membership, newest first. */
-async function memberRows(where: Prisma.UserWhereInput, page: { skip?: number; take: number }, now: Date): Promise<MemberListItem[]> {
+async function memberRows(where: Prisma.UserWhereInput, page: { skip?: number; take: number }, moment: GymMoment): Promise<MemberListItem[]> {
   const users = await db.user.findMany({
     where,
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -800,7 +835,7 @@ async function memberRows(where: Prisma.UserWhereInput, page: { skip?: number; t
         planName: m.plan.name,
         seatRole: seat.role,
         ownerName: m.owner.name,
-        ...membershipEnd(m, now),
+        ...membershipEnd(m, moment),
         ...(leftAt ? { status: "LEFT", endedAt: leftAt, accessUntil: null, frozenUntil: null, endsSoon: false } : {}),
       },
     };
@@ -824,12 +859,12 @@ export async function listMembers(params: unknown): Promise<{
   const now = new Date();
   const searched = userSearchWhere(query);
   const where = filter ? { AND: [searched, memberFilterWhere(filter, now)] } : searched;
+  const { timeZone } = await getGymClock(db);
 
-  const [members, all, perFilter, clock] = await Promise.all([
-    memberRows(where, { skip: (page - 1) * LIST_PAGE_SIZE, take: LIST_PAGE_SIZE }, now),
+  const [members, all, perFilter] = await Promise.all([
+    memberRows(where, { skip: (page - 1) * LIST_PAGE_SIZE, take: LIST_PAGE_SIZE }, { timeZone, now }),
     db.user.count({ where: searched }),
     countEach(MEMBER_FILTERS, (name) => db.user.count({ where: { AND: [searched, memberFilterWhere(name, now)] } })),
-    getGymClock(db),
   ]);
   const counts: MemberListCounts = { all, ...perFilter };
 
@@ -840,7 +875,7 @@ export async function listMembers(params: unknown): Promise<{
     pageCount: pageCount(counts[filter ?? "all"]),
     query,
     filter: filter ?? null,
-    timeZone: clock.timeZone,
+    timeZone,
     now,
   };
 }
@@ -1017,7 +1052,7 @@ export async function getMemberDetail(userId: string): Promise<MemberDetail | nu
         plan: m.plan,
         source: m.source,
         ...standing(m, m.freezes, now),
-        ...membershipEnd(m, now),
+        ...membershipEnd(m, { timeZone: clock.timeZone, now }),
         past: seat.endedAt === null && isRunning(m, now) ? null : pastMembership(seat, m, m.freezes, now),
         startsAt: m.startsAt,
         currentPeriodStart: m.currentPeriodStart,
@@ -1100,19 +1135,33 @@ export type MembershipListFilters = {
 
 export type MembershipListItem = MembershipEnd & {
   id: string;
-  owner: { id: string; name: string; email: string };
+  owner: { id: string; name: string; email: string; getsEmail: boolean };
   /** The people with an open partner seat, whom a search finds too. */
   partnerNames: string[];
-  plan: { id: string; name: string; type: PlanSummary["type"] };
-  source: MembershipSource;
-  openSeats: number;
+  planName: string;
+  /** Only gives class credits and has none left (`isUsedUp`). */
+  usedUp: boolean;
+  /** What an extension would do. Only in the group `soon`, and null there too for one paid online. */
+  extension: ExtensionPreview | null;
+};
+
+/** The running memberships come in `END_GROUPS`; every other filter is one group of its own. */
+export type MembershipGroupId = EndGroup | Exclude<MembershipFilter, "running">;
+
+export type MembershipGroup = {
+  id: MembershipGroupId;
+  /** How many the whole group has, also where this page shows only a part of it. */
+  total: number;
+  memberships: MembershipListItem[];
 };
 
 const membershipListSelect = {
   ...membershipStateSelect,
-  owner: { select: { id: true, name: true, email: true } },
-  members: { where: { endedAt: null }, orderBy: { joinedAt: "asc" }, select: { role: true, user: { select: { name: true } } } },
+  owner: { select: { id: true, ...RECIPIENT_SELECT } },
+  members: { where: { endedAt: null, role: "PARTNER" }, orderBy: { joinedAt: "asc" }, select: { user: { select: { name: true } } } },
 } satisfies Prisma.MembershipSelect;
+
+type MembershipListRow = Prisma.MembershipGetPayload<{ select: typeof membershipListSelect }>;
 
 /**
  * The memberships of the people `query` finds: the owner's, and those with an open partner seat of theirs. Without a
@@ -1154,12 +1203,33 @@ async function endedMembershipsPage(scope: Prisma.MembershipWhereInput, page: nu
   return rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
 }
 
+/** One page of a list in groups, soonest end first within each: how many rows the groups have, then only the rows of this page. */
+async function groupedMembershipsPage(scope: Prisma.MembershipWhereInput, page: number, moment: GymMoment) {
+  const whereOf = (group: EndGroup): Prisma.MembershipWhereInput => ({ AND: [scope, endGroupWhere(group, moment)] });
+  const totals = await countEach(END_GROUPS, (group) => db.membership.count({ where: whereOf(group) }));
+  const parts = groupsOnPage(END_GROUPS.map((id) => ({ id, total: totals[id] })), page, LIST_PAGE_SIZE);
+  return Promise.all(
+    parts.map(async ({ id, skip, take }) => ({
+      id,
+      total: totals[id],
+      rows: await db.membership.findMany({
+        where: whereOf(id),
+        orderBy: [{ currentPeriodEnd: "asc" }, { id: "asc" }],
+        skip,
+        take,
+        select: membershipListSelect,
+      }),
+    })),
+  );
+}
+
 /**
  * Memberships by how they stand (as `effectiveStatus` works it out), by plan, by source and by person; unknown values are ignored.
- * `ending` is running, not auto-renewing and over within 7 days. Running ones come soonest end first, ended ones latest first.
+ * The running ones are grouped by when they end (`END_GROUPS`), soonest first, and pages go on across the groups; ended ones come
+ * latest first. Groups without a row on the page are left out.
  */
 export async function listMemberships(params: unknown): Promise<{
-  memberships: MembershipListItem[];
+  groups: MembershipGroup[];
   /** How many memberships each filter shows for the search and the chosen plan and source. */
   counts: Record<MembershipFilter, number>;
   page: number;
@@ -1179,38 +1249,54 @@ export async function listMemberships(params: unknown): Promise<{
     ...(source ? { source } : {}),
   };
 
-  const [rows, counts, plans, clock] = await Promise.all([
-    status === "ended"
-      ? endedMembershipsPage(scope, page, now)
-      : db.membership.findMany({
-          where: { AND: [scope, membershipFilterWhere(status, now)] },
-          orderBy: [{ currentPeriodEnd: "asc" }, { id: "asc" }],
-          skip: (page - 1) * LIST_PAGE_SIZE,
-          take: LIST_PAGE_SIZE,
-          select: membershipListSelect,
-        }),
+  const clock = await getGymClock(db);
+  const moment: GymMoment = { timeZone: clock.timeZone, now };
+
+  async function pageRows(): Promise<{ id: MembershipGroupId; total?: number; rows: MembershipListRow[] }[]> {
+    if (status === "running") return groupedMembershipsPage(scope, page, moment);
+    if (status === "ended") return [{ id: status, rows: await endedMembershipsPage(scope, page, now) }];
+    const rows = await db.membership.findMany({
+      where: { AND: [scope, membershipFilterWhere(status, now)] },
+      orderBy: [{ currentPeriodEnd: "asc" }, { id: "asc" }],
+      skip: (page - 1) * LIST_PAGE_SIZE,
+      take: LIST_PAGE_SIZE,
+      select: membershipListSelect,
+    });
+    return [{ id: status, rows }];
+  }
+
+  const [parts, counts, plans] = await Promise.all([
+    pageRows(),
     countEach(MEMBERSHIP_FILTERS, (name) => db.membership.count({ where: { AND: [scope, membershipFilterWhere(name, now)] } })),
     db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, active: true } }),
-    getGymClock(db),
   ]);
+  const balanceOf = await creditBalances(parts.flatMap(({ rows }) => rows));
 
   return {
-    memberships: rows.map((m) => ({
-      id: m.id,
-      owner: m.owner,
-      plan: { id: m.plan.id, name: m.plan.name, type: m.plan.type },
-      source: m.source,
-      openSeats: m.members.length,
-      partnerNames: m.members.filter((seat) => seat.role === "PARTNER").map((seat) => seat.user.name),
-      ...membershipEnd(m, now),
-    })),
+    groups: parts
+      .filter(({ rows }) => rows.length > 0)
+      .map(({ id, total, rows }) => ({
+        id,
+        total: total ?? counts[status],
+        memberships: rows.map((m): MembershipListItem => {
+          const end = membershipEnd(m, moment);
+          return {
+            id: m.id,
+            owner: { id: m.owner.id, name: m.owner.name, email: m.owner.email, getsEmail: notificationRecipient(m.owner) !== null },
+            planName: m.plan.name,
+            partnerNames: m.members.map((seat) => seat.user.name),
+            usedUp: isUsedUp({ status: end.status, creditBalance: balanceOf(m.id), plan: m.plan }),
+            extension: id === "soon" ? extensionPreview(m, clock, now) : null,
+            ...end,
+          };
+        }),
+      })),
     counts,
     page,
     pageCount: pageCount(counts[status]),
     filters: { status, planId: planId ?? null, source: source ?? null, query },
     plans,
-    timeZone: clock.timeZone,
-    now,
+    ...moment,
   };
 }
 
@@ -1296,8 +1382,6 @@ export const TODAY_SEARCH_LIMIT = 8;
 /** People who joined within this many local days, today included, count as new. */
 const NEW_MEMBER_DAYS = 14;
 
-type GymMoment = { timeZone: string; now: Date };
-
 /** The time now and the gym's time zone, for the Today page's date. */
 export async function getGymMoment(): Promise<GymMoment> {
   await requireRole("ADMIN");
@@ -1310,11 +1394,8 @@ export async function searchMembers({ q }: { q: unknown }): Promise<GymMoment & 
   await requireRole("ADMIN");
   const now = new Date();
   const where = userSearchWhere(parseListSearch(q));
-  const [members, total, { timeZone }] = await Promise.all([
-    memberRows(where, { take: TODAY_SEARCH_LIMIT }, now),
-    db.user.count({ where }),
-    getGymClock(db),
-  ]);
+  const { timeZone } = await getGymClock(db);
+  const [members, total] = await Promise.all([memberRows(where, { take: TODAY_SEARCH_LIMIT }, { timeZone, now }), db.user.count({ where })]);
   return { members, total, timeZone, now };
 }
 
@@ -1323,21 +1404,21 @@ export type EndingMembership = {
   planName: string;
   owner: { id: string; name: string; getsEmail: boolean };
   currentPeriodEnd: Date;
-  /** What `extendManualMembership` would do; every membership in the list can be extended. */
-  extension: ExtensionPreview;
+  /** What `extendManualMembership` would do; null for one paid online, which nobody extends at the front desk. */
+  extension: ExtensionPreview | null;
 };
 
 /**
- * The gym memberships to ask about soon: running, paid at the front desk, on a recurring base plan, and ending within
- * 7 days (`expiringWhere`). Soonest end first; passes, class packs and trials aren't renewed, so they aren't here.
+ * The gym memberships to ask about soon: running, on a recurring base plan, with 7 days left or fewer and nothing that renews
+ * them. The same as the first group of the memberships list (`endGroupWhere`). Soonest end first; passes, class packs and trials
+ * aren't renewed, so they aren't here.
  */
 export async function listMembershipsToExtend(): Promise<GymMoment & { memberships: EndingMembership[]; total: number }> {
   await requireRole("ADMIN");
   const now = new Date();
-  const where: Prisma.MembershipWhereInput = {
-    AND: [expiringWhere(now), { source: "MANUAL", plan: { type: "BASE", billing: "RECURRING" } }],
-  };
-  const [rows, total, clock] = await Promise.all([
+  const clock = await getGymClock(db);
+  const where = endGroupWhere("soon", { timeZone: clock.timeZone, now });
+  const [rows, total] = await Promise.all([
     db.membership.findMany({
       where,
       orderBy: [{ currentPeriodEnd: "asc" }, { id: "asc" }],
@@ -1345,15 +1426,15 @@ export async function listMembershipsToExtend(): Promise<GymMoment & { membershi
       include: { plan: { select: planSummarySelect }, owner: { select: { id: true, ...RECIPIENT_SELECT } } },
     }),
     db.membership.count({ where }),
-    getGymClock(db),
   ]);
   return {
-    memberships: rows.flatMap((m) => {
-      const extension = extensionPreview(m, clock, now);
-      if (!extension) return [];
-      const owner = { id: m.owner.id, name: m.owner.name, getsEmail: notificationRecipient(m.owner) !== null };
-      return [{ id: m.id, planName: m.plan.name, owner, currentPeriodEnd: m.currentPeriodEnd, extension }];
-    }),
+    memberships: rows.map((m) => ({
+      id: m.id,
+      planName: m.plan.name,
+      owner: { id: m.owner.id, name: m.owner.name, getsEmail: notificationRecipient(m.owner) !== null },
+      currentPeriodEnd: m.currentPeriodEnd,
+      extension: extensionPreview(m, clock, now),
+    })),
     total,
     timeZone: clock.timeZone,
     now,
@@ -1594,7 +1675,7 @@ export async function getMembershipDetail(membershipId: string, { auditPage }: {
       source: m.source,
       storedStatus: m.status,
       ...standing(m, m.freezes, now),
-      ...membershipEnd(m, now),
+      ...membershipEnd(m, { timeZone: clock.timeZone, now }),
       owner: { id: m.owner.id, name: m.owner.name, email: m.owner.email, getsEmail: notificationRecipient(m.owner) !== null },
       maxFreezeDaysPerYear: m.plan.maxFreezeDaysPerYear,
       createdByName: m.createdBy?.name ?? null,

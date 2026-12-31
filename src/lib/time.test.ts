@@ -8,6 +8,7 @@ import {
   formatLocalDate,
   formatLocalDateInWords,
   formatLocalDateParts,
+  formatLocalDateWithWeekday,
   formatLocalTime,
   formatMinutes,
   isoDate,
@@ -297,6 +298,13 @@ describe("formatLocalDateParts", () => {
       const { day, month, year } = formatLocalDateParts(d);
       expect(`${day} ${month} ${year}`).toBe(formatLocalDate(d));
     }
+  });
+});
+
+describe("formatLocalDateWithWeekday", () => {
+  it("puts the short weekday before the date", () => {
+    expect(formatLocalDateWithWeekday(date(2027, 1, 2))).toBe("Sat 2 Jan 2027");
+    expect(formatLocalDateWithWeekday(date(2028, 2, 29))).toBe("Tue 29 Feb 2028");
   });
 });
 

@@ -1,8 +1,11 @@
 /* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role --
    the explicit table roles are deliberate: card mode changes `display`, which drops native table
    semantics in some browsers. */
-import type { Key, ReactNode } from "react";
+import { useId, type Key, type ReactNode } from "react";
+import { CountChip } from "@/components/count-chip";
 import { cn } from "@/lib/utils";
+
+type StackedPlace = "end" | "hidden";
 
 export type DataTableColumn<T> = {
   id: string;
@@ -23,8 +26,9 @@ export type DataTableColumn<T> = {
   /**
    * Where the cell goes in the stacked `rows` look: `end`, beside the growing column (a status label, a short button; one
    * after the other), or `hidden`, when the growing column says it there in its own words. Otherwise it gets its own line.
+   * A function decides it row by row.
    */
-  stacked?: "end" | "hidden";
+  stacked?: StackedPlace | ((row: T) => StackedPlace);
   /**
    * Shown only in a table at least 56rem wide, or 46rem for a column that fits sooner. In a narrower one, and while stacked,
    * the growing column says it.
@@ -53,27 +57,43 @@ const ROW_LOOK: Record<DataTableLook, string> = {
   rows: "relative flex flex-wrap items-center gap-3 border-b px-4 py-3.5 last:border-b-0 @2xl/data-table:static compact:@max-2xl/data-table:min-h-14 compact:@max-2xl/data-table:gap-y-2 compact:@max-2xl/data-table:px-3.5 compact:@max-2xl/data-table:py-2",
 };
 
+export type DataTableGroup<T> = {
+  id: string;
+  title: string;
+  /** How many the group has in words, a chip beside the title: "5 people". */
+  count?: string;
+  rows: readonly T[];
+};
+
+type DataTableProps<T> = {
+  /** Keeps the column names for screen readers only, for a list of people and their buttons. */
+  headless?: boolean;
+  label: string;
+  rowKey: (row: T) => Key;
+  columns: readonly DataTableColumn<T>[];
+} & (
+  | { rows: readonly T[]; groups?: undefined; look?: DataTableLook }
+  /** The rows in groups, each under its title, in place of `rows`. */
+  | { groups: readonly DataTableGroup<T>[]; rows?: undefined; look: "rows" }
+);
+
 /**
  * Record list that is a table when its container is at least 42rem wide and stacked below that: `cards`, one per
  * record with a label above each value, or `rows`, one panel with a compact row per record, for the lists whose
  * growing column says it all on a phone. Explicit roles keep table semantics while stacked, where the display changes.
  */
-export function DataTable<T>({
-  label,
-  rows,
-  rowKey,
-  columns,
-  look = "cards",
-  headless = false,
-}: {
-  /** Keeps the column names for screen readers only, for a list of people and their buttons. */
-  headless?: boolean;
-  label: string;
-  rows: readonly T[];
-  rowKey: (row: T) => Key;
-  columns: readonly DataTableColumn<T>[];
-  look?: DataTableLook;
-}) {
+export function DataTable<T>({ label, rows, groups, rowKey, columns, look = "cards", headless = false }: DataTableProps<T>) {
+  const id = useId();
+  const titleId = (group: DataTableGroup<T>) => `${id}-${group.id}`;
+  const bodyRows = (items: readonly T[]) =>
+    items.map((row) => (
+      <tr key={rowKey(row)} role="row" className={cn(ROW_LOOK[look], ROW)}>
+        {columns.map((column) => (
+          <DataTableCell key={column.id} column={column} row={row} look={look} />
+        ))}
+      </tr>
+    ));
+
   return (
     <div className="@container/data-table">
       <div className={look === "rows" ? PANEL : PANEL_FROM_2XL}>
@@ -99,26 +119,60 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody
-            role="rowgroup"
-            className={cn("@2xl/data-table:table-row-group", look === "rows" ? "block" : "flex flex-col gap-3")}
-          >
-            {rows.map((row) => (
-              <tr key={rowKey(row)} role="row" className={cn(ROW_LOOK[look], ROW)}>
-                {columns.map((column) => (
-                  <DataTableCell key={column.id} column={column} row={row} look={look} />
-                ))}
-              </tr>
-            ))}
-          </tbody>
+          {groups ? (
+            groups.map((group) => (
+              <tbody
+                key={group.id}
+                role="rowgroup"
+                aria-labelledby={titleId(group)}
+                className="block border-t first-of-type:border-t-0 @2xl/data-table:table-row-group"
+              >
+                <GroupTitle id={titleId(group)} group={group} columnCount={columns.length} />
+                {bodyRows(group.rows)}
+              </tbody>
+            ))
+          ) : (
+            <tbody
+              role="rowgroup"
+              className={cn("@2xl/data-table:table-row-group", look === "rows" ? "block" : "flex flex-col gap-3")}
+            >
+              {bodyRows(rows)}
+            </tbody>
+          )}
         </table>
       </div>
     </div>
   );
 }
 
+/** A group's title: the header of its rows in a table, and a heading for whoever goes through the page by headings. */
+function GroupTitle({ id, group, columnCount }: { id: string; group: Pick<DataTableGroup<unknown>, "title" | "count">; columnCount: number }) {
+  return (
+    // On paper it stays with the first row it names.
+    <tr role="row" className="block break-inside-avoid break-after-avoid border-b bg-panel @2xl/data-table:table-row">
+      <th
+        role="rowheader"
+        scope="rowgroup"
+        colSpan={columnCount}
+        className="block px-4 py-2 text-left align-middle font-normal compact:@max-2xl/data-table:px-3.5 @2xl/data-table:table-cell @2xl/data-table:h-10 @2xl/data-table:px-5 compact:@2xl/data-table:px-4 @2xl/data-table:py-0"
+      >
+        <h2 id={id} className="display-heading text-lg wrap-anywhere text-foreground">
+          {group.title}
+          {group.count ? (
+            <>
+              {" "}
+              <CountChip onPanel>{group.count}</CountChip>
+            </>
+          ) : null}
+        </h2>
+      </th>
+    </tr>
+  );
+}
+
 function DataTableCell<T>({ column, row, look }: { column: DataTableColumn<T>; row: T; look: DataTableLook }) {
   const showLabel = look === "cards" && (column.stackedLabel ?? !column.hideHeader);
+  const stacked = typeof column.stacked === "function" ? column.stacked(row) : column.stacked;
   const content = column.cell(row);
   const empty = content === null || content === undefined || content === false;
   return (
@@ -128,8 +182,8 @@ function DataTableCell<T>({ column, row, look }: { column: DataTableColumn<T>; r
         wideOnlyClass(column.wideOnly) || "block @2xl/data-table:table-cell",
         // As a table cell the height is a minimum.
         "min-w-0 @2xl/data-table:px-5 @2xl/data-table:py-3.5 @2xl/data-table:align-middle compact:@2xl/data-table:h-13 compact:@2xl/data-table:px-4 compact:@2xl/data-table:py-1.25 compact:@2xl/data-table:leading-[1.3]",
-        look === "rows" && (column.grow ? "flex-1" : column.stacked === "end" ? "flex-none" : "basis-full"),
-        (empty || (look === "rows" && column.stacked === "hidden")) && "hidden",
+        look === "rows" && (column.grow ? "flex-1" : stacked === "end" ? "flex-none" : "basis-full"),
+        (empty || (look === "rows" && stacked === "hidden")) && "hidden",
         column.grow ? "wrap-anywhere @2xl/data-table:w-full" : "@2xl/data-table:whitespace-nowrap",
       )}
     >

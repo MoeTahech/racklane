@@ -104,6 +104,33 @@ describe("DataTable", () => {
   });
 });
 
+describe("DataTable with groups", () => {
+  const groups = [
+    { id: "open", title: "Still open", count: "1 invite", rows: [ROWS[0]] },
+    { id: "over", title: "Over", rows: [ROWS[1]] },
+  ];
+  const root = renderMarkup(<DataTable label="Invites" look="rows" headless groups={groups} rowKey={(row) => row.id} columns={COLUMNS} />);
+  const bodies = findAll(root, byTag("tbody"));
+
+  it("gives each group its own body, named by its title", () => {
+    expect(bodies.map((body) => body.attrs.role)).toEqual(["rowgroup", "rowgroup"]);
+    for (const body of bodies) expect(body.attrs["aria-labelledby"]).toBe(find(body, byTag("h2"))?.attrs.id);
+    expect(new Set(bodies.map((body) => body.attrs["aria-labelledby"])).size).toBe(2);
+    expect(bodies.map((body) => elements(body).length)).toEqual([2, 2]);
+  });
+
+  it("starts with a header for the whole group, which is a heading with the count", () => {
+    const titles = bodies.map((body) => elements(elements(body)[0])[0]);
+    expect(titles.map(({ tag, attrs }) => [tag, attrs.role, attrs.scope, attrs.colSpan])).toEqual(Array(2).fill(["th", "rowheader", "rowgroup", "3"]));
+    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Still open 1 invite", "Over"]);
+  });
+
+  it("keeps every row whole and the title with its first row on paper", () => {
+    expect(classesOf(elements(bodies[0])[0])).toContain("break-after-avoid");
+    expect(bodies.map((body) => textOf(elements(elements(body)[1])[0]))).toEqual(ROWS.map((row) => row.email));
+  });
+});
+
 describe("DataTable with the rows look", () => {
   const columns: DataTableColumn<Row>[] = [
     { ...COLUMNS[0] },
@@ -130,6 +157,21 @@ describe("DataTable with the rows look", () => {
     expect(classesOf(status)).not.toContain("hidden");
     expect(classesOf(id)).toEqual(expect.arrayContaining(["hidden", "@2xl/data-table:table-cell"]));
     expect(classesOf(actions)).toContain("basis-full");
+  });
+
+  it("lets each row decide where a cell goes", () => {
+    const byRow = renderMarkup(
+      <DataTable
+        label="Invites"
+        look="rows"
+        rows={ROWS}
+        rowKey={(item) => item.id}
+        columns={[COLUMNS[0], { ...COLUMNS[1], stacked: (item) => (item.action ? "hidden" : "end") }]}
+      />,
+    );
+    const cells = elements(find(byRow, byTag("tbody"))!).map((item) => classesOf(elements(item)[1]));
+    expect(cells.map((classes) => classes.includes("hidden"))).toEqual([true, false]);
+    expect(cells[1]).toContain("flex-none");
   });
 
   it("never splits a row across two printed pages", () => {

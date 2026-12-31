@@ -275,8 +275,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   past and none running, `none` never had one) and `MEMBERSHIP_FILTERS` (`running` is the default). Each filter has one `where` builder
   (`memberFilterWhere`, `membershipFilterWhere`), used by the list and its `counts`, so a filter and its number can't disagree.
   A row says when it ends only through `membershipEndText` (`display.ts`), shown by `MembershipEndCell` and, on phones, `MembershipRowDetail`
-  (`src/components/membership-end.tsx`): in the last 7 days "3 days left" in yellow with a clock. `isEndingSoon` (`rules.ts`) is that rule and
-  `endingSoonUntil` its SQL twin's limit, so the lists and Today agree. `isUsedUp` (credits only, none left) is display only: the "Used up"
+  (`src/components/membership-end.tsx`): in the last 7 days "3 days left" in yellow with a clock. `isEndingSoon` (`rules.ts`) is that rule, in the
+  gym's local days like the text, and `endingSoonWhere` its SQL twin, so the lists and Today agree. **The running memberships come in groups** (`END_GROUPS`,
+  `endGroupWhere`): 7 days left or fewer, 8 to 30, later, and passes, packs and trials. Each running membership is in exactly one (tested), the first is Today's list
+  (`listMembershipsToExtend` has the same `where`), and pages of 25 go on across them (`groupsOnPage` in `src/lib/list-pages.ts`). A change to one group's `where` has to keep both. `isUsedUp` (credits only, none left) is display only: the "Used up"
   label and grey bar on the admin's pages; the stored status and access don't change. Its words come from `creditsText`.
   Every admin list takes `?q=` (`parseListSearch`, name or email through `userSearchWhere`, both in `services/users.ts`): `listMembers`, `listUsers`,
   `listTrainers`, `listTrainerInvites` (the email only), `listMemberships` (the owner and partners with an open seat), `listPayments` (the payer), and
@@ -533,14 +535,14 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   panel on its right, above it where the list would get too narrow and on paper; a link in place of its rows is a `ListLink`, which moves the focus
   to the list's place before it goes away; `page-parts.tsx`), never with own gaps. A container's upper limit
   is written `@max-2xl/name:`; `max-@2xl/name:` makes no CSS.
-  Orange also marks what waits for the admin (`CountChip` with `waiting`). `panel` is the raised panel of `PaymentsPanel`; a `method-*` colour
+  Orange also marks what waits for the admin (`CountChip` with `waiting`). `panel` is the raised panel of `PaymentsPanel` and the title bar of a `DataTable` group (`CountChip` `onPanel` there); a `method-*` colour
   belongs to its payment method, whatever it kept, always beside the name (3:1 on `card` and `panel`, tested).
   `border-strong` is only the outline button's edge (panels and rows keep `border`,
   controls use `input`). `header-*` tokens style the header; `primary` on `header` is a tested
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
-  `CardTitle`, `CardTitleHeading`, the title of a `FormDialog` panel and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
+  `CardTitle`, `CardTitleHeading`, the title of a `FormDialog` panel or a `DataTable` group and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
   page only, as are the `landing-*` tokens and the `Badge` variants `landing-*`. `display-figure` is the same font without
   the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
@@ -595,13 +597,14 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
-  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`, or from 46rem with `"46rem"`; `headless` keeps the header row for screen readers only), `RowButtons` (a row's
-  buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, linked name, a
+  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`, or from 46rem with `"46rem"`; `headless` keeps the header row for screen readers only;
+  `groups` in place of `rows` gives each group its own `<tbody>` under a title, which is its row header and an `<h2>`; `stacked` may be a function of the row), `RowButtons` (a row's
+  buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, left out below 360 px, linked name, a
   second line, `phoneDetail` for phones, `narrowDetail` for a table without its `wideOnly` columns, `highlight` for the searched text, which also keeps a matching email on
   phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
   `PaymentsPanel` (what was kept, per currency: the amount, a decorative bar and a box per method, each a link to its payments; on Payments and Today),
   `FilterChips` (a list's filters as links, with counts where they help; `after` puts a `FilterSelect` in the same row: a select that goes to the chosen
-  option's address at once, so it needs the script; a choice made before it loaded is applied then) and `SearchForm` (`path` is the list, `keep` its filters, `found` the result in words from `foundText`), side by side in a `ListToolbar`; build their addresses with
+  option's address at once, so it needs the script; a choice made before it loaded is applied then; `short` cuts long choices off) and `SearchForm` (`path` is the list, `keep` its filters, `found` the result in words from `foundText`), side by side in a `ListToolbar`; build their addresses with
   `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `SearchForm` is a GET form without a button that searches while typing, 250 ms after the
   last key, with `router.replace`. **Typing is never interrupted:** the field is uncontrolled and owns its text, so never give it a `value` or a `key` that follows the
   address, and keep it at one place in the tree whatever the list shows. The rules are in `LiveSearch` (`src/lib/forms/live-search.ts`, no DOM, tested with fake timers):

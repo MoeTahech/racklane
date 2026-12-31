@@ -69,6 +69,8 @@ const PAIRS: [string, string, number][] = [
   ["muted-foreground", "border", NON_TEXT],
   // The payments panel: its text, the outline of the chosen box, and each method's colour in a box and in the bar.
   ["foreground", "panel", TEXT],
+  // The count chip on a panel (`CountChip` with `onPanel`).
+  ["accent-foreground", "border", TEXT],
   ["muted-foreground", "panel", TEXT],
   ["link", "panel", TEXT],
   ["link-hover", "panel", TEXT],
