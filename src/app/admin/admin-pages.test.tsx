@@ -4,7 +4,7 @@ import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { formatLocalDateInWords, localDateOf, startOfZonedDay } from "@/lib/time";
 import { resetDatabase } from "../../../tests/support/database";
-import { createFreeze, createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
+import { createClassPackPlan, createFreeze, createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
 import { extendFromCurrentEnd } from "../../../tests/support/memberships";
 import { accessOf, sessionUser } from "../../../tests/support/session-user";
@@ -218,6 +218,47 @@ describe("admin member detail payments", () => {
   });
 });
 
+describe("a class pack on the admin's pages", () => {
+  async function packWith(credits: number, overrides: Parameters<typeof createClassPackPlan>[0] = {}) {
+    const plan = await createClassPackPlan({ name: "Class Pack", ...overrides });
+    const member = await createUser({ name: "Paula Pack" });
+    const pack = await createOwnedMembership(member, plan);
+    if (credits > 0) {
+      await db.creditLedger.create({ data: { membershipId: pack.id, userId: member.id, delta: credits, reason: "GRANT" } });
+    }
+    session.user = userWithRole("ADMIN");
+    const memberPage = renderMarkup(await MemberDetailView({ params: Promise.resolve({ userId: member.id }) }));
+    return { memberPage, membershipPage: renderMarkup(await membershipDetail(pack.id)) };
+  }
+
+  it("says it is used up without credits, though it is still active", async () => {
+    const { memberPage, membershipPage } = await packWith(0);
+    const bar = find(memberPage, byAttr("role", "progressbar"))!;
+    expect(bar.attrs).toMatchObject({ "aria-label": "Class Pack credits", "aria-valuetext": "All 10 credits used", "aria-valuenow": "1", "aria-valuemax": "1" });
+    expect(textOf(memberPage)).toContain("All 10 credits used");
+    for (const page of [memberPage, membershipPage]) {
+      expect(textOf(page)).toContain("Used up");
+      expect(textOf(page)).not.toContain("Active");
+    }
+  });
+
+  it("is active with its days and its credits while some are left", async () => {
+    const { memberPage, membershipPage } = await packWith(4);
+    expect(find(memberPage, byAttr("role", "progressbar"))?.attrs["aria-label"]).toBe("Class Pack period");
+    expect(textOf(memberPage)).toContain("4 of 10 credits left");
+    for (const page of [memberPage, membershipPage]) {
+      expect(textOf(page)).toContain("Active");
+      expect(textOf(page)).not.toContain("Used up");
+    }
+  });
+
+  it("says its credits for a single day too, which has no progress", async () => {
+    const { memberPage } = await packWith(1, { credits: 1, durationMode: "CALENDAR_DAYS", durationDays: 1 });
+    expect(find(memberPage, byAttr("role", "progressbar"))).toBeUndefined();
+    expect(textOf(memberPage)).toContain("1 credit left");
+  });
+});
+
 describe("admin payments receipt links", () => {
   it("links each payment to its receipt, naming the member so links in the list differ", async () => {
     session.user = userWithRole("ADMIN");
@@ -376,7 +417,8 @@ describe("admin freeze reasons", () => {
     await freezeFor({ category: "TRAVEL", startsAt, endsAt });
 
     const root = renderMarkup(await freezeRequests());
-    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Freeze requests 1"]);
+    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Freeze requests 1 waiting"]);
+    expect(classesOf(find(root, byAttr("data-slot", "count-chip")))).toContain("bg-primary");
     const table = find(root, byAttr("aria-label", "Freeze requests"))!;
     const plan = await db.plan.findFirstOrThrow();
     expect(textOf(table)).toContain("10 to 17 Jan 2099 (8 days), travel");
@@ -404,7 +446,7 @@ describe("admin freeze reasons", () => {
       findAll(find(root, byAttr("aria-label", "Freeze requests"))!, byAttr("role", "row")).length - 1;
     const first = renderMarkup(await freezeRequests());
     expect(rows(first)).toBe(5);
-    expect(textOf(find(first, byTag("h2"))!)).toBe("Freeze requests 7");
+    expect(textOf(find(first, byTag("h2"))!)).toBe("Freeze requests 7 waiting");
     const more = find(first, byAttr("href", "/admin/today?freezes=all"))!;
     expect(textOf(more)).toBe("See all 7 freeze requests");
 
@@ -516,6 +558,22 @@ describe("admin list filters", () => {
     expect(marksOf(root)).toEqual(["Gina"]);
   });
 
+  it("prints the filters chosen in the forms as text, and nothing for those that aren't", async () => {
+    const printed = (root: ReturnType<typeof renderMarkup>) =>
+      findAll(root, (element) => element.tag === "p" && classesOf(element).includes("print:block")).map(textOf);
+    const payments = async (params: Record<string, string>) =>
+      printed(renderMarkup(await PaymentsList({ searchParams: Promise.resolve(params) })));
+    const memberships = async (params: Record<string, string>) =>
+      printed(renderMarkup(await MembershipsList({ searchParams: Promise.resolve(params) })));
+    const plan = await db.plan.findFirstOrThrow();
+
+    expect(await payments({ q: "gina", method: "CASH", status: "SUCCEEDED" })).toEqual(["Search: gina", "Method: Cash, Status: Paid"]);
+    expect(await payments({ range: "dates", from: "2026-12-01", to: "2026-12-24" })).toEqual([expect.stringContaining("24 Dec 2026")]);
+    expect(await payments({})).toEqual([]);
+    expect(await memberships({ planId: plan.id, source: "TRIAL" })).toEqual([`Plan: ${plan.name}, Source: Trial`]);
+    expect(await memberships({})).toEqual([]);
+  });
+
   it("payments: a search without payments in the days leads to all of them, and there back to everyone", async () => {
     const inDays = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "zed", method: "CASH" }) }));
     expect(noMatchesOf(inDays)).toEqual([
@@ -583,7 +641,10 @@ describe("admin list filters", () => {
     ]);
     const table = find(root, byAttr("aria-label", "Users"))!;
     expect(textOf(table)).toContain("Ada Admin (you)");
-    expect(findAll(table, byTag("button")).map(textOf).sort()).toEqual(["Change role of Ada Admin", "Change role of Gina Guarded"]);
+    expect(findAll(table, byTag("button")).map((button) => button.attrs["aria-label"]).sort()).toEqual([
+      "Actions for Ada Admin",
+      "Actions for Gina Guarded",
+    ]);
   });
 });
 
@@ -636,7 +697,7 @@ describe("admin trainers", () => {
     expect(textOf(table!)).not.toContain("Gina Guarded");
     expect(textOf(table!)).not.toContain("Ada Admin");
     expect(textOf(table!)).not.toContain("Gone Trainer");
-    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Team 2", "Invites"]);
+    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Team 2 people", "Invites"]);
   });
 
   it("shows an empty state when there are no trainers", async () => {
@@ -672,7 +733,7 @@ describe("admin trainers", () => {
 
     const root = renderMarkup(await trainers());
     const links = findAll(root, (element) => element.tag === "a" && element.attrs.href?.startsWith("/admin/users"));
-    expect(links.map((link) => [link.attrs.href, textOf(link)])).toEqual([["/admin/users", "Users page"]]);
+    expect(links.map((link) => [link.attrs.href, textOf(link)])).toEqual([["/admin/users", "Change roles on the Users page"]]);
   });
 });
 
@@ -754,12 +815,13 @@ describe("admin today", () => {
     for (let i = 0; i < 6; i++) await createOwnedMembership(await createUser({ name: `Ends ${i}` }), plan, { currentPeriodEnd: ends });
 
     const root = renderMarkup(await EndingSoon());
-    expect(textOf(find(root, byTag("h2"))!)).toBe("Ending in the next 7 days 6");
+    expect(textOf(find(root, byTag("h2"))!)).toBe("Ending in the next 7 days 6 people");
     const table = find(root, byAttr("aria-label", "Memberships ending in the next 7 days"))!;
     const buttons = findAll(table, byTag("button")).map(textOf);
     expect(buttons).toHaveLength(5);
     expect(buttons[0]).toMatch(/^Extend, \$30, Ends \d, Basic$/);
     expect(textOf(table)).toMatch(/Basic, ends \w+/);
+    expect(findAll(table, byAttr("data-slot", "ends-soon")).map(textOf)).toEqual(Array(5).fill("2 days left"));
     expect(find(root, byAttr("href", "/admin/memberships?status=ending"))).toBeDefined();
   });
 
@@ -768,7 +830,7 @@ describe("admin today", () => {
     for (let i = 0; i < 6; i++) members.push(await createUser({ name: `New ${i}`, createdAt: new Date(Date.now() - i * 60_000) }));
 
     const root = renderMarkup(await NewMembers());
-    expect(textOf(find(root, byTag("h2"))!)).toBe("New, without a membership 6");
+    expect(textOf(find(root, byTag("h2"))!)).toBe("New, without a membership 6 people");
     const links = findAll(find(root, byAttr("aria-label", "New members without a membership"))!, byTag("a"));
     expect(links.slice(0, 2).map((link) => [textOf(link), link.attrs.href])).toEqual([
       ["New 0", `/admin/members/${members[0].id}`],

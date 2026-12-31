@@ -16,6 +16,7 @@ import { localDateSchema } from "@/lib/services/memberships/schemas";
 import {
   addDaysToDate,
   addDaysZoned,
+  addMonthsToDate,
   formatLocal,
   formatLocalDate,
   formatLocalDateInWords,
@@ -318,41 +319,77 @@ export function changePlanOptions(
 
 // ─── Admin lists ─────────────────────────────────────────────────────────────
 
-type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "currentPeriodEnd" | "accessUntil" | "frozenUntil">;
+type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "currentPeriodEnd" | "accessUntil" | "frozenUntil" | "endsSoon">;
 
 /** The last local day of what ended: a partner's seat ends at the moment they left, a membership at its last day's end, which may be the next midnight. */
 function endedLastDay(status: RowEnd["status"], endedAt: Date, timeZone: string): LocalDate {
   return status === "LEFT" ? localDateOf(endedAt, timeZone) : periodLastDay(endedAt, timeZone);
 }
 
+/** Whole local days until a period's last day: "3 days left", "Last day", or null once it is over. */
+export function daysLeftText(end: Date, timeZone: string, now: Date): string | null {
+  const daysLeft = localDaysBetween(localDateOf(now, timeZone), periodLastDay(end, timeZone));
+  if (daysLeft < 0) return null;
+  return daysLeft === 0 ? "Last day" : `${pluralDays(daysLeft)} left`;
+}
+
+/**
+ * `soon`: the detail counts the last 7 days, so it is shown in yellow (`EndsSoon`). Not for a freeze, whose days are paused,
+ * for a past due membership, or for a pass that is over at closing time, which is in its last days from the start.
+ */
+export type MembershipEndText = { day: string; detail: string | null; soon: boolean };
+
 /**
  * A list row's end: its day, and what it means today. "Ended 12 days ago", "Back on 6 Jan 2027" while frozen, "Access until
  * 31 Dec 2026" while past due, else "54 days left", "Last day", or the closing time of a pass that is for today.
  */
-export function membershipEndText(m: RowEnd, timeZone: string, now: Date): { day: string; detail: string | null } {
-  const today = localDateOf(now, timeZone);
+export function membershipEndText(m: RowEnd, timeZone: string, now: Date): MembershipEndText {
   if (m.endedAt) {
     const lastDay = endedLastDay(m.status, m.endedAt, timeZone);
-    const ago = localDaysBetween(lastDay, today);
+    const ago = localDaysBetween(lastDay, localDateOf(now, timeZone));
     const verb = m.status === "LEFT" ? "Left" : "Ended";
-    return { day: formatLocalDate(lastDay), detail: ago <= 0 ? `${verb} today` : `${verb} ${pluralDays(ago)} ago` };
+    return { day: formatLocalDate(lastDay), detail: ago <= 0 ? `${verb} today` : `${verb} ${pluralDays(ago)} ago`, soon: false };
   }
   const { day, time } = periodEndParts(m.currentPeriodEnd, timeZone);
-  if (m.frozenUntil) return { day, detail: `Back on ${formatDay(m.frozenUntil, timeZone)}` };
+  if (m.frozenUntil) return { day, detail: `Back on ${formatDay(m.frozenUntil, timeZone)}`, soon: false };
   if (m.accessUntil) {
     const over = m.accessUntil.getTime() <= now.getTime();
-    return { day, detail: `${over ? "No access since" : "Access until"} ${formatDay(m.accessUntil, timeZone)}` };
+    return { day, detail: `${over ? "No access since" : "Access until"} ${formatDay(m.accessUntil, timeZone)}`, soon: false };
   }
-  const daysLeft = localDaysBetween(today, periodLastDay(m.currentPeriodEnd, timeZone));
-  if (daysLeft < 0) return { day, detail: null };
-  if (daysLeft > 0) return { day, detail: `${pluralDays(daysLeft)} left` };
-  return { day, detail: m.endsAtClosing ? `Today, ${time}` : "Last day" };
+  const left = daysLeftText(m.currentPeriodEnd, timeZone, now);
+  if (m.endsAtClosing) return { day, detail: left === "Last day" ? `Today, ${time}` : left, soon: false };
+  return { day, detail: left, soon: m.endsSoon && left !== null };
 }
 
-/** The plan and what its end means today on one line, for a list on a phone: "Basic 3 months, 54 days left". */
+/** "ends 31 Mar": without the year, unless the day comes round once more before it. */
+function endsText(end: Date, timeZone: string, now: Date): string {
+  const lastDay = periodLastDay(end, timeZone);
+  const { day, month } = formatLocalDateParts(lastDay);
+  const withinAYear = localDaysBetween(lastDay, addMonthsToDate(localDateOf(now, timeZone), 12)) > 0;
+  return `ends ${withinAYear ? `${day} ${month}` : formatLocalDate(lastDay)}`;
+}
+
+/**
+ * The plan and its end on one line, for a list on a phone: "Basic 3 months, ends 31 Mar". A membership that has ended, a
+ * past due one and a pass for today say what that means instead, as in the list's "Ends" column.
+ */
 export function membershipRowText(m: RowEnd & { planName: string }, timeZone: string, now: Date): string {
   const { detail } = membershipEndText(m, timeZone, now);
-  return detail ? `${m.planName}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` : m.planName;
+  if (!detail) return m.planName;
+  if (m.endedAt || m.accessUntil || (m.endsAtClosing && detail.startsWith("Today"))) {
+    return `${m.planName}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}`;
+  }
+  return `${m.planName}, ${endsText(m.currentPeriodEnd, timeZone, now)}`;
+}
+
+/** "8 of 10 credits left", "All 10 credits used". A balance above the plan's credits, after a correction, stands alone. */
+export function creditsText(balance: number, planCredits: number | null): string {
+  if (balance <= 0) {
+    if (planCredits === null) return "No credits left";
+    return planCredits === 1 ? "The only credit is used" : `All ${planCredits} credits used`;
+  }
+  if (planCredits !== null && planCredits > 1 && balance <= planCredits) return `${balance} of ${planCredits} credits left`;
+  return `${balance} ${balance === 1 ? "credit" : "credits"} left`;
 }
 
 // ─── Past memberships ────────────────────────────────────────────────────────

@@ -31,14 +31,21 @@ afterEach(() => {
 const user = (role: SessionUser["role"]) =>
   sessionUser({ id: "u1", name: "Sami Khan", email: "sami@example.test", ...accessOf(role) });
 
+/** Without the admin area's sizes, which match nothing outside `[data-compact]`, and the header is never in there. */
+const withoutCompact = (classes: string) =>
+  classes
+    .split(" ")
+    .filter((name) => !/^compact(-row)?:/.test(name))
+    .join(" ");
+
 /**
- * Every tag, attribute and text, one per line. Left out: React's generated ids, which depend on the tree,
- * and what is inside the home link, which `wordmark.test.tsx` covers.
+ * Every tag, attribute and text, one per line. Left out: React's generated ids, which depend on the tree, the admin
+ * area's sizes, and what is inside the home link, which `wordmark.test.tsx` covers.
  */
 function outline(node: MarkupElement, depth = 0): string {
   const attrs = Object.entries(node.attrs)
     .filter(([name]) => name !== "id")
-    .map(([name, value]) => ` ${name}="${value}"`)
+    .map(([name, value]) => ` ${name}="${name === "class" ? withoutCompact(String(value)) : value}"`)
     .join("");
   const inside = node.attrs.href === "/" ? [] : node.children;
   const children = inside.map((child) =>

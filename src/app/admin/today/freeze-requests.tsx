@@ -25,9 +25,8 @@ function RequestPerson({ freeze, timeZone }: { freeze: PendingFreeze; timeZone: 
             {freezeDaysText(freeze, timeZone)}, {FREEZE_CATEGORY_LABELS[freeze.category].toLowerCase()}
           </span>
           <span className="block">
-            {freeze.planName}, ends {formatPeriodEndDay(freeze.currentPeriodEnd, timeZone)}
+            {freeze.planName}, ends {formatPeriodEndDay(freeze.currentPeriodEnd, timeZone)}. Asked on {formatDay(freeze.requestedAt, timeZone)}
           </span>
-          <span className="block">Asked on {formatDay(freeze.requestedAt, timeZone)}</span>
         </>
       }
     />
@@ -51,7 +50,8 @@ export async function FreezeRequests({ searchParams }: { searchParams: PageProps
     <ActionResultsProvider>
       <TodaySection
         title={FREEZES_TITLE}
-        total={queue?.total}
+        count={queue?.total ? `${queue.total} waiting` : undefined}
+        waiting
         more={more ? { href: allHref, label: `See all ${queue.total} freeze requests` } : null}
       >
         <ActionResults />

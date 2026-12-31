@@ -58,6 +58,31 @@ export function isOverdue(m: MembershipState, now: Date): boolean {
   return !isEnded(m) && !isAutoRenewing(m) && m.currentPeriodEnd.getTime() <= now.getTime();
 }
 
+/** How long before its end a membership counts as ending soon, on Today and in every list. */
+const ENDING_SOON_MS = 7 * DAY_MS;
+
+/** The latest period end that is still soon at `now`, for the queries' twin of `isEndingSoon`. */
+export function endingSoonUntil(now: Date): Date {
+  return new Date(now.getTime() + ENDING_SOON_MS);
+}
+
+/** Running, not auto-renewing, and ending within 7 days. */
+export function isEndingSoon(m: MembershipState, now: Date): boolean {
+  return !isEnded(m) && !isAutoRenewing(m) && !isOverdue(m, now) && m.currentPeriodEnd.getTime() <= endingSoonUntil(now).getTime();
+}
+
+/**
+ * An active membership that only gives class credits and has none left. Only for display: it stays active, and a credit
+ * that comes back (a cancelled booking) makes it usable again.
+ */
+export function isUsedUp(m: {
+  status: MembershipStatus | "LEFT";
+  creditBalance: number | null;
+  plan: Pick<Plan, "openAccess" | "classAccess">;
+}): boolean {
+  return m.status === "ACTIVE" && !m.plan.openAccess && m.plan.classAccess === "CREDITS" && m.creditBalance !== null && m.creditBalance <= 0;
+}
+
 /** The status overdue cleanup writes when it ends an overdue membership. */
 export function overdueEndStatus(m: Pick<Membership, "cancelAtPeriodEnd">): Extract<MembershipStatus, "CANCELLED" | "EXPIRED"> {
   return m.cancelAtPeriodEnd ? "CANCELLED" : "EXPIRED";

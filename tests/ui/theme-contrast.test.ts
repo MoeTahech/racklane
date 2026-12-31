@@ -40,6 +40,10 @@ const PAIRS: [string, string, number][] = [
   ["destructive", "destructive-subtle", TEXT],
   ["success", "success-subtle", TEXT],
   ["warning", "warning-subtle", TEXT],
+  // "3 days left", in a list row, a hovered one and a page's header.
+  ["warning", "background", TEXT],
+  ["warning", "card", TEXT],
+  ["warning", "accent", TEXT],
   ["info", "info-subtle", TEXT],
   ["header-foreground", "header", TEXT],
   ["header-muted", "header", TEXT],
@@ -62,6 +66,7 @@ const PAIRS: [string, string, number][] = [
   ["border-strong", "popover", NON_TEXT],
   // The progress bar against its track.
   ["primary", "border", NON_TEXT],
+  ["muted-foreground", "border", NON_TEXT],
   // The membership card, at the lightest end of its gradient. Its lanes are dimmed where text can be.
   ["foreground", "pass-warm-1", TEXT],
   ["foreground", "pass-cold-1", TEXT],

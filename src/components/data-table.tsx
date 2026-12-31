@@ -21,8 +21,8 @@ export type DataTableColumn<T> = {
   /** Shows the header above the value in card mode. Defaults to `!hideHeader`; never shown in the `rows` look. */
   stackedLabel?: boolean;
   /**
-   * Where the cell goes in the stacked `rows` look: `end`, beside the growing column (a status label), or `hidden`,
-   * when the growing column says it there in its own words. Otherwise it gets its own line.
+   * Where the cell goes in the stacked `rows` look: `end`, beside the growing column (a status label, a short button; one
+   * after the other), or `hidden`, when the growing column says it there in its own words. Otherwise it gets its own line.
    */
   stacked?: "end" | "hidden";
   /** Shown only in a table at least 56rem wide. In a narrower one, and while stacked, the growing column says it. */
@@ -35,13 +35,14 @@ const PANEL = "overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 r
 const PANEL_FROM_2XL =
   "@2xl/data-table:overflow-hidden @2xl/data-table:rounded-2xl @2xl/data-table:bg-card @2xl/data-table:text-card-foreground @2xl/data-table:ring-1 @2xl/data-table:ring-border";
 
+// On paper a row stays whole: it goes to the next page rather than being cut in two.
 const ROW =
-  "@2xl/data-table:table-row @2xl/data-table:border-b @2xl/data-table:p-0 @2xl/data-table:transition-colors @2xl/data-table:last:border-b-0 @2xl/data-table:hover:bg-accent/50";
+  "break-inside-avoid @2xl/data-table:table-row @2xl/data-table:border-b @2xl/data-table:p-0 @2xl/data-table:transition-colors @2xl/data-table:last:border-b-0 @2xl/data-table:hover:bg-accent/50";
 const ROW_LOOK: Record<DataTableLook, string> = {
   cards:
     "flex flex-col gap-3 rounded-2xl bg-card p-4 text-card-foreground ring-1 ring-border @2xl/data-table:rounded-none @2xl/data-table:bg-transparent @2xl/data-table:ring-0",
-  // Positioned only here, where a row is a grid: not every browser positions a real table row.
-  rows: "relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 py-3.5 last:border-b-0 @2xl/data-table:static",
+  // Positioned only while stacked: not every browser positions a real table row.
+  rows: "relative flex flex-wrap items-center gap-3 border-b px-4 py-3.5 last:border-b-0 @2xl/data-table:static compact:@max-2xl/data-table:min-h-14 compact:@max-2xl/data-table:gap-y-2 compact:@max-2xl/data-table:px-3.5 compact:@max-2xl/data-table:py-2",
 };
 
 /**
@@ -80,7 +81,7 @@ export function DataTable<T>({
                   role="columnheader"
                   scope="col"
                   className={cn(
-                    "h-12 px-5 text-left align-middle text-sm font-semibold whitespace-nowrap text-muted-foreground",
+                    "h-12 px-5 text-left align-middle text-sm font-semibold whitespace-nowrap text-muted-foreground compact:h-8.5 compact:px-4 compact:text-[0.8125rem]",
                     column.align === "end" && "text-right",
                     column.wideOnly && "hidden @4xl/data-table:table-cell",
                   )}
@@ -117,8 +118,9 @@ function DataTableCell<T>({ column, row, look }: { column: DataTableColumn<T>; r
       role="cell"
       className={cn(
         column.wideOnly ? "hidden @4xl/data-table:table-cell" : "block @2xl/data-table:table-cell",
-        "min-w-0 @2xl/data-table:px-5 @2xl/data-table:py-3.5 @2xl/data-table:align-middle",
-        look === "rows" && !column.grow && column.stacked !== "end" && "col-span-full",
+        // As a table cell the height is a minimum.
+        "min-w-0 @2xl/data-table:px-5 @2xl/data-table:py-3.5 @2xl/data-table:align-middle compact:@2xl/data-table:h-13 compact:@2xl/data-table:px-4 compact:@2xl/data-table:py-1.25 compact:@2xl/data-table:leading-[1.3]",
+        look === "rows" && (column.grow ? "flex-1" : column.stacked === "end" ? "flex-none" : "basis-full"),
         (empty || (look === "rows" && column.stacked === "hidden")) && "hidden",
         column.grow ? "wrap-anywhere @2xl/data-table:w-full" : "@2xl/data-table:whitespace-nowrap",
       )}

@@ -18,8 +18,10 @@ import {
   hasReceipt,
   isAutoRenewing,
   isEnded,
+  isEndingSoon,
   isOverdue,
   isUsableAt,
+  isUsedUp,
   openBaseReplacement,
   overdueEndStatus,
   partnerAvailableFrom,
@@ -187,6 +189,41 @@ describe("isOverdue", () => {
 
   it("is false once the membership is marked ended", () => {
     expect(isOverdue(membership({ status: "EXPIRED" }), shift(END, DAY))).toBe(false);
+  });
+});
+
+describe("isEndingSoon", () => {
+  it("is true in the last 7 days, to the millisecond, until the period is over", () => {
+    const m = membership();
+    expect(isEndingSoon(m, shift(END, -7 * DAY - 1))).toBe(false);
+    expect(isEndingSoon(m, shift(END, -7 * DAY))).toBe(true);
+    expect(isEndingSoon(m, shift(END, -1))).toBe(true);
+    expect(isEndingSoon(m, END)).toBe(false);
+  });
+
+  it("is false for what renews itself or has ended, and true for a subscription that won't renew", () => {
+    const soon = shift(END, -DAY);
+    expect(isEndingSoon(stripeSubscription(), soon)).toBe(false);
+    expect(isEndingSoon(stripeSubscription({ cancelAtPeriodEnd: true }), soon)).toBe(true);
+    expect(isEndingSoon(membership({ status: "CANCELLED" }), soon)).toBe(false);
+  });
+});
+
+describe("isUsedUp", () => {
+  const pack = { status: "ACTIVE", creditBalance: 0, plan: { openAccess: false, classAccess: "CREDITS" } } as const;
+
+  it("is an active pack without credits", () => {
+    expect(isUsedUp(pack)).toBe(true);
+    expect(isUsedUp({ ...pack, creditBalance: -1 })).toBe(true);
+    expect(isUsedUp({ ...pack, creditBalance: 1 })).toBe(false);
+    expect(isUsedUp({ ...pack, creditBalance: null })).toBe(false);
+  });
+
+  it("is never one that has ended, or that opens the gym or every class without credits", () => {
+    expect(isUsedUp({ ...pack, status: "EXPIRED" })).toBe(false);
+    expect(isUsedUp({ ...pack, status: "LEFT" })).toBe(false);
+    expect(isUsedUp({ ...pack, plan: { ...pack.plan, openAccess: true } })).toBe(false);
+    expect(isUsedUp({ ...pack, plan: { ...pack.plan, classAccess: "UNLIMITED" } })).toBe(false);
   });
 });
 

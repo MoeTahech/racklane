@@ -9,7 +9,7 @@ function isLineList(sub: StatTileProps["sub"]): sub is readonly ReactNode[] {
 }
 
 const VALUE_SIZES = {
-  default: "text-4xl lg:text-[2.875rem]",
+  default: "text-4xl lg:text-[2.875rem] compact:lg:text-[2.5rem]",
   pass: "text-[6.5rem] leading-[.8] lg:text-[8.5rem]",
   "pass-words": "text-[3.25rem] leading-[.85] lg:text-[5.5rem]",
   xl: "text-[clamp(84px,9vw,118px)] leading-[.85] tabular-nums",

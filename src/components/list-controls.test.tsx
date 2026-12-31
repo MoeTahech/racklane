@@ -37,6 +37,16 @@ describe("FilterChips", () => {
     expect(links.map((link) => link.attrs["aria-current"])).toEqual([undefined, "true"]);
   });
 
+  it("prints only the chosen filter, without the look of a control", () => {
+    const [other, chosen] = findAll(root, byTag("li"));
+    expect(classesOf(other)).toContain("print:hidden");
+    expect(classesOf(chosen)).not.toContain("print:hidden");
+    // Light text on a dark chip is for the screen: paper drops the fill.
+    const colours = classesOf(links[1]).filter((name) => /aria-\[current=true\]:(bg|text)-/.test(name));
+    expect(colours.length).toBeGreaterThan(0);
+    expect(colours.filter((name) => !name.startsWith("not-print:"))).toEqual([]);
+  });
+
   it("is 44 px tall on a coarse pointer, inside a row with room for the focus outline", () => {
     expect(classesOf(links[0])).toContain("pointer-coarse:h-11");
     expect(classesOf(find(root, byTag("ul")))).toEqual(expect.arrayContaining(["overflow-x-auto", "py-1"]));
@@ -55,6 +65,13 @@ describe("SearchForm", () => {
     expect(find(form, byAttr("name", "q"))?.attrs).toMatchObject({ type: "search", value: "ann", "aria-label": "Search members" });
     // Enter sends a form without a button only while it has a single field to type in.
     expect(findAll(form, (element) => element.tag === "input" && element.attrs.type !== "hidden")).toHaveLength(1);
+  });
+
+  it("prints what was searched for as text instead of the field, and nothing without a search", () => {
+    const printed = (root: ReturnType<typeof renderMarkup>) => find(root, (element) => classesOf(element).includes("print:block"));
+    expect(textOf(printed(render())!)).toBe("Search: ann");
+    expect(classesOf(find(render(), byAttr("name", "q")))).toContain("print:hidden");
+    expect(printed(renderMarkup(<SearchForm label="Search members" path="/people" />))).toBeUndefined();
   });
 
   it("has no clear button without JavaScript, where it could do nothing", () => {
@@ -107,6 +124,29 @@ describe("PersonCell", () => {
     expect(classesOf(detail)).toEqual(expect.arrayContaining(["hidden", "@2xl/data-table:block"]));
     expect(textOf(phone)).toBe("Basic, 3 days left");
     expect(classesOf(phone)).toContain("@2xl/data-table:hidden");
+  });
+
+  it("says in a narrow table what its missing columns would, in place of the email", () => {
+    const root = renderMarkup(
+      <PersonCell name="Ann Bell" detail="ann@example.test" phoneDetail="Basic, ends 31 Mar" narrowDetail="Basic" highlight="bell" />,
+    );
+    const [, detail, narrow, phone] = findAll(root, byTag("p"));
+    expect(classesOf(detail)).toEqual(expect.arrayContaining(["hidden", "@4xl/data-table:block"]));
+    expect(classesOf(detail)).not.toContain("@2xl/data-table:block");
+    expect(textOf(narrow)).toBe("Basic");
+    expect(classesOf(narrow)).toEqual(expect.arrayContaining(["hidden", "@2xl/data-table:block", "@4xl/data-table:hidden"]));
+    expect(classesOf(phone)).toContain("@2xl/data-table:hidden");
+  });
+
+  it("keeps the email on phones only when the search found it there and not in the name", () => {
+    const hidden = (highlight: string) => {
+      const root = renderMarkup(
+        <PersonCell name="Maya Haddad" detail="maya.h@example.test" phoneDetail="Basic, ends 31 Mar" highlight={highlight} />,
+      );
+      const email = findAll(root, byTag("p")).find((line) => textOf(line) === "maya.h@example.test");
+      return classesOf(email).includes("hidden");
+    };
+    expect([hidden("example"), hidden("maya"), hidden("")]).toEqual([false, true, true]);
   });
 
   it("takes the initials from the name alone, without a link when there is none", () => {

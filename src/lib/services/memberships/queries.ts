@@ -28,12 +28,14 @@ import {
   computePeriod,
   cooldownOutlastsPeriod,
   effectiveStatus,
+  endingSoonUntil,
   extendPeriod,
   freezeDaysLeft,
   freezeDisplayStatus,
   freezeLocalDays,
   isCalendarDayPlan,
   isEnded,
+  isEndingSoon,
   isOverdue,
   isUsableAt,
   openBaseReplacement,
@@ -54,7 +56,6 @@ export const LIST_PAGE_SIZE = 25;
 const MEMBER_PAYMENTS_LIMIT = 200;
 const PENDING_FREEZES_LIMIT = 100;
 export const AUDIT_PAGE_SIZE = 50;
-const EXPIRING_WINDOW_MS = 7 * 86_400_000;
 
 /** The members list's filters (`?status=`), which together hold everyone once: by the status of a running base membership, else by having had one. */
 export const MEMBER_FILTERS = ["active", "frozen", "past_due", "ended", "none"] as const;
@@ -227,10 +228,10 @@ function runningStatusWhere(status: "ACTIVE" | "PAST_DUE" | "FROZEN", now: Date)
   }
 }
 
-/** Running, not auto-renewing, and ending within 7 days. */
+/** `isEndingSoon`: running, not auto-renewing, and ending within 7 days. */
 function expiringWhere(now: Date): Prisma.MembershipWhereInput {
   return {
-    AND: [runningWhere(now), { NOT: autoRenewingWhere() }, { currentPeriodEnd: { lte: new Date(now.getTime() + EXPIRING_WINDOW_MS) } }],
+    AND: [runningWhere(now), { NOT: autoRenewingWhere() }, { currentPeriodEnd: { lte: endingSoonUntil(now) } }],
   };
 }
 
@@ -717,6 +718,8 @@ export type MembershipEnd = Omit<MembershipStanding, "usable"> & {
   accessUntil: Date | null;
   /** The end of the freeze that is running, which is when the membership starts again. */
   frozenUntil: Date | null;
+  /** In its last 7 days, by the rule of Today's list (`isEndingSoon`). */
+  endsSoon: boolean;
 };
 
 function membershipEnd(m: StatefulMembership & { freezes: readonly FreezeWindow[] }, now: Date): MembershipEnd {
@@ -728,6 +731,7 @@ function membershipEnd(m: StatefulMembership & { freezes: readonly FreezeWindow[
     currentPeriodEnd: m.currentPeriodEnd,
     accessUntil: status === "PAST_DUE" ? pastDueAccessEnd(m) : null,
     frozenUntil: status === "FROZEN" ? runningFreezeEnd(m.freezes, now) : null,
+    endsSoon: isEndingSoon(m, now),
   };
 }
 
@@ -795,7 +799,7 @@ async function memberRows(where: Prisma.UserWhereInput, page: { skip?: number; t
         seatRole: seat.role,
         ownerName: m.owner.name,
         ...membershipEnd(m, now),
-        ...(leftAt ? { status: "LEFT", endedAt: leftAt, accessUntil: null, frozenUntil: null } : {}),
+        ...(leftAt ? { status: "LEFT", endedAt: leftAt, accessUntil: null, frozenUntil: null, endsSoon: false } : {}),
       },
     };
   });

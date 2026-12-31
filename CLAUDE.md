@@ -274,7 +274,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   The lists filter by `?status=`: `MEMBER_FILTERS` (together they hold everyone once; `ended` is a base membership in the
   past and none running, `none` never had one) and `MEMBERSHIP_FILTERS` (`running` is the default). Each filter has one `where` builder
   (`memberFilterWhere`, `membershipFilterWhere`), used by the list and its `counts`, so a filter and its number can't disagree.
-  A row says when it ends only through `membershipEndText` (`display.ts`).
+  A row says when it ends only through `membershipEndText` (`display.ts`), shown by `MembershipEndCell` and, on phones, `MembershipRowDetail`
+  (`src/components/membership-end.tsx`): in the last 7 days "3 days left" in yellow with a clock. `isEndingSoon` (`rules.ts`) is that rule and
+  `endingSoonUntil` its SQL twin's limit, so the lists and Today agree. `isUsedUp` (credits only, none left) is display only: the "Used up"
+  label and grey bar on the admin's pages; the stored status and access don't change. Its words come from `creditsText`.
   Every admin list takes `?q=` (`parseListSearch`, name or email through `userSearchWhere`, both in `services/users.ts`): `listMembers`, `listUsers`,
   `listTrainers`, `listTrainerInvites` (the email only), `listMemberships` (the owner and partners with an open seat), `listPayments` (the payer), and
   `searchMembers` for Today (`TODAY_SEARCH_LIMIT` rows and the total). Counts, pages and totals follow it. **An empty search adds no user filter to
@@ -519,6 +522,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `accent` is lighter still, for hover surfaces and skeletons. `@media print` right after the tokens sets
   the pages' tokens back to black on white: a new text or surface token needs its print value there.
   The `short:` variant is a window below 500 px high.
+  **The admin area is compact** (`data-compact` on `AdminArea`): the shared components carry its smaller sizes as `compact:` classes (`compact-row:`
+  for buttons and fields in a list row or a filter form), so other pages keep theirs. Heights of controls are `compact:pointer-fine:`, so touch
+  sizes stay; a size that has a `md:` twin needs a `compact:md:` one too. Dialogs, panels and menus are portals, outside it. Admin pages
+  space their parts with `PageParts`, `PageSections` and `PageColumns` (`page-parts.tsx`), never with own gaps. A container's upper limit
+  is written `@max-2xl/name:`; `max-@2xl/name:` makes no CSS.
+  Orange also marks what waits for the admin (`CountChip` with `waiting`).
   `border-strong` is only the outline button's edge (panels and rows keep `border`,
   controls use `input`). `header-*` tokens style the header; `primary` on `header` is a tested
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
@@ -556,7 +565,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
   gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`. Tones name a look, each with
   its decorative `StatusSign`: bright `ice`, `problem`, `waiting` ask for a look, grey `good`, `over`, `stopped`,
-  `refunded` are fine or over), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
+  `refunded` are fine or over; `inRow` leaves only the green sign of Active in a stacked list, with the word for screen readers), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
   submits an existing form via `form` (id); pass `finalFocus` when the action can remove its own
   trigger, and show row-action results above the list, not in the row. `fields(formId)` renders
   inputs in the dialog body; give each control `form={formId}` (the dialog is a portal).
@@ -580,7 +589,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
   grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`; `headless` keeps the header row for screen readers only), `RowButtons` (a row's
   buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, linked name, a
-  second line, `phoneDetail` for phones, `highlight` for the searched text; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
+  second line, `phoneDetail` for phones, `narrowDetail` for a table without its `wideOnly` columns, `highlight` for the searched text, which also keeps a matching email on
+  phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
   `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (`path` is the list, `keep` its filters, `found` the result in words from `foundText`), side by side in a `ListToolbar`; build their addresses with
   `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `SearchForm` is a GET form without a button that searches while typing, 250 ms after the
   last key, with `router.replace`. **Typing is never interrupted:** the field is uncontrolled and owns its text, so never give it a `value` or a `key` that follows the
@@ -591,15 +601,16 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; known gap: without JavaScript it
   can't be opened) and `FormPanel` (that panel around a `useMembershipForm` form, inside an `ActionResultsProvider`: hand its options to the
   hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. Tests that need
-  the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`);
-  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `note` ("1 waiting"); `PageHeader` puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name), `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
+  the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`). `OpenedFormDialog` is the same dialog without its own button, for one a
+  `RowMenu` opens (the "…" button of a row, on `ui/dropdown-menu.tsx`): it takes `open`, `onOpenChange` and the `opener` that gets the focus back (`UserActions` on the Users page);
+  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `count`, words made with `countText` ("5 people") in a `CountChip`, and `waiting`, which makes it orange because the admin has to act; `PageHeader` takes `note` (a fact beside the title, e.g. the date), puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name), `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
   `lg` (more room, 24 px title: member pages) and `tile`; membership page
   pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
   Text on it is `foreground` or `pass-muted`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
   which axe can't check over a picture: measure again after changing either), `StatTile`/`StatValue` (`sub` takes an array for
   several lines, each its own paragraph so
   they aren't read as one sentence), `ProgressBar` (ARIA progressbar, text always shown beside it,
-  transparent borders for forced colours; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
+  transparent borders for forced colours; `tone="over"` is grey; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
   `StatusPanel` (muted inset panel for an open freeze), `LeadRow` (a title and text with their buttons beside them) and
   `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
   `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
@@ -625,9 +636,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `SheetHeader` holds the account row (avatar, short name, "View account"), then one scroll area
   (`data-slot="mobile-nav-scroll"`, `py-1 scroll-py-1`) with the main `<nav>` and, for admins, the
   admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
-  stay pinned (decision 16). `AdminNav` (sidebar from `md`, a labelled list per group) and `AdminTabBar` (below `md`: the
+  stay pinned (decision 16). `AdminNav` (sidebar from `md`, a labelled list per group) and `AdminTabBar` (`admin-tab-bar.tsx`, below `md`: the
   front desk's links, sticky at the bottom, not in `short:` windows) are rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
-  admin pages render their own `Main`. The admin area is up to 1366 px wide (`max-w-admin`); its `data-admin-area` widens the header
+  admin pages render their own `Main`. The sidebar is 190 px, or 60 px of icons with tooltips (`ui/tooltip.tsx`, for the eye only: the links keep their names)
+  once its "Full menu" button shrinks it. The choice is in the cookie `fitgate-admin-menu` (`admin-menu.ts`; `full` or `icons`, anything else is no choice), which
+  `AdminArea` reads, so a reload doesn't jump; without one it is shrunk below 1000 px by CSS alone (the `menu-icons:` variant, the same width as `MENU_WIDE_QUERY`). The admin area is up to 1366 px wide (`max-w-admin`); its `data-admin-area` widens the header
   through `globals.css`, which also keeps focused controls above the bottom bar (`scroll-padding-bottom`). `NavLinks` reads `usePathname`, which suspends under
   dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`. `NavLinks`
   takes `badges` (`NavBadges`, server-rendered nodes by `href`; the fallback shows none):
@@ -668,7 +681,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     else `offsetParent`); without script its `href="#main-content"` still works.
   - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
     animations and transitions; new motion needs no per-component handling.
-  - Print: every page prints black on white through the tokens' `@media print` block. The only other print
+  - Print: every page prints black on white through the tokens' `@media print` block, which also turns the plain header white and its logo dark (not on `/` and
+    the photo pages). Admin pages print only the logo of the header and no controls: `Button`, `SearchForm`, selects, `Pagination`'s links and the filters that aren't chosen are
+    `print:hidden`; the chosen filter stays as text, and the search, selects and dates print through `PrintOnly`. A new admin control or filter does the same. A `DataTable` row is
+    never split across pages. The only other print
     rules are the receipt block at the end of `globals.css`, scoped to a
     visible `[data-print="receipt"]` (the `:not([style*="display: none"] …)` skips a receipt kept
     in a hidden `<Activity>`) and a named `@page receipt`; it also keeps the receipt's title size and small

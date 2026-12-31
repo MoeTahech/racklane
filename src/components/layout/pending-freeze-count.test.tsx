@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthError } from "@/lib/auth/guards";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
-import { AdminNav, AdminTabBar } from "./admin-nav";
+import { AdminNav } from "./admin-nav";
+import { AdminTabBar } from "./admin-tab-bar";
 import { PendingFreezeCount, adminNavBadges } from "./pending-freeze-count";
 
 const query = vi.hoisted(() => ({ countPendingFreezes: vi.fn<() => Promise<number>>() }));

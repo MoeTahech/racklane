@@ -4,6 +4,7 @@ import { ADMIN_HOME } from "@/components/layout/nav";
 import { PersonCell } from "@/components/person-cell";
 import { buttonVariants } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth/session";
+import { countText } from "@/lib/found-text";
 import { listHref } from "@/lib/list-href";
 import { loadOrNull } from "@/lib/load-or-null";
 import { nearDayText } from "@/lib/memberships-ui/display";
@@ -22,7 +23,7 @@ export async function NewMembers() {
   return (
     <TodaySection
       title={NEW_MEMBERS_TITLE}
-      total={list?.total}
+      count={list?.total ? countText(list.total, "person", "people") : undefined}
       more={more ? { href: listHref("/admin/members", { status: "none" }), label: "See everyone without a membership" } : null}
     >
       {!list ? (
@@ -42,9 +43,14 @@ export async function NewMembers() {
           )}
           actions={({ id, name }) => (
             <Link href={`/admin/members/${id}`} className={buttonVariants({ variant: "secondary" })}>
-              Start a membership<span className="sr-only"> for {name}</span>
+              {/* One child of the button, which would drop the spaces between several. */}
+              <span>
+                Start<span className="@max-2xl/data-table:sr-only"> a membership</span>
+                <span className="sr-only"> for {name}</span>
+              </span>
             </Link>
           )}
+          oneAction
         />
       )}
     </TodaySection>

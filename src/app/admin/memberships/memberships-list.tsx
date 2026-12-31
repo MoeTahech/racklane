@@ -5,10 +5,12 @@ import { FilterChips } from "@/components/filter-chips";
 import { SelectField } from "@/components/form-field";
 import { HighlightedText } from "@/components/highlighted-text";
 import { ListToolbar } from "@/components/list-toolbar";
-import { MembershipEndCell } from "@/components/membership-end";
+import { MembershipEndCell, MembershipRowDetail } from "@/components/membership-end";
 import { NoMatches } from "@/components/no-matches";
+import { PageParts } from "@/components/page-parts";
 import { Pagination } from "@/components/pagination";
 import { OpenRowLink, PersonCell } from "@/components/person-cell";
+import { PrintOnly } from "@/components/print-only";
 import { SearchForm } from "@/components/search-form";
 import { MembershipStatusBadge } from "@/components/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,7 +18,6 @@ import { NativeSelectOption } from "@/components/ui/native-select";
 import { requirePageUser } from "@/lib/auth/session";
 import { foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
-import { membershipRowText } from "@/lib/memberships-ui/display";
 import { MEMBERSHIP_FILTER_LABELS, MEMBERSHIP_SOURCE_LABELS } from "@/lib/memberships-ui/labels";
 import {
   listMemberships,
@@ -25,6 +26,7 @@ import {
   parseListPage,
   type MembershipFilter,
   type MembershipListFilters,
+  type MembershipListItem,
 } from "@/lib/services/memberships/queries";
 
 type SearchParams = PageProps<"/admin/memberships">["searchParams"];
@@ -41,11 +43,26 @@ function listParams(filters: MembershipListFilters) {
   return { q: filters.query, ...filterParams(filters) };
 }
 
+/** Where it was sold and how many seats are taken; nobody holds a seat once it has ended. */
+function soldAs({ source, openSeats }: Pick<MembershipListItem, "source" | "openSeats">): string {
+  const seats = openSeats > 0 ? `, ${openSeats} ${openSeats === 1 ? "seat" : "seats"}` : "";
+  return `${MEMBERSHIP_SOURCE_LABELS[source]}${seats}`;
+}
+
+type ScopeProps = { filters: MembershipListFilters; plans: { id: string; name: string; active: boolean }[] };
+
+/** The chosen plan and source on paper, where the selects aren't printed. */
+function PrintedScope({ filters, plans }: ScopeProps) {
+  const plan = plans.find(({ id }) => id === filters.planId);
+  const chosen = [plan && `Plan: ${plan.name}`, filters.source && `Source: ${MEMBERSHIP_SOURCE_LABELS[filters.source]}`].filter(Boolean);
+  return chosen.length > 0 ? <PrintOnly>{chosen.join(", ")}</PrintOnly> : null;
+}
+
 /** Narrows the chosen list to a plan or a source: a GET form, so it needs its button without JavaScript. */
-function ScopeForm({ filters, plans }: { filters: MembershipListFilters; plans: { id: string; name: string; active: boolean }[] }) {
+function ScopeForm({ filters, plans }: ScopeProps) {
   const { status } = filterParams(filters);
   return (
-    <form role="search" aria-label="Filter memberships" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[13rem_11rem_auto] sm:justify-start">
+    <form role="search" aria-label="Filter memberships" className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-[13rem_11rem_auto] sm:justify-start print:hidden">
       {filters.query ? <input type="hidden" name="q" value={filters.query} /> : null}
       {status ? <input type="hidden" name="status" value={status} /> : null}
       <SelectField id="filter-plan" name="planId" label="Plan" defaultValue={filters.planId ?? ""} className="w-full">
@@ -97,7 +114,7 @@ export async function MembershipsList({ searchParams }: { searchParams: SearchPa
   }));
 
   return (
-    <div className="flex flex-col gap-5">
+    <PageParts>
       <ListToolbar
         search={
           <SearchForm
@@ -112,6 +129,7 @@ export async function MembershipsList({ searchParams }: { searchParams: SearchPa
         <FilterChips label="Filter by status" chips={chips} />
       </ListToolbar>
       <ScopeForm filters={filters} plans={plans} />
+      <PrintedScope filters={filters} plans={plans} />
 
       {query && total === 0 ? (
         <NoMatches before="No memberships match" query={query} link={{ href: listHref(PATH, filterParams(filters)), label: "Show everyone" }} />
@@ -135,12 +153,13 @@ export async function MembershipsList({ searchParams }: { searchParams: SearchPa
                     href={`${PATH}/${m.id}`}
                     linkContext={`, ${m.plan.name}`}
                     detail={m.owner.email}
-                    phoneDetail={membershipRowText({ ...m, planName: m.plan.name }, timeZone, now)}
+                    phoneDetail={<MembershipRowDetail membership={{ ...m, planName: m.plan.name }} timeZone={timeZone} now={now} />}
+                    narrowDetail={`${m.plan.name}, ${soldAs(m)}`}
                     highlight={query}
                   />
                   {/* The search finds partners too, so it says who they are. Level with the name, beside the initials. */}
                   {query && m.partnerNames.length > 0 ? (
-                    <p className="ps-13 text-sm text-muted-foreground">
+                    <p className="ps-11.5 text-sm text-muted-foreground">
                       With <HighlightedText text={m.partnerNames.join(", ")} query={query} />
                     </p>
                   ) : null}
@@ -151,18 +170,15 @@ export async function MembershipsList({ searchParams }: { searchParams: SearchPa
               id: "plan",
               header: "Plan",
               stacked: "hidden",
+              wideOnly: true,
               cell: (m) => (
                 <>
                   <p>{m.plan.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {MEMBERSHIP_SOURCE_LABELS[m.source]}
-                    {/* Nobody holds a seat once it has ended. */}
-                    {m.openSeats > 0 ? `, ${m.openSeats} ${m.openSeats === 1 ? "seat" : "seats"}` : null}
-                  </p>
+                  <p className="text-sm text-muted-foreground">{soldAs(m)}</p>
                 </>
               ),
             },
-            { id: "status", header: "Status", stacked: "end", cell: (m) => <MembershipStatusBadge status={m.status} /> },
+            { id: "status", header: "Status", stacked: "end", cell: (m) => <MembershipStatusBadge status={m.status} inRow /> },
             {
               id: "ends",
               header: "Ends",
@@ -182,6 +198,6 @@ export async function MembershipsList({ searchParams }: { searchParams: SearchPa
       )}
 
       <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, listParams(filters), target)} />
-    </div>
+    </PageParts>
   );
 }

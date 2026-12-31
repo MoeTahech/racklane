@@ -11,6 +11,8 @@ type ProgressBarProps = {
   min?: number;
   /** `ticks` cuts the bar into 40 slanted ticks, for the membership card. */
   look?: "line" | "ticks";
+  /** `over` fills a `line` bar in grey, for something that is used up. */
+  tone?: "running" | "over";
   /** With `ticks`: how many positions at the end were added by a freeze, drawn in ice blue where the fill doesn't reach. */
   added?: number;
   className?: string;
@@ -32,7 +34,7 @@ function wholeTicks(fraction: number): number {
  * track and the fill keep a transparent border so forced colours (Windows High Contrast) still draw
  * them; `globals.css` gives the fill system colours there.
  */
-export function ProgressBar({ label, value, max, valueText, min = 1, look = "line", added = 0, className }: ProgressBarProps) {
+export function ProgressBar({ label, value, max, valueText, min = 1, look = "line", tone = "running", added = 0, className }: ProgressBarProps) {
   const share = (part: number) => (max > 0 ? Math.min(Math.max(part / max, 0), 1) : 0);
   const aria = {
     role: "progressbar",
@@ -61,7 +63,7 @@ export function ProgressBar({ label, value, max, valueText, min = 1, look = "lin
     <div {...aria} className={cn("h-2.5 w-full overflow-hidden rounded-full border border-transparent bg-border", className)}>
       <div
         data-slot="progress-fill"
-        className="h-full rounded-full border border-transparent bg-primary"
+        className={cn("h-full rounded-full border border-transparent", tone === "over" ? "bg-muted-foreground" : "bg-primary")}
         style={{ width: percent(share(value)) }}
       />
     </div>

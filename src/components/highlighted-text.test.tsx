@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { byTag, findAll, renderMarkup, textOf } from "../../tests/support/markup";
-import { HighlightedText } from "./highlighted-text";
+import { HighlightedText, matchesQuery } from "./highlighted-text";
+
+describe("matchesQuery", () => {
+  it.each([
+    ["maya@example.test", "MAYA", true],
+    ["maya@example.test", "a.b", false],
+    ["maya@example.test", "", false],
+    ["maya@example.test", undefined, false],
+  ])("%j with %j: %j, as the marks would show", (text, query, matches) => {
+    expect(matchesQuery(text, query)).toBe(matches);
+  });
+});
 
 function marked(text: string, query?: string) {
   const root = renderMarkup(<HighlightedText text={text} query={query} />);

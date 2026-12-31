@@ -11,7 +11,7 @@ export async function FreezesWaiting() {
   const count = await loadOrNull("[memberships] pending freeze count unavailable", countPendingFreezes);
   if (!count) return null;
   return (
-    <p className="mb-5">
+    <p className="mb-3.5">
       {freezeRequestsWaitingText(count)}. <TextLink href={ADMIN_HOME}>Decide on Today</TextLink>
     </p>
   );

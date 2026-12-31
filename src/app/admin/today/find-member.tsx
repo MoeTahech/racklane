@@ -1,8 +1,9 @@
 import { ADMIN_HOME } from "@/components/layout/nav";
 import { NoMatches } from "@/components/no-matches";
+import { PageSections } from "@/components/page-parts";
 import { SearchForm } from "@/components/search-form";
 import { requirePageUser } from "@/lib/auth/session";
-import { foundText } from "@/lib/found-text";
+import { countText, foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { loadOrNull } from "@/lib/load-or-null";
 import { searchMembers } from "@/lib/services/memberships/queries";
@@ -26,7 +27,7 @@ export async function FindMember({ searchParams }: { searchParams: SearchParams 
   const result = query ? await loadOrNull("[today] member search unavailable", () => searchMembers({ q: query })) : null;
 
   return (
-    <div className="flex flex-col gap-7">
+    <PageSections>
       <SearchForm
         label="Find a member by name or email"
         path={ADMIN_HOME}
@@ -37,7 +38,7 @@ export async function FindMember({ searchParams }: { searchParams: SearchParams 
       {query ? (
         <TodaySection
           title="Search results"
-          note={result?.total ? `${result.total} ${result.total === 1 ? "person" : "people"}` : undefined}
+          count={result?.total ? countText(result.total, "person", "people") : undefined}
           more={
             result && result.total > result.members.length
               ? { href: listHref("/admin/members", { q: query }), label: `See all ${result.total}` }
@@ -53,6 +54,6 @@ export async function FindMember({ searchParams }: { searchParams: SearchParams 
           )}
         </TodaySection>
       ) : null}
-    </div>
+    </PageSections>
   );
 }

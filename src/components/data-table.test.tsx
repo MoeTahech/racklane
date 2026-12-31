@@ -124,11 +124,16 @@ describe("DataTable with the rows look", () => {
   });
 
   it("puts an `end` cell beside the growing one, hides a `hidden` one, and gives the rest their own line while stacked", () => {
-    expect(classesOf(email)).not.toContain("col-span-full");
-    expect(classesOf(status)).not.toContain("col-span-full");
+    expect(classesOf(row)).toEqual(expect.arrayContaining(["flex", "flex-wrap"]));
+    expect(classesOf(email)).toContain("flex-1");
+    expect(classesOf(status)).toContain("flex-none");
     expect(classesOf(status)).not.toContain("hidden");
     expect(classesOf(id)).toEqual(expect.arrayContaining(["hidden", "@2xl/data-table:table-cell"]));
-    expect(classesOf(actions)).toContain("col-span-full");
+    expect(classesOf(actions)).toContain("basis-full");
+  });
+
+  it("never splits a row across two printed pages", () => {
+    expect(classesOf(row)).toContain("break-inside-avoid");
   });
 
   it("shows a column that is only for wide tables from 56rem on, header and cell alike", () => {

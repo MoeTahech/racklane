@@ -59,6 +59,13 @@ describe("ProgressBar", () => {
     expect(classesOf(fill)).toContain("bg-primary");
   });
 
+  it("is grey for something that is used up", () => {
+    const { fill } = bar({ tone: "over", min: 0, value: 1, max: 1 });
+    expect(classesOf(fill)).toContain("bg-muted-foreground");
+    expect(classesOf(fill)).not.toContain("bg-primary");
+    expect(fill.attrs.style).toBe("width:100%");
+  });
+
   describe("as ticks", () => {
     const added = (props: Parameters<typeof bar>[0]) => find(bar({ look: "ticks", ...props }).track, byAttr("data-slot", "progress-added"));
 

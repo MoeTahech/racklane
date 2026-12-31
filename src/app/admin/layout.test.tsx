@@ -25,6 +25,14 @@ vi.mock("next/navigation", async (importOriginal) => ({
   usePathname: () => "/admin/members",
 }));
 
+const cookie = vi.hoisted(() => ({ menu: undefined as string | undefined }));
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (name === "fitgate-admin-menu" && cookie.menu !== undefined ? { name, value: cookie.menu } : undefined),
+  }),
+}));
+
 const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
 const ID = "00000000-0000-4000-8000-000000000001";
 const noParams = Promise.resolve({});
@@ -79,6 +87,7 @@ async function digestOf(promise: Promise<unknown>): Promise<string | undefined> 
 
 afterEach(() => {
   session.user = null;
+  cookie.menu = undefined;
 });
 
 describe.each(REFUSED)("admin layout before the check, for a $who", ({ user }) => {
@@ -118,6 +127,18 @@ describe("admin layout", () => {
     const root = await renderServerMarkup(inLayout(marker));
     expect(find(root, byAttr("aria-label", "Admin"))).toBeDefined();
     expect(find(root, byAttr("data-testid", "admin-child"))).toBeDefined();
+  });
+
+  it.each([
+    ["full", "full"],
+    ["icons", "icons"],
+    ["anything else", "auto"],
+    [undefined, "auto"],
+  ])("draws the menu as the cookie %j left it", async (value, menu) => {
+    session.user = userWithRole("ADMIN");
+    cookie.menu = value;
+    const root = await renderServerMarkup(inLayout(marker));
+    expect(find(root, byAttr("aria-label", "Admin"))?.attrs["data-menu"]).toBe(menu);
   });
 
   it("has its columns on screen only, since the menu isn't printed", async () => {

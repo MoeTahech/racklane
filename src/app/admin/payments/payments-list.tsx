@@ -6,8 +6,10 @@ import { InputField, SelectField } from "@/components/form-field";
 import { HighlightedText } from "@/components/highlighted-text";
 import { ListToolbar } from "@/components/list-toolbar";
 import { NoMatches } from "@/components/no-matches";
+import { PageParts } from "@/components/page-parts";
 import { Pagination } from "@/components/pagination";
 import { PaymentAmountCell, PaymentNotes } from "@/components/payment-cells";
+import { PrintOnly } from "@/components/print-only";
 import { ReceiptLink } from "@/components/receipt-link";
 import { SearchForm } from "@/components/search-form";
 import { PaymentStatusBadge, paymentStatusLabel } from "@/components/status-badge";
@@ -59,6 +61,16 @@ function rangeHref(filters: PaymentListFilters, range: PaymentRange): string {
   return listHref(PATH, listParams({ ...filters, range }));
 }
 
+/** The chosen dates, method and status on paper, where the fields and selects aren't printed. */
+function PrintedFilters({ filters }: { filters: PaymentListFilters }) {
+  const chosen = [
+    filters.range === "dates" && paymentRangeText(filters),
+    filters.method && `Method: ${PAYMENT_METHOD_LABELS[filters.method]}`,
+    filters.status && `Status: ${paymentStatusLabel(filters.status)}`,
+  ].filter(Boolean);
+  return chosen.length > 0 ? <PrintOnly>{chosen.join(", ")}</PrintOnly> : null;
+}
+
 /** The method, the status and, once chosen, the dates: a GET form, so it needs its button without JavaScript. */
 function FilterForm({ filters }: { filters: PaymentListFilters }) {
   const { range } = filterParams(filters);
@@ -66,7 +78,7 @@ function FilterForm({ filters }: { filters: PaymentListFilters }) {
     <form
       role="search"
       aria-label="Filter payments"
-      className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
+      className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap print:hidden"
     >
       {filters.query ? <input type="hidden" name="q" value={filters.query} /> : null}
       {range ? <input type="hidden" name="range" value={range} /> : null}
@@ -118,6 +130,7 @@ function FilterForm({ filters }: { filters: PaymentListFilters }) {
 function PaymentCell({ payment, query, timeZone }: { payment: AdminPaymentListItem; query: string; timeZone: string }) {
   const { member, membershipId, planName } = payment;
   return (
+    // The gap keeps the two links 24 px apart, middle to middle.
     <div className="flex flex-col gap-1.5">
       <p className="font-semibold">
         <TextLink href={`/admin/members/${member.id}`} className="font-semibold text-foreground no-underline hover:underline">
@@ -183,7 +196,7 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
   }));
 
   return (
-    <div className="flex flex-col gap-5">
+    <PageParts>
       <ListToolbar
         search={
           <SearchForm
@@ -198,6 +211,7 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
         <FilterChips label="Filter by days" chips={chips} />
       </ListToolbar>
       <FilterForm filters={filters} />
+      <PrintedFilters filters={filters} />
       <PaymentTotalsSummary totals={totals} rangeText={rangeText} />
 
       {query && total === 0 ? (
@@ -243,6 +257,6 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
       )}
 
       <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, listParams(filters), target)} />
-    </div>
+    </PageParts>
   );
 }

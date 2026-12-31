@@ -69,6 +69,20 @@ describe("MembershipStatusBadge", () => {
     const [label, tone] = expected[status];
     expectDisplay(<MembershipStatusBadge status={status} />, label, tone);
   });
+
+  it("shows a pack without credits as over", () => {
+    expectDisplay(<MembershipStatusBadge status="USED_UP" />, "Used up", "over");
+  });
+
+  it("leaves only the word Active to screen readers in a stacked list, and keeps it on paper", () => {
+    const word = (status: MembershipStatus, inRow = true) =>
+      find(renderMarkup(<MembershipStatusBadge status={status} inRow={inRow} />), (element) =>
+        classesOf(element).includes("not-print:@max-2xl/data-table:sr-only"),
+      );
+    expect(textOf(word("ACTIVE")!)).toBe("Active");
+    expect(word("ACTIVE", false)).toBeUndefined();
+    for (const status of Object.values(MembershipStatus).filter((name) => name !== "ACTIVE")) expect(word(status)).toBeUndefined();
+  });
 });
 
 describe("InviteStatusBadge", () => {

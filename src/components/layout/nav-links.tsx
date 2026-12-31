@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Tooltip } from "@/components/ui/tooltip";
 import { isNavItemActive, navLinkVariants, type NavBadges, type NavItem, type NavLinkVariant } from "./nav";
 import { NavLinkContent, NavLinkItem } from "./nav-links-fallback";
 
@@ -16,6 +17,7 @@ export function NavLinks({
   withIcons = false,
   badges,
   asListItems = false,
+  tooltips,
   onNavigate,
 }: {
   items: readonly NavItem[];
@@ -24,11 +26,13 @@ export function NavLinks({
   badges?: NavBadges;
   /** Each link in an `<li>`, for a caller that renders the list. */
   asListItems?: boolean;
+  /** Shows each link's name in a tooltip, for links that show only their icon. Leave it out where they never do. */
+  tooltips?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  return items.map((item) => (
-    <NavLinkItem key={item.href} asListItem={asListItems}>
+  return items.map((item) => {
+    const link = (
       <Link
         href={item.href}
         onNavigate={onNavigate}
@@ -36,8 +40,19 @@ export function NavLinks({
         aria-current={isNavItemActive(item, pathname) ? "page" : undefined}
         className={navLinkVariants({ variant })}
       >
-        <NavLinkContent item={item} withIcon={withIcons} badge={badges?.[item.href]} />
+        <NavLinkContent item={item} variant={variant} withIcon={withIcons} badge={badges?.[item.href]} />
       </Link>
-    </NavLinkItem>
-  ));
+    );
+    return (
+      <NavLinkItem key={item.href} asListItem={asListItems}>
+        {tooltips === undefined ? (
+          link
+        ) : (
+          <Tooltip label={item.label} disabled={!tooltips}>
+            {link}
+          </Tooltip>
+        )}
+      </NavLinkItem>
+    );
+  });
 }

@@ -1,14 +1,18 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState, type FormEvent } from "react";
+import { UserCogIcon, UsersIcon } from "lucide-react";
+import Link from "next/link";
+import { useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useActionResults } from "@/components/action-results";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormAlert } from "@/components/form-alert";
-import { FormDialog } from "@/components/form-dialog";
+import { OpenedFormDialog } from "@/components/form-dialog";
 import { SelectField } from "@/components/form-field";
+import { RowMenu } from "@/components/row-menu";
 import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
+import { DropdownMenuItem, DropdownMenuLinkItem } from "@/components/ui/dropdown-menu";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { ROLE_LABELS, ROLES, type AppRole } from "@/lib/auth/constants";
 import { hardNavigate } from "@/lib/auth/navigation";
@@ -97,30 +101,48 @@ export function RoleForm({ userId, userName, role, isSelf, onSaved, onPendingCha
 }
 
 /**
- * Opens the role form in a dialog. A saved role closes it and shows on the page, in the list's `ActionResults`, which
- * also gets the focus: with a role filter the person's row, and this button with it, may be gone.
+ * A user's row menu: "Open member" for members, and "Change role", which opens the role form in a dialog. Closing that
+ * gives the focus back to the row's button. A saved role shows on the page, in the list's `ActionResults`, which also
+ * gets the focus: with a role filter the person's row, and the button with it, may be gone.
  */
-export function ChangeRole(target: RoleTarget) {
+export function UserActions(target: RoleTarget) {
   const { report, resultsRef } = useActionResults();
-  const { userName, role, isSelf } = target;
+  const [changingRole, setChangingRole] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const { userId, userName, role, isSelf } = target;
   return (
-    <FormDialog
-      label="Change role"
-      context={` of ${userName}`}
-      variant="secondary"
-      title="Change role"
-      description={`${isSelf ? "Your" : `${userName}'s`} role is ${ROLE_LABELS[role]} now.`}
-    >
-      {({ close, setBusy }) => (
-        <RoleForm
-          {...target}
-          onPendingChange={setBusy}
-          onSaved={(message) => {
-            close({ focus: resultsRef });
-            report({ status: "success", message }, { focus: true });
-          }}
-        />
-      )}
-    </FormDialog>
+    <>
+      <RowMenu label={`Actions for ${userName}`} buttonRef={button}>
+        {role === "MEMBER" ? (
+          <DropdownMenuLinkItem render={<Link href={`/admin/members/${userId}`} prefetch={false} />}>
+            <UsersIcon aria-hidden />
+            Open member
+          </DropdownMenuLinkItem>
+        ) : null}
+        <DropdownMenuItem onClick={() => setChangingRole(true)}>
+          <UserCogIcon aria-hidden />
+          Change role
+        </DropdownMenuItem>
+      </RowMenu>
+      <OpenedFormDialog
+        open={changingRole}
+        onOpenChange={setChangingRole}
+        opener={button}
+        fallbackFocus={resultsRef}
+        title="Change role"
+        description={`${isSelf ? "Your" : `${userName}'s`} role is ${ROLE_LABELS[role]} now.`}
+      >
+        {({ close, setBusy }) => (
+          <RoleForm
+            {...target}
+            onPendingChange={setBusy}
+            onSaved={(message) => {
+              close({ focus: resultsRef });
+              report({ status: "success", message }, { focus: true });
+            }}
+          />
+        )}
+      </OpenedFormDialog>
+    </>
   );
 }

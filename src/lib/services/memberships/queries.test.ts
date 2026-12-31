@@ -1054,6 +1054,10 @@ describe("listMemberships", () => {
     const result = await listMemberships({ status: "ending" });
     expect(result.memberships.map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
     expect(result.counts).toMatchObject({ ending: 3, running: 5 });
+
+    // The rows say so by the same rule, in every list.
+    const running = await listMemberships({});
+    expect(running.memberships.filter((row) => row.endsSoon).map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
   });
 
   it("filters by plan and source, and pages", async () => {

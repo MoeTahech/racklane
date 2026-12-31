@@ -8,7 +8,7 @@ function TotalsCard({ totals, rangeText, showCurrency }: { totals: PaymentTotals
   const { currency, grossCents, refundedCents, netCents, count, methods } = totals;
   return (
     <Card size="lg">
-      <CardContent className="flex flex-col gap-5">
+      <CardContent className="flex flex-col gap-3.5">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:flex sm:flex-wrap sm:gap-0">
           <div className="col-span-full sm:pr-10">
             <dt className="text-[0.9375rem] text-muted-foreground">
@@ -25,7 +25,7 @@ function TotalsCard({ totals, rangeText, showCurrency }: { totals: PaymentTotals
             </div>
           ))}
         </dl>
-        <p className="border-t pt-4 text-sm text-muted-foreground">
+        <p className="border-t pt-3 text-sm text-muted-foreground">
           {rangeText}: {count} {count === 1 ? "payment" : "payments"}, {formatMoney(grossCents, currency)} taken,{" "}
           {formatMoney(refundedCents, currency)} refunded. Voided, pending and failed payments don&apos;t count.
         </p>

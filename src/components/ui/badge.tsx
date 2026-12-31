@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 
 /** A status label's shape: larger than the other badges, with a sign in front (`StatusSign`). */
 const STATUS =
-  "h-7 gap-1.75 rounded-[9px] pr-2.75 pl-1.75 text-sm leading-none font-semibold [&>svg]:size-4!"
+  "h-7 gap-1.75 rounded-[9px] pr-2.75 pl-1.75 text-sm leading-none font-semibold [&>svg]:size-4! compact:h-6.5 compact:gap-1.5 compact:rounded-lg compact:pr-2.5 compact:pl-1.5 compact:text-[0.84375rem]"
 
 const badgeVariants = cva(
   "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",

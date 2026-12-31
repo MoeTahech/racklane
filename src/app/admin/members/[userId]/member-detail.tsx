@@ -1,14 +1,14 @@
 import { notFound } from "next/navigation";
 import { ActionResults, ActionResultsProvider } from "@/components/action-results";
 import { DataTable } from "@/components/data-table";
-import { DetailList, type DetailItem } from "@/components/detail-list";
+import type { DetailItem } from "@/components/detail-list";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader, SectionHeader } from "@/components/page-header";
+import { PageColumns, PageSections } from "@/components/page-parts";
 import { PaymentAmountCell, PaymentNotes } from "@/components/payment-cells";
 import { ReceiptLink } from "@/components/receipt-link";
 import { MembershipStatusBadge, PaymentStatusBadge } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABELS } from "@/lib/auth/constants";
 import { requirePageUser } from "@/lib/auth/session";
 import {
@@ -29,6 +29,7 @@ import {
   type OpenBaseView,
 } from "@/lib/services/memberships/queries";
 import { hasReceipt } from "@/lib/services/memberships/rules";
+import { DetailsSection } from "../../details-section";
 import { ExtendButton } from "../../memberships/extend-panel";
 import { CurrentMembership } from "./current-membership";
 import { RecordPaymentButton, type RecordPaymentPlanOption } from "./record-payment-form";
@@ -96,16 +97,20 @@ function Current({ detail, now }: { detail: MemberDetail; now: Date }) {
       />
     );
   }
-  return running.map((m) => (
-    <CurrentMembership
-      key={m.id}
-      membership={m}
-      member={detail.member}
-      extendedAbove={m.id === extendedAbove}
-      timeZone={detail.timeZone}
-      now={now}
-    />
-  ));
+  return (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] gap-3.5">
+      {running.map((m) => (
+        <CurrentMembership
+          key={m.id}
+          membership={m}
+          member={detail.member}
+          extendedAbove={m.id === extendedAbove}
+          timeZone={detail.timeZone}
+          now={now}
+        />
+      ))}
+    </div>
+  );
 }
 
 function paidOn(payment: AdminPaymentListItem, timeZone: string): string {
@@ -241,25 +246,13 @@ export async function MemberDetailView({ params }: { params: PageProps<"/admin/m
         actions={<MemberActions detail={detail} />}
       />
       <ActionResults />
-      <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_21.5rem]">
-        <div className="flex min-w-0 flex-col gap-7">
-          <Current detail={detail} now={now} />
+      <PageSections>
+        <Current detail={detail} now={now} />
+        <PageColumns aside={<DetailsSection items={detailItems(detail)} />}>
           <Payments payments={detail.payments} timeZone={detail.timeZone} memberName={detail.member.name} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-7">
           <EarlierMemberships detail={detail} now={now} />
-          <Card className="xl:order-first" size="lg">
-            <CardHeader>
-              <CardTitle role="heading" aria-level={2}>
-                Details
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DetailList look="rows" items={detailItems(detail)} />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+        </PageColumns>
+      </PageSections>
     </ActionResultsProvider>
   );
 }

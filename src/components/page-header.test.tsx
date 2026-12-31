@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import { PageHeader, SectionHeader } from "./page-header";
 
 describe("PageHeader", () => {
@@ -52,6 +52,18 @@ describe("PageHeader", () => {
     expect(textOf(find(root, byTag("h1"))!)).toBe("Sami Khan");
   });
 
+  it("puts a note beside the title, outside the heading", () => {
+    const root = renderMarkup(<PageHeader title="Today" note="Thursday 31 December" />);
+    expect(textOf(find(root, byTag("h1"))!)).toBe("Today");
+    expect(textOf(find(root, byTag("p"))!)).toBe("Thursday 31 December");
+  });
+
+  it("is smaller in the admin area only", () => {
+    expect(classesOf(find(renderMarkup(<PageHeader title="Members" />), byTag("h1")))).toEqual(
+      expect.arrayContaining(["compact:text-[2.125rem]", "compact:md:text-[2.5rem]"]),
+    );
+  });
+
   it("shows a person's initials beside their name, for the eye only", () => {
     const root = renderMarkup(<PageHeader title="Sami Khan" person />);
     const avatar = find(root, (element) => element.attrs["aria-hidden"] === "true")!;
@@ -68,9 +80,16 @@ describe("SectionHeader", () => {
     expect(find(heading!, byTag("span"))).toBeUndefined();
   });
 
-  it("reads a note as part of the heading, in the body's type", () => {
-    const heading = find(renderMarkup(<SectionHeader title="Invites" note="2 waiting" />), byTag("h2"))!;
+  it("reads the count as part of the heading, in the body's type", () => {
+    const heading = find(renderMarkup(<SectionHeader title="Invites" count="2 waiting" />), byTag("h2"))!;
     expect(textOf(heading)).toBe("Invites 2 waiting");
     expect(classesOf(find(heading, byTag("span")))).toEqual(expect.arrayContaining(["font-sans", "normal-case"]));
+  });
+
+  it("shows the count as a grey chip, and in orange when it waits for the admin", () => {
+    const chip = (waiting?: boolean) =>
+      classesOf(find(renderMarkup(<SectionHeader title="Freeze requests" count="2 waiting" waiting={waiting} />), byAttr("data-slot", "count-chip")));
+    expect(chip()).toEqual(expect.arrayContaining(["bg-accent", "text-accent-foreground", "border-transparent"]));
+    expect(chip(true)).toEqual(expect.arrayContaining(["bg-primary", "text-primary-foreground", "border-transparent"]));
   });
 });

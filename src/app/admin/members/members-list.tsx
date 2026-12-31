@@ -2,6 +2,7 @@ import { EmptyState } from "@/components/empty-state";
 import { FilterChips } from "@/components/filter-chips";
 import { ListToolbar } from "@/components/list-toolbar";
 import { NoMatches } from "@/components/no-matches";
+import { PageParts } from "@/components/page-parts";
 import { Pagination } from "@/components/pagination";
 import { SearchForm } from "@/components/search-form";
 import { requirePageUser } from "@/lib/auth/session";
@@ -33,7 +34,7 @@ export async function MembersList({ searchParams }: { searchParams: SearchParams
   }));
 
   return (
-    <div className="flex flex-col gap-5">
+    <PageParts>
       <ListToolbar
         search={
           <SearchForm label="Search members" path={PATH} query={query} keep={{ status: filter }} found={foundText(total, "person", "people")} />
@@ -51,6 +52,6 @@ export async function MembersList({ searchParams }: { searchParams: SearchParams
       )}
 
       <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, { q: query, status: filter }, target)} />
-    </div>
+    </PageParts>
   );
 }

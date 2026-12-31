@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 /**
- * What the form gets: `close` closes the dialog, and moves focus to `focus` instead of the trigger when given (the
- * results on the page, for an action that can remove the trigger); `setBusy(true)` keeps the dialog open until
+ * What the form gets: `close` closes the dialog, and moves focus to `focus` instead of what opened it when given (the
+ * results on the page, for an action that can remove the opener); `setBusy(true)` keeps the dialog open until
  * `setBusy(false)`, since closing it wouldn't stop an action in flight, only hide how it went.
  */
 export type FormDialogControls = {
@@ -15,75 +15,114 @@ export type FormDialogControls = {
   setBusy: (busy: boolean) => void;
 };
 
-export type FormDialogProps = Pick<ComponentProps<typeof Button>, "variant" | "size"> & {
-  /** The trigger's text. */
-  label: string;
-  /** Hidden text after it that tells repeated row buttons apart (starts with a space or comma). */
-  context?: string;
+type FormDialogContent = {
   title: string;
   description?: ReactNode;
   /** `panel` slides in from the right and is as high as the window, for a longer form. A phone's screen it fills. */
   look?: "dialog" | "panel";
-  /** Called when the person opens or closes it, not when the form does. */
-  onOpenChange?: (open: boolean) => void;
-  /** Gets the focus when the dialog goes away together with its button, e.g. after a refresh that no longer offers it. */
-  fallbackFocus?: RefObject<HTMLElement | null>;
   children: (controls: FormDialogControls) => ReactNode;
 };
 
+export type FormDialogProps = Pick<ComponentProps<typeof Button>, "variant" | "size"> &
+  FormDialogContent & {
+    /** The trigger's text. */
+    label: string;
+    /** Hidden text after it that tells repeated row buttons apart (starts with a space or comma). */
+    context?: string;
+    /** Called when the person opens or closes it, not when the form does. */
+    onOpenChange?: (open: boolean) => void;
+    /** Gets the focus when the dialog goes away together with its button, e.g. after a refresh that no longer offers it. */
+    fallbackFocus?: RefObject<HTMLElement | null>;
+  };
+
 /** A button that opens a form in a dialog. The form starts fresh each time: closing discards it. */
-export function FormDialog({
-  label,
-  context,
+export function FormDialog({ label, context, variant, size, onOpenChange, fallbackFocus, ...content }: FormDialogProps) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <FormDialogShell
+      {...content}
+      open={open}
+      onOpenChange={(next, closedByForm) => {
+        setOpen(next);
+        if (!closedByForm) onOpenChange?.(next);
+      }}
+      returnFocus={() => (!button.current?.isConnected && fallbackFocus?.current) || true}
+      trigger={<Button ref={button} variant={variant} size={size} />}
+      triggerText={
+        <>
+          {label}
+          {context ? <span className="sr-only">{context}</span> : null}
+        </>
+      }
+    />
+  );
+}
+
+type OpenedFormDialogProps = FormDialogContent & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** What opened it: gets the focus back, or `fallbackFocus` when it is gone. */
+  opener: RefObject<HTMLElement | null>;
+  fallbackFocus?: RefObject<HTMLElement | null>;
+};
+
+/** The same dialog without a button of its own, for one that a row's menu opens (`RowMenu`). */
+export function OpenedFormDialog({ onOpenChange, opener, fallbackFocus, ...content }: OpenedFormDialogProps) {
+  return (
+    <FormDialogShell
+      {...content}
+      onOpenChange={onOpenChange}
+      returnFocus={() => (opener.current?.isConnected ? opener.current : fallbackFocus?.current) ?? true}
+    />
+  );
+}
+
+type FormDialogShellProps = FormDialogContent & {
+  open: boolean;
+  onOpenChange: (open: boolean, closedByForm: boolean) => void;
+  /** Where the focus goes when the form names nothing; `true` leaves it to the dialog, which knows its trigger. */
+  returnFocus: () => HTMLElement | true;
+  trigger?: ReactElement;
+  triggerText?: ReactNode;
+};
+
+function FormDialogShell({
   title,
   description,
   look = "dialog",
-  variant,
-  size,
-  onOpenChange: onOpenChangeProp,
-  fallbackFocus,
   children,
-}: FormDialogProps) {
-  const [open, setOpen] = useState(false);
+  open,
+  onOpenChange: setOpen,
+  returnFocus,
+  trigger,
+  triggerText,
+}: FormDialogShellProps) {
   const busy = useRef(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   const focusAfterClose = useRef<RefObject<HTMLElement | null> | null>(null);
 
   function onOpenChange(next: boolean) {
     if (busy.current) return;
     focusAfterClose.current = null;
-    setOpen(next);
-    onOpenChangeProp?.(next);
+    setOpen(next, false);
   }
 
-  function finalFocus(): HTMLElement | true {
-    const target = focusAfterClose.current?.current;
-    if (target) return target;
-    return (!trigger.current?.isConnected && fallbackFocus?.current) || true;
-  }
+  const finalFocus = () => focusAfterClose.current?.current ?? returnFocus();
 
   const controls: FormDialogControls = {
     close({ focus } = {}) {
       focusAfterClose.current = focus ?? null;
-      setOpen(false);
+      setOpen(false, true);
     },
     setBusy(next) {
       busy.current = next;
     },
   };
 
-  const button = <Button ref={trigger} variant={variant} size={size} />;
-  const buttonText = (
-    <>
-      {label}
-      {context ? <span className="sr-only">{context}</span> : null}
-    </>
-  );
-
   if (look === "panel") {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetTrigger render={button}>{buttonText}</SheetTrigger>
+        {trigger ? <SheetTrigger render={trigger}>{triggerText}</SheetTrigger> : null}
         <SheetContent
           finalFocus={finalFocus}
           showCloseButton={false}
@@ -104,7 +143,7 @@ export function FormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger render={button}>{buttonText}</DialogTrigger>
+      {trigger ? <DialogTrigger render={trigger}>{triggerText}</DialogTrigger> : null}
       <DialogContent finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -116,6 +155,6 @@ export function FormDialog({
   );
 }
 
-function FormDialogBody({ controls, render }: { controls: FormDialogControls; render: FormDialogProps["children"] }) {
+function FormDialogBody({ controls, render }: { controls: FormDialogControls; render: FormDialogContent["children"] }) {
   return render(controls);
 }

@@ -1,7 +1,8 @@
 import { EmptyState } from "@/components/empty-state";
+import { SectionHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { Timeline } from "@/components/timeline";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { auditEntryText } from "@/lib/memberships-ui/audit-text";
 import type { MembershipDetail } from "@/lib/services/memberships/queries";
 import { formatLocal } from "@/lib/time";
@@ -16,13 +17,9 @@ export function HistorySection({ detail, hrefFor }: { detail: MembershipDetail; 
   const sectionId = `audit-${membership.id}`;
   return (
     <section id={sectionId}>
+      <SectionHeader title="History" />
       <Card size="lg">
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
-            History
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           {audit.entries.length === 0 ? (
             <EmptyState title="No audit entries" />
           ) : (
@@ -35,7 +32,7 @@ export function HistorySection({ detail, hrefFor }: { detail: MembershipDetail; 
                   detail: `${entry.actorName ?? "The system"}, ${formatLocal(entry.createdAt, timeZone)}`,
                 }))}
               />
-              <details className="mt-5 text-sm text-muted-foreground">
+              <details className="text-sm text-muted-foreground">
                 <summary className="flex min-h-6 w-fit cursor-pointer items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11">
                   As stored
                 </summary>

@@ -32,7 +32,7 @@ The branches are stacked: each starts from the end of the one before. The owner 
    autofill are dark too.
 3. **What stays black on white:** the printed receipt, the two-factor QR code, the paper receipt in the landing page's story, all emails.
 4. **WCAG 2.2 AA** stays the target. Every new pair goes into `theme-contrast.test.ts`.
-5. **Colour has a job.** Orange: the main action, links, the current page. Bright status colours: look at this.
+5. **Colour has a job.** Orange: the main action, links, the current page, what waits for you. Bright status colours: look at this.
    Grey status: it is fine, or it is over.
 
 ## PR 1: dark look

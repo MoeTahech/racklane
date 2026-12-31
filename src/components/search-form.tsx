@@ -3,6 +3,7 @@
 import { SearchIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { PrintOnly } from "@/components/print-only";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LiveSearch } from "@/lib/forms/live-search";
@@ -91,7 +92,11 @@ export function SearchForm({ label, path, query = "", keep = {}, found }: Search
 
   return (
     <form ref={form} role="search" action={path} className="relative">
-      <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-4.5 size-5 -translate-y-1/2 text-muted-foreground" />
+      {query ? <PrintOnly>Search: {query}</PrintOnly> : null}
+      <SearchIcon
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground print:hidden"
+      />
       <Input
         ref={field}
         type="search"
@@ -117,17 +122,17 @@ export function SearchForm({ label, path, query = "", keep = {}, found }: Search
           clear();
         }}
         // The browser's own clear button empties the field without searching.
-        className="peer h-13.5 rounded-2xl pr-14 pl-12 text-base md:text-base [&::-webkit-search-cancel-button]:hidden"
+        className="peer h-11 rounded-xl pr-12 pl-11 text-base compact-row:pointer-fine:h-11 md:text-base print:hidden [&::-webkit-search-cancel-button]:hidden"
       />
       {Object.entries(keep).map(([name, value]) => (value ? <input key={name} type="hidden" name={name} value={value} /> : null))}
       {hasScript ? (
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           aria-label="Clear search"
           onClick={clear}
-          className="absolute inset-y-0 right-2 my-auto peer-placeholder-shown:hidden"
+          className="absolute inset-y-0 right-1.5 my-auto peer-placeholder-shown:hidden pointer-coarse:right-0.5 print:hidden"
         >
           <XIcon />
         </Button>

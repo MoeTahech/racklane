@@ -76,6 +76,30 @@
 }
 
 /*
+ * The sizes of the admin area (`data-compact` on `admin-area.tsx`), written into the shared components so every other
+ * page keeps its own: `compact` anywhere in it, `compact-row` for the buttons and fields of a list row or a filter form.
+ * Heights of controls add `pointer-fine:`, so touch keeps its larger ones. Dialogs and menus are portals, outside it.
+ */
+@custom-variant compact (&:where([data-compact], [data-compact] *));
+@custom-variant compact-row (&:where([data-compact] :is(tr, form[role="search"]) *));
+
+/*
+ * The admin menu shrunk to its icons (`data-menu` in `admin-nav.tsx`): chosen by the admin, or without a choice in a
+ * window below 1000 px (`MENU_WIDE_QUERY` in `admin-menu.ts`), which needs no script.
+ */
+@custom-variant menu-icons {
+  &:where([data-menu="icons"], [data-menu="icons"] *) {
+    @slot;
+  }
+
+  @media (width < 1000px) {
+    &:where([data-menu="auto"], [data-menu="auto"] *) {
+      @slot;
+    }
+  }
+}
+
+/*
  * The landing page's membership story while it is pinned (`story-steps.tsx`): the section and
  * everything in it, and what is inside a step other than the shown one. Print gets the plain list.
  */
@@ -367,6 +391,31 @@
     --pass-cold-3: #ffffff;
     --pass-end: #ffffff;
     --pass-muted: #52525b;
+  }
+
+  /*
+   * The header where it is a plain bar, so not over the photo of `/` and of `AthletePage`: its links are controls and
+   * stay on the screen, and the logo, whose dumbbell is white, turns dark with the header's own tokens.
+   */
+  body:not(:has(> header > [data-header-look], main[data-athlete]:not([style*="display: none"]))) > header {
+    --header: #ffffff;
+    --header-foreground: #111113;
+    --header-muted: #52525b;
+    --header-border: #e4e4e7;
+  }
+
+  body:has(> [data-admin-area]:not([style*="display: none"])) > header {
+    border: 0;
+
+    & > div {
+      display: block;
+      height: auto;
+      padding: 0 0 0.75rem;
+    }
+
+    & > div > :not(:first-child) {
+      display: none;
+    }
   }
 }
 

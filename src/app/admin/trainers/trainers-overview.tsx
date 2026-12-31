@@ -3,13 +3,14 @@ import { EmptyState } from "@/components/empty-state";
 import { HighlightedText } from "@/components/highlighted-text";
 import { NoMatches } from "@/components/no-matches";
 import { SectionHeader } from "@/components/page-header";
+import { PageSections } from "@/components/page-parts";
 import { PersonCell } from "@/components/person-cell";
 import { SearchForm } from "@/components/search-form";
 import { InviteStatusBadge } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
 import { requirePageUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { foundText } from "@/lib/found-text";
+import { countText, foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay } from "@/lib/memberships-ui/display";
 import { listTrainerInvites, type TrainerInviteListItem } from "@/lib/services/trainer-invites";
@@ -48,7 +49,7 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
   const everyone = { href: PATH, label: "Show everyone" };
 
   return (
-    <div className="flex flex-col gap-8">
+    <PageSections>
       <SearchForm
         label="Search trainers and invites"
         path={PATH}
@@ -58,11 +59,11 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
       <section>
         <SectionHeader
           title="Team"
-          note={trainers.length > 0 ? String(trainers.length) : undefined}
-          description={
-            <>
-              Change roles on the <TextLink href="/admin/users">Users page</TextLink>.
-            </>
+          count={trainers.length > 0 ? countText(trainers.length, "person", "people") : undefined}
+          actions={
+            <TextLink href="/admin/users" className="text-sm">
+              Change roles on the Users page
+            </TextLink>
           }
         />
         {query && trainers.length === 0 ? (
@@ -90,7 +91,7 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
 
       <section>
         <InviteActionsProvider>
-          <SectionHeader title="Invites" note={waiting > 0 ? `${waiting} waiting` : undefined} />
+          <SectionHeader title="Invites" count={waiting > 0 ? `${waiting} waiting` : undefined} />
           <InviteResults />
           {query && invites.length === 0 ? (
             <NoMatches before="No invites match" query={query} link={everyone} />
@@ -112,9 +113,8 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
                       <p className="font-semibold">
                         <HighlightedText text={invite.email} query={query} />
                       </p>
-                      <p className="text-sm text-muted-foreground">{inviteStanding(invite, timeZone)}</p>
                       <p className="text-sm text-muted-foreground">
-                        Invited {formatDay(invite.createdAt, timeZone)} by {invite.invitedByName}
+                        {inviteStanding(invite, timeZone)}. Invited {formatDay(invite.createdAt, timeZone)} by {invite.invitedByName}
                       </p>
                     </>
                   ),
@@ -140,6 +140,6 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
           )}
         </InviteActionsProvider>
       </section>
-    </div>
+    </PageSections>
   );
 }

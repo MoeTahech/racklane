@@ -128,6 +128,8 @@ Pictures: `today-*`, `members-*`, `users-*`, `users-menu-*`, `trainers-*`, `memb
 10. **Class Pack without credits:** a grey "Used up" label instead of "Active", a grey full bar and "All 10 credits used". Display only: a pure rule on
     the stored credits, no new stored status and no change to access rules. Used on the admin page here and on My membership in PR 5.
 11. **On paper** a list row is never split across two pages, and the pagination links aren't printed ("Page 1 of 2" is).
+    Admin pages don't print the account button, the search field, buttons, selects or the filters that aren't chosen. The chosen filter and a typed search
+    print as dark text. The logo's white dumbbell would disappear on white paper, so the mark gets a version that prints. The printed receipt stays exactly as it is.
 
 Traps: `DataTable` turns into cards below a 42rem container; the narrower menu changes when that happens, so check 883 px with the menu open and shrunk. The
 sticky menu and its button must not cover focused controls. `FormDialog` opens from its own button today; opening it from a menu needs a controlled
@@ -266,3 +268,22 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
 - **After "Show everyone" from the keyboard the focus goes to the search field,** since the link goes away with the text around it.
 - **The field turns off the phone keyboard's suggestions,** which would turn names into other words.
 - **On phones the rows show no email yet,** so a person found by email has nothing marked there until PR 2. The field keeps its height until PR 2.
+
+### PR 2
+
+- **The sizes hang on one attribute,** `data-compact` on the admin area: `compact:` classes inside the shared components. Every other page keeps its markup and its look.
+- **`dropdown-menu` wasn't in `ui/` yet,** although the plan says so. It and the tooltip are built on Base UI, which is installed.
+- **Names on Users stay text.** They aren't links today, so "Open member" is only in the row's menu there and needs the script.
+- **"Change role" stays the small dialog it is today,** and an invite keeps the word "Withdraw" instead of "Revoke".
+- **The chip on Invites is grey:** the invited trainer has to act, not the admin.
+- **Below 56rem Members and Memberships drop the Plan column,** as the picture for 883 px does: the plan takes the email's place under the name. With both, emails broke in the middle
+  of a word. A row found by its email still shows it. Paper has that width too.
+- **Phone rows name the year when the end is a year or more away,** and show the email only when the name doesn't match the search as well.
+- **Yellow isn't used** for a frozen or past due membership or for a pass that ends at closing time. The desktop rows of Today keep the end in words ("ends Saturday 2 January"), as in the picture.
+- **Reject stays before Approve,** also on phones, where the picture has them the other way round.
+- **"New, without a membership" stays in Today's main column** until PR 3 rebuilds the side.
+- **The credits a day pass comes with** are said on its card too; there is no bar for a single day.
+- **"Change roles on the Users page"** moved from a line under Team to a link beside it.
+- **The payment in the picture's pack card** ("Sold at the front desk, $70") isn't there: Payments lists it right below.
+- **Paper:** the chosen dates, method, status, plan and source print as text too, since their selects don't. The header's logo is dark on every page that prints white, so also on My membership and
+  Account. Buttons on the member pages print as before.
