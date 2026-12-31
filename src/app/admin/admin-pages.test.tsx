@@ -15,6 +15,7 @@ import { MembershipsList } from "./memberships/memberships-list";
 import { FreezesWaiting } from "./memberships/freezes-waiting";
 import { PaymentsList } from "./payments/payments-list";
 import { EndingSoon } from "./today/ending-soon";
+import { FindMember } from "./today/find-member";
 import { FreezeRequests } from "./today/freeze-requests";
 import { NewMembers } from "./today/new-members";
 import AdminTodayPage from "./today/page";
@@ -53,8 +54,23 @@ function freezeRequests(searchParams: Record<string, string | string[]> = {}): P
   return FreezeRequests({ searchParams: Promise.resolve(searchParams) });
 }
 
+function trainers(searchParams: Record<string, string | string[]> = {}): Promise<ReactElement> {
+  return TrainersOverview({ searchParams: Promise.resolve(searchParams) });
+}
+
+function findMember(searchParams: Record<string, string | string[]> = {}): Promise<ReactElement> {
+  return FindMember({ searchParams: Promise.resolve(searchParams) });
+}
+
 /** The parts of Today, each of which checks the admin on its own. */
 const TODAY_PARTS: PageCase[] = [
+  { name: "today, search", path: () => "/admin/today", render: () => findMember(), marker: (root) => Boolean(find(root, byAttr("role", "search"))) },
+  {
+    name: "today, search results",
+    path: () => "/admin/today?q=gina",
+    render: () => findMember({ q: "gina" }),
+    marker: (root) => textOf(root).includes("Gina Guarded"),
+  },
   { name: "today, freeze requests", path: () => "/admin/today", render: () => freezeRequests(), marker: (root) => textOf(root).includes("No freeze requests") },
   { name: "today, ending soon", path: () => "/admin/today", render: () => EndingSoon(), marker: (root) => textOf(root).includes("No memberships to extend") },
   { name: "today, new members", path: () => "/admin/today", render: () => NewMembers(), marker: (root) => textOf(root).includes("Nobody new in the last 14 days") },
@@ -96,7 +112,7 @@ const PAGES: PageCase[] = [
   {
     name: "trainers",
     path: () => "/admin/trainers",
-    render: () => TrainersOverview(),
+    render: () => trainers(),
     marker: (root) => findAll(root, byTag("h2")).map(textOf).includes("Invites"),
   },
   {
@@ -152,9 +168,11 @@ describe.each([
   },
   {
     name: "memberships list",
-    render: () => MembershipsList({ searchParams: Promise.resolve({ status: "ended", source: "MANUAL", page: "3" }) }),
-    next: "/admin/memberships?status=ended&source=MANUAL&page=3",
+    render: () => MembershipsList({ searchParams: Promise.resolve({ q: "gina", status: "ended", source: "MANUAL", page: "3" }) }),
+    next: "/admin/memberships?q=gina&status=ended&source=MANUAL&page=3",
   },
+  { name: "trainers", render: () => trainers({ q: "gina" }), next: "/admin/trainers?q=gina" },
+  { name: "today, search", render: () => findMember({ q: "gina", freezes: "all" }), next: "/admin/today?q=gina&freezes=all" },
   {
     name: "users",
     render: () => UsersList({ searchParams: Promise.resolve({ q: "gina", role: "TRAINER", page: "3" }) }),
@@ -162,8 +180,8 @@ describe.each([
   },
   {
     name: "payments",
-    render: () => PaymentsList({ searchParams: Promise.resolve({ range: "month", method: "CASH", page: "3" }) }),
-    next: "/admin/payments?range=month&method=CASH&page=3",
+    render: () => PaymentsList({ searchParams: Promise.resolve({ q: "gina", range: "month", method: "CASH", page: "3" }) }),
+    next: "/admin/payments?q=gina&range=month&method=CASH&page=3",
   },
   {
     name: "payments of chosen dates",
@@ -422,8 +440,17 @@ function chipsOf(root: ReturnType<typeof renderMarkup>, label: string) {
   };
 }
 
-const hiddenInputs = (root: ReturnType<typeof renderMarkup>) =>
-  findAll(find(root, byAttr("role", "search"))!, byAttr("type", "hidden")).map((input) => [input.attrs.name, input.attrs.value]);
+/** What a form sends along with its fields: the list's search, or the form with this name. */
+function hiddenInputs(root: ReturnType<typeof renderMarkup>, form?: string) {
+  const element = find(root, form ? byAttr("aria-label", form) : byAttr("role", "search"))!;
+  return findAll(element, byAttr("type", "hidden")).map((input) => [input.attrs.name, input.attrs.value]);
+}
+
+const marksOf = (root: ReturnType<typeof renderMarkup>) => findAll(root, byTag("mark")).map(textOf);
+/** The sentence in place of a list, and the address of the one way on. */
+function noMatchesOf(root: ReturnType<typeof renderMarkup>) {
+  return findAll(root, byAttr("data-slot", "no-matches")).map((element) => [textOf(element), find(element, byTag("a"))?.attrs.href]);
+}
 
 describe("admin list filters", () => {
   beforeEach(() => {
@@ -443,6 +470,59 @@ describe("admin list filters", () => {
       "/admin/members?q=gina&status=none",
     ]);
     expect(hiddenInputs(root)).toEqual([["status", "active"]]);
+    expect(marksOf(root)).toEqual(["Gina"]);
+  });
+
+  it("says what found nothing, with a way back to everyone that keeps the filter", async () => {
+    const members = renderMarkup(await MembersList({ searchParams: Promise.resolve({ q: "<b>zed", status: "active" }) }));
+    expect(noMatchesOf(members)).toEqual([["No members match “<b>zed”.Show everyone", "/admin/members?status=active"]]);
+    const memberships = renderMarkup(await MembershipsList({ searchParams: Promise.resolve({ q: "zed", status: "ended", source: "MANUAL" }) }));
+    expect(noMatchesOf(memberships)).toEqual([
+      ["No memberships match “zed”.Show everyone", "/admin/memberships?status=ended&source=MANUAL"],
+    ]);
+    const users = renderMarkup(await UsersList({ searchParams: Promise.resolve({ q: "zed", role: "MEMBER" }) }));
+    expect(noMatchesOf(users)).toEqual([["No users match “zed”.Show everyone", "/admin/users?role=MEMBER"]]);
+    for (const root of [members, memberships, users]) expect(find(root, byTag("table"))).toBeUndefined();
+  });
+
+  it("memberships: the search, the filters and the plan form keep each other, and a partner found is named", async () => {
+    const partner = await createUser({ name: "Paul Partner" });
+    await db.membershipMember.create({
+      data: { membershipId: target.membershipId, userId: partner.id, role: "PARTNER", planType: "BASE", joinedAt: new Date() },
+    });
+    const root = renderMarkup(await MembershipsList({ searchParams: Promise.resolve({ q: "paul", source: "MANUAL" }) }));
+    expect(chipsOf(root, "Filter by status").hrefs[0]).toBe("/admin/memberships?q=paul&source=MANUAL");
+    expect(chipsOf(root, "Filter by status").names[0]).toBe("Running 1");
+    expect(hiddenInputs(root)).toEqual([["source", "MANUAL"]]);
+    expect(hiddenInputs(root, "Filter memberships")).toEqual([["q", "paul"]]);
+    expect(findAll(root, byTag("a")).find((link) => textOf(link) === "Clear")?.attrs.href).toBe("/admin/memberships?q=paul");
+    expect(textOf(root)).toContain("With Paul Partner");
+    expect(marksOf(root)).toEqual(["Paul"]);
+    expect(textOf(renderMarkup(await MembershipsList({ searchParams: Promise.resolve({}) })))).not.toContain("With Paul");
+  });
+
+  it("payments: the search, the days and the form keep each other", async () => {
+    const root = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "gina", range: "all", method: "CASH" }) }));
+    expect(chipsOf(root, "Filter by days").hrefs[0]).toMatch(/^\/admin\/payments\?q=gina&/);
+    expect(chipsOf(root, "Filter by days").hrefs.every((href) => href?.includes("q=gina") && href.includes("method=CASH"))).toBe(true);
+    expect(hiddenInputs(root)).toEqual([
+      ["range", "all"],
+      ["method", "CASH"],
+    ]);
+    expect(hiddenInputs(root, "Filter payments")).toEqual([
+      ["q", "gina"],
+      ["range", "all"],
+    ]);
+    expect(marksOf(root)).toEqual(["Gina"]);
+  });
+
+  it("payments: a search without payments in the days leads to all of them, and there back to everyone", async () => {
+    const inDays = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "zed", method: "CASH" }) }));
+    expect(noMatchesOf(inDays)).toEqual([
+      ["No payments by “zed” in these dates.Look in all dates", "/admin/payments?q=zed&range=all&method=CASH"],
+    ]);
+    const everywhere = renderMarkup(await PaymentsList({ searchParams: Promise.resolve({ q: "zed", range: "all" }) }));
+    expect(noMatchesOf(everywhere)).toEqual([["No payments by “zed”.Show everyone", "/admin/payments?range=all"]]);
   });
 
   it("shows Past due at 0 only while it is the chosen filter", async () => {
@@ -462,7 +542,11 @@ describe("admin list filters", () => {
       "/admin/memberships?status=frozen&source=MANUAL",
       "/admin/memberships?status=ended&source=MANUAL",
     ]);
-    expect(hiddenInputs(root)).toEqual([["status", "ended"]]);
+    expect(hiddenInputs(root)).toEqual([
+      ["status", "ended"],
+      ["source", "MANUAL"],
+    ]);
+    expect(hiddenInputs(root, "Filter memberships")).toEqual([["status", "ended"]]);
     const clear = findAll(root, byTag("a")).find((link) => textOf(link) === "Clear");
     expect(clear?.attrs.href).toBe("/admin/memberships?status=ended");
   });
@@ -517,7 +601,7 @@ describe("admin trainers", () => {
     await invite("joined@example.test", { status: "ACCEPTED", acceptedAt: new Date(), acceptedById: admin.id });
     await invite("gone@example.test", { status: "REVOKED", revokedAt: new Date(), revokedById: admin.id });
 
-    const root = renderMarkup(await TrainersOverview());
+    const root = renderMarkup(await trainers());
     expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Team", "Invites 1 waiting"]);
     const rows = findAll(find(root, byAttr("aria-label", "Trainer invites"))!, byAttr("role", "row")).slice(1);
     const row = (email: string) => rows.find((element) => textOf(element).includes(email))!;
@@ -540,7 +624,7 @@ describe("admin trainers", () => {
     await createUser({ role: "TRAINER", name: "Gone Trainer", anonymizedAt: new Date() });
     await createUser({ role: "ADMIN", name: "Ada Admin" });
 
-    const root = renderMarkup(await TrainersOverview());
+    const root = renderMarkup(await trainers());
     const table = find(root, byAttr("aria-label", "Team"));
     expect(table).toBeDefined();
     expect(findAll(table!, byAttr("role", "columnheader")).map(textOf)).toEqual(["Trainer", "Joined"]);
@@ -558,16 +642,35 @@ describe("admin trainers", () => {
   it("shows an empty state when there are no trainers", async () => {
     session.user = userWithRole("ADMIN");
 
-    const root = renderMarkup(await TrainersOverview());
+    const root = renderMarkup(await trainers());
     expect(find(root, byAttr("aria-label", "Team"))).toBeUndefined();
     expect(textOf(root)).toContain("No trainers yet");
+  });
+
+  it("searches the team and the invites together, and says for each when it found nothing", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    session.user = sessionUser(admin);
+    await createUser({ role: "TRAINER", name: "Tara Trainer", email: "tara@example.test" });
+    await createUser({ role: "TRAINER", name: "Theo Trainer", email: "theo@example.test" });
+    await db.trainerInvite.create({
+      data: { email: "tamer@example.test", tokenHash: "tamer", invitedById: admin.id, expiresAt: new Date(Date.now() + 60_000) },
+    });
+
+    const both = renderMarkup(await trainers({ q: "ta" }));
+    expect(marksOf(both)).toEqual(["Ta", "ta", "ta"]);
+    expect(textOf(both)).not.toContain("Theo");
+    expect(noMatchesOf(both)).toEqual([]);
+    const team = renderMarkup(await trainers({ q: "theo" }));
+    expect(noMatchesOf(team)).toEqual([["No invites match “theo”.Show everyone", "/admin/trainers"]]);
+    const invites = renderMarkup(await trainers({ q: "tamer" }));
+    expect(noMatchesOf(invites)).toEqual([["No trainers match “tamer”.Show everyone", "/admin/trainers"]]);
   });
 
   it("links to the Users page with a plain URL for role changes", async () => {
     session.user = userWithRole("ADMIN");
     await createUser({ role: "TRAINER", name: "Tara Trainer", email: "tara@example.test" });
 
-    const root = renderMarkup(await TrainersOverview());
+    const root = renderMarkup(await trainers());
     const links = findAll(root, (element) => element.tag === "a" && element.attrs.href?.startsWith("/admin/users"));
     expect(links.map((link) => [link.attrs.href, textOf(link)])).toEqual([["/admin/users", "Users page"]]);
   });
@@ -587,7 +690,7 @@ describe("admin today", () => {
     expect(textOf(find(root, byTag("h1"))!)).toBe("Today");
     expect(textOf(root)).toContain(today);
     const search = find(root, byAttr("role", "search"))!;
-    expect(search.attrs.action).toBe("/admin/members");
+    expect(search.attrs.action).toBe("/admin/today");
     expect(find(search, byAttr("name", "q"))).toBeDefined();
     expect(findAll(root, byTag("h2")).map(textOf)).toEqual([
       "Freeze requests",
@@ -595,6 +698,54 @@ describe("admin today", () => {
       "New, without a membership",
       "Taken today",
     ]);
+  });
+
+  it("shows the people a search finds in place of the lists, and the lists again without it", async () => {
+    const root = await visit({ q: "gina", freezes: "all" });
+    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Search results 1 person"]);
+    expect(find(find(root, byAttr("role", "search"))!, byAttr("name", "q"))?.attrs.value).toBe("gina");
+    expect(hiddenInputs(root)).toEqual([["freezes", "all"]]);
+    const link = findAll(root, byTag("a")).find((element) => textOf(element) === "Gina Guarded");
+    expect(link?.attrs.href).toBe(`/admin/members/${target.memberId}`);
+    expect(marksOf(root)).toEqual(["Gina"]);
+
+    for (const q of ["", "  ", ["gina", "omar"]]) {
+      expect(findAll(await visit({ q }), byTag("h2")).map(textOf), String(q)).toContain("Taken today");
+    }
+  });
+
+  it("shows eight people at most, with a way to all of them, and says when it found nobody", async () => {
+    for (let i = 0; i < 9; i++) await createUser({ name: `Maya ${i}` });
+    const many = renderMarkup(await findMember({ q: "maya" }));
+    expect(findAll(find(many, byAttr("aria-label", "Search results"))!, byAttr("role", "row")).slice(1)).toHaveLength(8);
+    expect(findAll(many, byTag("a")).find((link) => textOf(link).startsWith("See all"))?.attrs.href).toBe("/admin/members?q=maya");
+    expect(textOf(many)).toContain("See all 9");
+    expect(textOf(renderMarkup(await findMember({ q: "maya 1" })))).not.toContain("See all");
+    expect(noMatchesOf(renderMarkup(await findMember({ q: "zed", freezes: "all" })))).toEqual([
+      ["No members match “zed”.Back to today", "/admin/today?freezes=all"],
+    ]);
+  });
+
+  it("keeps the search field when the search fails, and shows nobody anything without admin access", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const count = vi.spyOn(db.user, "count").mockRejectedValue(new Error("database is away"));
+    try {
+      const root = await visit({ q: "gina" });
+      expect(find(root, byAttr("role", "search"))).toBeDefined();
+      expect(textOf(root)).toContain("Search results");
+      expect(textOf(root)).not.toContain("Gina Guarded");
+      expect(noMatchesOf(root)).toEqual([]);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("[today] member search unavailable"), expect.anything());
+      // What was searched for is somebody's name.
+      expect(JSON.stringify(log.mock.calls)).not.toContain("gina");
+    } finally {
+      count.mockRestore();
+      log.mockRestore();
+    }
+    for (const role of ["MEMBER", "TRAINER"] as const) {
+      session.user = userWithRole(role);
+      expect(await digestOf(findMember({ q: "gina" }))).toBe(NOT_FOUND_DIGEST);
+    }
   });
 
   it("offers to extend what ends soon, naming the person and the plan in the button", async () => {

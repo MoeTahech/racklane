@@ -42,6 +42,8 @@ Stacked: PR 1 starts from the end of `feat/admin-today`, each other one from the
 3. **WCAG 2.2 AA** stays the target. New colour pairs go into `theme-contrast.test.ts`; run `scripts/axe-audit.js` on each changed page.
 4. **Everything a page does today stays**, unless this plan says otherwise: access checks, `loadOrNull` parts, live regions, focus after a result, one
    filled button per page, forms and filters without JavaScript, printing.
+   **Known gap, accepted:** with JavaScript switched off, admin and account pages show no content, because React needs a script to put streamed parts in place.
+   "Works without JavaScript" in this plan means "works before its script has loaded" on those pages.
 5. **Numbers, dates and shares come from the read models and pure rules with tests**, never from a component. The pictures use sample numbers.
 6. **No description lines** under page titles. Counts say what they count.
 
@@ -52,7 +54,9 @@ Pictures: `members-*`, `today-search-*`, `payments-search-*`.
 1. **One component.** `SearchForm` stays a GET form that works without JavaScript (Enter submits it; the Search button goes). A client part inside it
    searches while typing: 250 ms after the last key, `router.replace(address, { scroll: false })` in a transition. `replace`, so Back leaves the list.
 2. **The address** is built with `listHref` from the current filters: the search keeps the filter, the filter keeps the search, both start at page 1.
-   A trimmed text that equals the current one doesn't navigate. Enter searches at once. Nothing is sent while a character is being composed (IME).
+   A trimmed text that equals the current one doesn't navigate. Enter searches at once.
+   A word still being composed is searched like any other text after the 250 ms, because Android composes every word. During a composition nothing but the
+   keyboard changes the field's text, and Enter only ends the composition.
 3. **Clear button** in the field, only when there is text: empties it, shows everyone at once and keeps the focus in the field. Hide the browser's
    own clear button; it empties the field without searching, which is the bug the owner saw. Escape clears too.
 4. **Typing is never interrupted.** The field owns its text. It takes the address's text only when that changes for another reason (Back, a link).
@@ -61,6 +65,7 @@ Pictures: `members-*`, `today-search-*`, `payments-search-*`.
    and no fallback shows. So the form can stay where it is.
 5. **Results are announced** politely once they arrive ("3 people found", "No people found"), from an always-mounted live region, not on page load.
 6. **No result:** a short sentence with the searched text and a "Show everyone" link that clears the search and keeps the filter.
+   On Today it says "Back to today", since the day's lists come back.
 7. **Matching letters are marked** in the name and the email with `<mark>` in the brand orange (a small `HighlightedText` component, no
    HTML strings; in forced colours the browser's own `Mark` colours).
 8. **Position:** the search is on the row under the title. The filter chips sit beside it where both fit, else below.
@@ -112,6 +117,7 @@ Pictures: `today-*`, `members-*`, `users-*`, `users-menu-*`, `trainers-*`, `memb
 5. **Members:** columns Member (email below), Plan, Status, Ends. A running membership in its last 7 days shows "3 days left" in `warning`, semibold with a
    small clock, everywhere a list shows an end (rule: the same 7 days as Today).
 6. **Phone rows:** the second line is the plan and the end without the year ("Premium 3 months, ends 31 Mar"); in the last 7 days the yellow text takes its place.
+   While searching, a row found by its email shows the email on phones too, with the matching letters marked.
    Active shows only its green sign, with the word for screen readers; every other status keeps its word. Freeze requests on Today: the two buttons
    sit below the text in equal columns.
 7. **Users:** one round "…" button per row ("Actions for Maya Haddad") with a menu: "Open member" (only for members) and "Change role". The menu is the shadcn
@@ -243,3 +249,20 @@ the current plan in the list, the request date, account rows per role.
 Profile photo (`users.image` exists; needs storage, checks and a delete button), a page to change the password, deferred accessibility checks by hand.
 
 ## Decided while building
+
+### PR 1
+
+- **A waiting search is dropped when another navigation starts,** not when the address changes: with a slow answer the 250 ms would run out in between and the search would
+  undo the filter. Next reports the start through `onRouterTransitionStart`. The field then shows that address's text, and a search typed while the filter's answer
+  is on its way keeps the new filter.
+- **The other forms of a page win too:** "Apply" drops a waiting search and keeps the one the list shows.
+- **Before its script has loaded** (see decision 4) Enter sends the form, there is no dead clear button, and text typed until then is searched for once the script runs.
+- **Back or a link during a composition** puts its text into the field only once the word is finished; typing on is newer and wins.
+- **Invites are searched by the email they went to.** An invite has no name, and the name of the admin who sent it isn't what the search is for.
+- **A membership found by its partner says "With Maya Saab"** under the owner, only while searching. Otherwise nothing on the row would explain the match.
+- **Payments with "All" chosen and no result** offer "Show everyone", since there are no more dates to look in.
+- **No descriptions under the titles** of the five list pages, as decision 6 says. Today keeps its date, Trainers its line about the Users page.
+- **Clearing is announced as well** ("29 people found"); a filter or a link says nothing. On Today clearing is silent, because the lists come back instead of a result.
+- **After "Show everyone" from the keyboard the focus goes to the search field,** since the link goes away with the text around it.
+- **The field turns off the phone keyboard's suggestions,** which would turn names into other words.
+- **On phones the rows show no email yet,** so a person found by email has nothing marked there until PR 2. The field keeps its height until PR 2.

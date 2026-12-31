@@ -138,6 +138,19 @@ describe("trainer invites without admin access", () => {
 });
 
 describe("listTrainerInvites", () => {
+  it("finds invites by a part of the email they went to", async () => {
+    const admin = await signIn({ role: "ADMIN", name: "Coach Admin" });
+    const invite = (address: string) => createTrainerInvite({ actorId: admin.id, email: address });
+    await invite("maya@example.test");
+    await invite("omar@example.test");
+
+    const emails = async (q: unknown) => (await listTrainerInvites({ q })).map((row) => row.email);
+    expect(await emails(" MAYA@ ")).toEqual(["maya@example.test"]);
+    // Not by who sent it: the search is for the person invited.
+    expect(await emails("coach")).toEqual([]);
+    for (const ignored of ["", "  ", undefined, ["maya"], "x".repeat(101)]) expect(await emails(ignored)).toHaveLength(2);
+  });
+
   it("lists the invites for an admin", async () => {
     const { inviteId } = await pendingInvite();
     await signIn({ role: "ADMIN" });
@@ -150,5 +163,6 @@ describe("listTrainerInvites", () => {
   ] as const)("is refused for $who", async ({ user, code }) => {
     await signIn(user);
     await expect(listTrainerInvites()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === code);
+    await expect(listTrainerInvites({ q: "maya" })).rejects.toSatisfy((error) => error instanceof AuthError && error.code === code);
   });
 });

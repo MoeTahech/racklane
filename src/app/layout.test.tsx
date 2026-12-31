@@ -42,7 +42,7 @@ const WRAPPERS: [string, ReactElement][] = [
   ["admin membership", <AdminMembershipPage key="membership" params={pending()} searchParams={pending()} />],
   ["admin payments", <AdminPaymentsPage key="payments" params={pending()} searchParams={pending()} />],
   ["admin users", <AdminUsersPage key="users" params={pending()} searchParams={pending()} />],
-  ["admin trainers", <AdminTrainersPage key="trainers" />],
+  ["admin trainers", <AdminTrainersPage key="trainers" params={pending()} searchParams={pending()} />],
 ];
 
 describe("skip link", () => {

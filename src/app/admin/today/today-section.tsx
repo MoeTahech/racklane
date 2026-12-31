@@ -10,16 +10,18 @@ type TodaySectionProps = {
   title: string;
   /** How many there are, not only the rows shown. */
   total?: number;
+  /** What stands after the title instead of the number, e.g. "4 people". */
+  note?: string;
   /** The way to the full list, when it has more than the rows shown. */
   more?: { href: string; label: string } | null;
   children: ReactNode;
 };
 
 /** One of the lists on Today: its title with the number, a few rows, and a link when there are more. */
-export function TodaySection({ title, total, more, children }: TodaySectionProps) {
+export function TodaySection({ title, total, note = total ? String(total) : undefined, more, children }: TodaySectionProps) {
   return (
     <section>
-      <SectionHeader title={title} note={total ? String(total) : undefined} />
+      <SectionHeader title={title} note={note} />
       {children}
       {more ? (
         <p className="mt-3">

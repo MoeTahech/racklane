@@ -196,7 +196,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `X-Frame-Options`, `nosniff`, `Referrer-Policy` (`no-referrer` on invite and reset pages),
   `Permissions-Policy`, and `X-Robots-Tag: noindex` unless `ALLOW_INDEXING=true`. A new external
   origin (scripts, images, `fetch` from the browser) needs a CSP change. `src/instrumentation-client.ts`
-  sets Zod `jitless` so its `Function("")` probe doesn't trip the CSP in production.
+  sets Zod `jitless` so its `Function("")` probe doesn't trip the CSP in production, and hands Next's `onRouterTransitionStart` to
+  `src/lib/navigation-start.ts` (`onNavigationStart(listener)`: a client navigation starts, long before a slow answer arrives).
 - Tailwind v4 runs through a Turbopack rule; imported via `@import "tailwindcss"`
   in `src/app/globals.css`.
 - Path alias: `@/*` -> `src/*`.
@@ -274,6 +275,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   past and none running, `none` never had one) and `MEMBERSHIP_FILTERS` (`running` is the default). Each filter has one `where` builder
   (`memberFilterWhere`, `membershipFilterWhere`), used by the list and its `counts`, so a filter and its number can't disagree.
   A row says when it ends only through `membershipEndText` (`display.ts`).
+  Every admin list takes `?q=` (`parseListSearch`, name or email through `userSearchWhere`, both in `services/users.ts`): `listMembers`, `listUsers`,
+  `listTrainers`, `listTrainerInvites` (the email only), `listMemberships` (the owner and partners with an open seat), `listPayments` (the payer), and
+  `searchMembers` for Today (`TODAY_SEARCH_LIMIT` rows and the total). Counts, pages and totals follow it. **An empty search adds no user filter to
+  memberships and payments:** `userSearchWhere("")` leaves out anonymized people, whose memberships and payments still count.
   `listPayments` takes `?range=` (`PAYMENT_RANGES`; `week`, the last 7 local days, is the default) or typed `from`/`to`, which win (`dates`);
   pending and failed payments have no paid date, so only `all` holds them. Its totals per currency list what each method kept, and the
   methods add up to the net. `getMemberDetail` lists what runs first (`past` null), the gym membership before packs; its and the
@@ -303,7 +308,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`ADMIN_HOME`, the start; the only list of freeze requests, `?freezes=all` for all of them), `/admin/members[/[userId]]`,
   `/admin/memberships[/[id]]`, `/admin/payments`. Each part of Today is its own component in its own `<Suspense>`, checks the admin itself
   and loads through `loadOrNull(message, load)` (`src/lib/load-or-null.ts`: null and one log line on a failure, null without one on an
-  auth error, Next's own errors go on), so one failed part never breaks the page; a new part does the same. A page's data component sits in a sibling file
+  auth error, Next's own errors go on), so one failed part never breaks the page; a new part does the same. With `?q=` Today shows `FindMember`'s results in place
+  of its lists, as `MembersTable` (`members/members-table.tsx`), the members list's own table. A page's data component sits in a sibling file
   (`members-list.tsx`, …) because `page.tsx` may only export what Next allows. `admin/layout.tsx`
   gates the whole admin area: inside its `<Suspense>` (neutral `AdminAreaFallback`), `AdminArea`
   (`admin-area.tsx`) awaits `requirePageUser(ADMIN_HOME, "ADMIN")` and only then renders the
@@ -574,9 +580,14 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
   grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`; `headless` keeps the header row for screen readers only), `RowButtons` (a row's
   buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, linked name, a
-  second line, `phoneDetail` for phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
-  `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (GET, `keep` holds the filter, `action` names a list on another page); build their addresses with
-  `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
+  second line, `phoneDetail` for phones, `highlight` for the searched text; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
+  `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (`path` is the list, `keep` its filters, `found` the result in words from `foundText`), side by side in a `ListToolbar`; build their addresses with
+  `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `SearchForm` is a GET form without a button that searches while typing, 250 ms after the
+  last key, with `router.replace`. **Typing is never interrupted:** the field is uncontrolled and owns its text, so never give it a `value` or a `key` that follows the
+  address, and keep it at one place in the tree whatever the list shows. The rules are in `LiveSearch` (`src/lib/forms/live-search.ts`, no DOM, tested with fake timers):
+  another navigation or form drops a waiting search, and the next one builds on its address. A word still being composed is searched too (Android
+  composes every word), but nothing writes into the field before it is finished, and Enter then only ends it. A list a search found nothing in shows `NoMatches` (the
+  sentence and one link); `HighlightedText` marks the matching letters with `<mark>`. Tests that render a `SearchForm` need `withTestRouter`. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
   `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; known gap: without JavaScript it
   can't be opened) and `FormPanel` (that panel around a `useMembershipForm` form, inside an `ActionResultsProvider`: hand its options to the
   hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. Tests that need

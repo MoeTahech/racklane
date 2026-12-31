@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { sendEmail, trainerInviteEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { audit } from "@/lib/services/audit";
+import { parseListSearch } from "@/lib/services/users";
 import type { InviteStatus, Prisma } from "@/generated/prisma/client";
 
 export const TRAINER_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -269,10 +270,13 @@ export type TrainerInviteListItem = {
   invitedByName: string;
 };
 
-export async function listTrainerInvites(): Promise<TrainerInviteListItem[]> {
+/** The latest 100 invites, or the latest 100 whose email contains `q`. */
+export async function listTrainerInvites({ q }: { q?: unknown } = {}): Promise<TrainerInviteListItem[]> {
   await requireRole("ADMIN");
+  const query = parseListSearch(q);
   await db.$transaction((tx) => expirePending(tx));
   const invites = await db.trainerInvite.findMany({
+    where: query ? { email: { contains: query.toLowerCase() } } : {},
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 100,
     select: {

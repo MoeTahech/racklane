@@ -19,7 +19,7 @@ import type { AppRole } from "@/lib/auth/constants";
 import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import type { ReceiptFields } from "@/lib/memberships-ui/display";
-import { userListQuery, userSearchWhere } from "@/lib/services/users";
+import { parseListSearch, userListQuery, userSearchWhere } from "@/lib/services/users";
 import { addDaysToDate, addDaysZoned, isoDate, localDateOf, localDaysBetween, startOfZonedDay, zonedParts } from "@/lib/time";
 import { correctionOptions, LATEST_VALID_PAYMENT_ORDER, type CorrectionOptions } from "./corrections";
 import { FREEZE_LEAD_DAYS } from "./freezes";
@@ -756,6 +756,51 @@ const memberListQuery = userListQuery.extend({ status: z.enum(MEMBER_FILTERS).op
 /** How many people each filter shows, for the search it keeps; `all` is everyone. */
 export type MemberListCounts = Record<MemberFilter | "all", number>;
 
+/** One page of people with their base membership, newest first. */
+async function memberRows(where: Prisma.UserWhereInput, page: { skip?: number; take: number }, now: Date): Promise<MemberListItem[]> {
+  const users = await db.user.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    ...page,
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      createdAt: true,
+      membershipSeats: {
+        where: { planType: "BASE" },
+        // The open seat (there is at most one), else the one that ended last.
+        orderBy: [{ endedAt: { sort: "desc", nulls: "first" } }, { joinedAt: "desc" }, { id: "desc" }],
+        take: 1,
+        select: {
+          role: true,
+          joinedAt: true,
+          endedAt: true,
+          membership: { select: { ...membershipStateSelect, owner: { select: { name: true } } } },
+        },
+      },
+    },
+  });
+  return users.map(({ membershipSeats, ...user }): MemberListItem => {
+    const seat = membershipSeats[0];
+    if (!seat) return { ...user, base: null };
+    const m = seat.membership;
+    const leftAt = partnerLeftAt(seat, m.endedAt);
+    return {
+      ...user,
+      base: {
+        membershipId: m.id,
+        planName: m.plan.name,
+        seatRole: seat.role,
+        ownerName: m.owner.name,
+        ...membershipEnd(m, now),
+        ...(leftAt ? { status: "LEFT", endedAt: leftAt, accessUntil: null, frozenUntil: null } : {}),
+      },
+    };
+  });
+}
+
 /** Everyone who isn't anonymized with their base membership, newest first, by name or email and by filter (unknown ones are ignored). */
 export async function listMembers(params: unknown): Promise<{
   members: MemberListItem[];
@@ -774,55 +819,13 @@ export async function listMembers(params: unknown): Promise<{
   const searched = userSearchWhere(query);
   const where = filter ? { AND: [searched, memberFilterWhere(filter, now)] } : searched;
 
-  const [users, all, perFilter, clock] = await Promise.all([
-    db.user.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      skip: (page - 1) * LIST_PAGE_SIZE,
-      take: LIST_PAGE_SIZE,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        createdAt: true,
-        membershipSeats: {
-          where: { planType: "BASE" },
-          // The open seat (there is at most one), else the one that ended last.
-          orderBy: [{ endedAt: { sort: "desc", nulls: "first" } }, { joinedAt: "desc" }, { id: "desc" }],
-          take: 1,
-          select: {
-            role: true,
-            joinedAt: true,
-            endedAt: true,
-            membership: { select: { ...membershipStateSelect, owner: { select: { name: true } } } },
-          },
-        },
-      },
-    }),
+  const [members, all, perFilter, clock] = await Promise.all([
+    memberRows(where, { skip: (page - 1) * LIST_PAGE_SIZE, take: LIST_PAGE_SIZE }, now),
     db.user.count({ where: searched }),
     countEach(MEMBER_FILTERS, (name) => db.user.count({ where: { AND: [searched, memberFilterWhere(name, now)] } })),
     getGymClock(db),
   ]);
   const counts: MemberListCounts = { all, ...perFilter };
-
-  const members = users.map(({ membershipSeats, ...user }): MemberListItem => {
-    const seat = membershipSeats[0];
-    if (!seat) return { ...user, base: null };
-    const m = seat.membership;
-    const leftAt = partnerLeftAt(seat, m.endedAt);
-    return {
-      ...user,
-      base: {
-        membershipId: m.id,
-        planName: m.plan.name,
-        seatRole: seat.role,
-        ownerName: m.owner.name,
-        ...membershipEnd(m, now),
-        ...(leftAt ? { status: "LEFT", endedAt: leftAt, accessUntil: null, frozenUntil: null } : {}),
-      },
-    };
-  });
 
   return {
     members,
@@ -1077,6 +1080,7 @@ const membershipListQuery = z.object({
   status: z.enum(MEMBERSHIP_FILTERS).catch("running").default("running"),
   planId: z.uuid().optional().catch(undefined),
   source: z.enum(MEMBERSHIP_SOURCES).optional().catch(undefined),
+  q: userListQuery.shape.q,
   page: pageSchema,
 });
 
@@ -1084,11 +1088,15 @@ export type MembershipListFilters = {
   status: MembershipFilter;
   planId: string | null;
   source: MembershipSource | null;
+  /** The searched name or email, empty without a search. */
+  query: string;
 };
 
 export type MembershipListItem = MembershipEnd & {
   id: string;
   owner: { id: string; name: string; email: string };
+  /** The people with an open partner seat, whom a search finds too. */
+  partnerNames: string[];
   plan: { id: string; name: string; type: PlanSummary["type"] };
   source: MembershipSource;
   openSeats: number;
@@ -1097,8 +1105,18 @@ export type MembershipListItem = MembershipEnd & {
 const membershipListSelect = {
   ...membershipStateSelect,
   owner: { select: { id: true, name: true, email: true } },
-  _count: { select: { members: { where: { endedAt: null } } } },
+  members: { where: { endedAt: null }, orderBy: { joinedAt: "asc" }, select: { role: true, user: { select: { name: true } } } },
 } satisfies Prisma.MembershipSelect;
+
+/**
+ * The memberships of the people `query` finds: the owner's, and those with an open partner seat of theirs. Without a
+ * search it is no filter at all, because `userSearchWhere` leaves out anonymized people, whose memberships still count.
+ */
+function membershipSearchWhere(query: string): Prisma.MembershipWhereInput {
+  if (!query) return {};
+  const person = userSearchWhere(query);
+  return { OR: [{ owner: person }, { members: { some: { endedAt: null, user: person } } }] };
+}
 
 /**
  * One page of the ended memberships in `scope`, latest end first. An overdue membership ends with its period but has
@@ -1131,12 +1149,12 @@ async function endedMembershipsPage(scope: Prisma.MembershipWhereInput, page: nu
 }
 
 /**
- * Memberships by how they stand (as `effectiveStatus` works it out), by plan and by source; unknown values are ignored.
+ * Memberships by how they stand (as `effectiveStatus` works it out), by plan, by source and by person; unknown values are ignored.
  * `ending` is running, not auto-renewing and over within 7 days. Running ones come soonest end first, ended ones latest first.
  */
 export async function listMemberships(params: unknown): Promise<{
   memberships: MembershipListItem[];
-  /** How many memberships each filter shows for the chosen plan and source. */
+  /** How many memberships each filter shows for the search and the chosen plan and source. */
   counts: Record<MembershipFilter, number>;
   page: number;
   pageCount: number;
@@ -1146,9 +1164,14 @@ export async function listMemberships(params: unknown): Promise<{
   now: Date;
 }> {
   await requireRole("ADMIN");
-  const { status, planId, source, page } = membershipListQuery.parse(params ?? {});
+  const { status, planId, source, q, page } = membershipListQuery.parse(params ?? {});
+  const query = q ?? "";
   const now = new Date();
-  const scope: Prisma.MembershipWhereInput = { ...(planId ? { planId } : {}), ...(source ? { source } : {}) };
+  const scope: Prisma.MembershipWhereInput = {
+    ...membershipSearchWhere(query),
+    ...(planId ? { planId } : {}),
+    ...(source ? { source } : {}),
+  };
 
   const [rows, counts, plans, clock] = await Promise.all([
     status === "ended"
@@ -1171,13 +1194,14 @@ export async function listMemberships(params: unknown): Promise<{
       owner: m.owner,
       plan: { id: m.plan.id, name: m.plan.name, type: m.plan.type },
       source: m.source,
-      openSeats: m._count.members,
+      openSeats: m.members.length,
+      partnerNames: m.members.filter((seat) => seat.role === "PARTNER").map((seat) => seat.user.name),
       ...membershipEnd(m, now),
     })),
     counts,
     page,
     pageCount: pageCount(counts[status]),
-    filters: { status, planId: planId ?? null, source: source ?? null },
+    filters: { status, planId: planId ?? null, source: source ?? null, query },
     plans,
     timeZone: clock.timeZone,
     now,
@@ -1261,6 +1285,8 @@ export async function countPendingFreezes(): Promise<number> {
 
 /** How many rows each list on the admin's Today page shows. */
 export const TODAY_LIST_LIMIT = 5;
+/** How many people a search on the Today page shows; the rest are on the members list. */
+export const TODAY_SEARCH_LIMIT = 8;
 /** People who joined within this many local days, today included, count as new. */
 const NEW_MEMBER_DAYS = 14;
 
@@ -1271,6 +1297,19 @@ export async function getGymMoment(): Promise<GymMoment> {
   await requireRole("ADMIN");
   const { timeZone } = await getGymClock(db);
   return { timeZone, now: new Date() };
+}
+
+/** The people the members list finds for `q`, as its rows: the first `TODAY_SEARCH_LIMIT`, and how many there are. */
+export async function searchMembers({ q }: { q: unknown }): Promise<GymMoment & { members: MemberListItem[]; total: number }> {
+  await requireRole("ADMIN");
+  const now = new Date();
+  const where = userSearchWhere(parseListSearch(q));
+  const [members, total, { timeZone }] = await Promise.all([
+    memberRows(where, { take: TODAY_SEARCH_LIMIT }, now),
+    db.user.count({ where }),
+    getGymClock(db),
+  ]);
+  return { members, total, timeZone, now };
 }
 
 export type EndingMembership = {
@@ -1618,6 +1657,7 @@ const paymentListQuery = z.object({
   status: z.enum(PAYMENT_STATUSES).optional().catch(undefined),
   from: z.iso.date().optional().catch(undefined),
   to: z.iso.date().optional().catch(undefined),
+  q: userListQuery.shape.q,
   page: pageSchema,
 });
 
@@ -1628,6 +1668,8 @@ export type PaymentListFilters = {
   /** The range as local dates (YYYY-MM-DD, inclusive) of `paidAt` in the gym's time zone; null where it is open. */
   from: string | null;
   to: string | null;
+  /** The searched name or email of the member, empty without a search. */
+  query: string;
 };
 
 /** Per currency: taken, refunded, and kept (`net`); voided, pending, and failed payments excluded. */
@@ -1684,8 +1726,9 @@ async function paymentTotals(where: Prisma.PaymentWhereInput): Promise<PaymentTo
 }
 
 /**
- * Payments filtered by paid date, method, and status, with totals over all matching payments. Ranges are whole local
- * days. A payment that isn't paid yet has no paid date, so only `all` lists it.
+ * Payments filtered by paid date, method, status and member, with totals over all matching payments. Ranges are whole
+ * local days. A payment that isn't paid yet has no paid date, so only `all` lists it. Without a search the members don't
+ * matter: `userSearchWhere` leaves out anonymized people, whose payments still count.
  */
 export async function listPayments(params: unknown): Promise<{
   payments: AdminPaymentListItem[];
@@ -1697,7 +1740,8 @@ export async function listPayments(params: unknown): Promise<{
   timeZone: string;
 }> {
   await requireRole("ADMIN");
-  const { method, status, page, ...asked } = paymentListQuery.parse(params ?? {});
+  const { method, status, page, q, ...asked } = paymentListQuery.parse(params ?? {});
+  const query = q ?? "";
   const now = new Date();
   const { timeZone } = await getGymClock(db);
   const { range, from, to } = paymentRangeDays(asked, now, timeZone);
@@ -1710,6 +1754,7 @@ export async function listPayments(params: unknown): Promise<{
     ...(method ? { method } : {}),
     ...(status ? { status } : {}),
     ...(from || to ? { paidAt } : {}),
+    ...(query ? { user: userSearchWhere(query) } : {}),
   };
 
   const [rows, total, totals] = await Promise.all([
@@ -1730,7 +1775,7 @@ export async function listPayments(params: unknown): Promise<{
     page,
     pageCount: pageCount(total),
     totals,
-    filters: { range, method: method ?? null, status: status ?? null, from, to },
+    filters: { range, method: method ?? null, status: status ?? null, from, to, query },
     timeZone,
   };
 }

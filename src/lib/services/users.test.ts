@@ -57,6 +57,20 @@ describe("listTrainers", () => {
     expect(trainers.slice(-2).map((trainer) => trainer.id)).toEqual(twins.map((twin) => twin.id).sort());
   });
 
+  it("finds trainers by name or email, and nobody else", async () => {
+    await signInAs("ADMIN");
+    await createUser({ role: "TRAINER", name: "Tara Trainer", email: "coach.one@example.test" });
+    await createUser({ role: "TRAINER", name: "Theo Coach", email: "theo@example.test" });
+    await createUser({ role: "TRAINER", name: "Gone Coach", anonymizedAt: new Date() });
+    await createUser({ role: "MEMBER", name: "Member Coach" });
+
+    const names = async (q: unknown) => (await listTrainers({ q })).map((trainer) => trainer.name);
+    expect(await names(" COACH ")).toEqual(["Tara Trainer", "Theo Coach"]);
+    expect(await names("theo@")).toEqual(["Theo Coach"]);
+    expect(await names("maya")).toEqual([]);
+    for (const ignored of ["", "  ", undefined, ["theo"], "x".repeat(101)]) expect(await names(ignored)).toHaveLength(2);
+  });
+
   it("returns an empty list when there are no trainers", async () => {
     await signInAs("ADMIN");
     expect(await listTrainers()).toEqual([]);
@@ -67,6 +81,7 @@ describe("listTrainers", () => {
     await createUser({ role: "TRAINER", name: "Tara Trainer" });
 
     await expect(listTrainers()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "FORBIDDEN");
+    await expect(listTrainers({ q: "tara" })).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "FORBIDDEN");
   });
 
   it("is refused when signed out", async () => {

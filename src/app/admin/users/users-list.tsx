@@ -2,11 +2,14 @@ import { ActionResults, ActionResultsProvider } from "@/components/action-result
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { FilterChips } from "@/components/filter-chips";
+import { ListToolbar } from "@/components/list-toolbar";
+import { NoMatches } from "@/components/no-matches";
 import { Pagination } from "@/components/pagination";
 import { PersonCell } from "@/components/person-cell";
 import { SearchForm } from "@/components/search-form";
 import { ROLE_LABELS, ROLES, type AppRole } from "@/lib/auth/constants";
 import { requirePageUser } from "@/lib/auth/session";
+import { foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay } from "@/lib/memberships-ui/display";
 import { parseListPage } from "@/lib/services/memberships/queries";
@@ -26,6 +29,7 @@ export async function UsersList({ searchParams }: { searchParams: SearchParams }
   const raw = await searchParams;
   const admin = await requirePageUser(listHref(PATH, singleParams(raw, ["q", "role"]), parseListPage(raw.page)), "ADMIN");
   const { users, counts, page, pageCount, query, role, timeZone } = await listUsers(raw);
+  const total = counts[role ?? "all"];
 
   const chips = FILTERS.map((id) => ({
     id,
@@ -38,13 +42,18 @@ export async function UsersList({ searchParams }: { searchParams: SearchParams }
   return (
     <ActionResultsProvider>
       <div className="flex flex-col gap-5">
-        <SearchForm label="Search users" placeholder="Search by name or email" query={query} keep={{ role: role ?? undefined }} />
-        <FilterChips label="Filter by role" chips={chips} />
+        <ListToolbar
+          search={<SearchForm label="Search users" path={PATH} query={query} keep={{ role }} found={foundText(total, "person", "people")} />}
+        >
+          <FilterChips label="Filter by role" chips={chips} />
+        </ListToolbar>
 
         <div>
           <ActionResults />
-          {users.length === 0 ? (
-            <EmptyState title="No users found" description={query ? "Try a different name or email, or another filter." : undefined} />
+          {query && total === 0 ? (
+            <NoMatches before="No users match" query={query} link={{ href: listHref(PATH, { role }), label: "Show everyone" }} />
+          ) : users.length === 0 ? (
+            <EmptyState title="No users found" />
           ) : (
             <DataTable
               label="Users"
@@ -57,7 +66,12 @@ export async function UsersList({ searchParams }: { searchParams: SearchParams }
                   header: "Person",
                   grow: true,
                   cell: (user) => (
-                    <PersonCell name={user.id === admin.id ? `${user.name} (you)` : user.name} initialsOf={user.name} detail={user.email} />
+                    <PersonCell
+                      name={user.id === admin.id ? `${user.name} (you)` : user.name}
+                      initialsOf={user.name}
+                      detail={user.email}
+                      highlight={query}
+                    />
                   ),
                 },
                 {

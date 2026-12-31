@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Memberships" };
 export default function AdminMembershipsPage({ searchParams }: PageProps<"/admin/memberships">) {
   return (
     <Main>
-      <PageHeader title="Memberships" description="Running ones come soonest to end first, ended ones latest first." />
+      <PageHeader title="Memberships" />
       <Suspense fallback={null}>
         <FreezesWaiting />
       </Suspense>

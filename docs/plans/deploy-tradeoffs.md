@@ -167,7 +167,8 @@ Tests:
   `--force`), a lockfile-only `cross-spawn` bump to 7.1.x.
 - **`effect` / Prisma: decided to wait** for a Prisma 7.x that moves off `effect` 3.20.0 (the
   upgrade needs the owner's approval). No `overrides` pin: it doesn't reach the app.
-- **Admin search URLs** (`/admin/members?q=`, `/admin/users?q=`) are GET forms. An email an admin
+- **Admin search URLs** (`/admin/members?q=`, `/admin/users?q=`, and since `tighter-pages.md` PR 1 also
+  Today, Memberships, Payments and Trainers, searched while typing) are GET forms. An email an admin
   types ends up in the URL and the access logs. That's admin-entered, not built from stored data,
   and bookmarkable or paginated search depends on it. Decided in `docs/security.md` (Decisions):
   `?q=` stays in the URL.

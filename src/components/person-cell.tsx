@@ -1,6 +1,7 @@
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { HighlightedText } from "@/components/highlighted-text";
 import { InitialsAvatar } from "@/components/layout/initials-avatar";
 
 type PersonCellProps = {
@@ -15,12 +16,16 @@ type PersonCellProps = {
   detail?: ReactNode;
   /** What the second line says on phones, where a `rows` table shows no other columns. `detail` when not given. */
   phoneDetail?: ReactNode;
+  /** What the list was searched for: marked in the name, and in `detail` when that is text. */
+  highlight?: string;
 };
 
 const DETAIL = "text-sm text-muted-foreground wrap-anywhere";
 
 /** The main column of a `DataTable` with `look="rows"` that lists people: initials, name and a second line. */
-export function PersonCell({ name, initialsOf = name, href, linkContext, detail, phoneDetail }: PersonCellProps) {
+export function PersonCell({ name, initialsOf = name, href, linkContext, detail, phoneDetail, highlight }: PersonCellProps) {
+  const shownName = <HighlightedText text={name} query={highlight} />;
+  const shownDetail = typeof detail === "string" ? <HighlightedText text={detail} query={highlight} /> : detail;
   return (
     <div className="flex items-center gap-3">
       <InitialsAvatar name={initialsOf} tone="surface" size="lg" />
@@ -32,18 +37,18 @@ export function PersonCell({ name, initialsOf = name, href, linkContext, detail,
               // The row is the positioned box only while the table is stacked (`DataTable`).
               className="underline-offset-4 after:absolute after:inset-0 hover:underline @2xl/data-table:after:hidden"
             >
-              {name}
+              {shownName}
               {linkContext ? <span className="sr-only">{linkContext}</span> : null}
             </Link>
           ) : (
-            name
+            shownName
           )}
         </p>
         {phoneDetail === undefined ? (
-          detail ? <p className={DETAIL}>{detail}</p> : null
+          detail ? <p className={DETAIL}>{shownDetail}</p> : null
         ) : (
           <>
-            {detail ? <p className={`hidden @2xl/data-table:block ${DETAIL}`}>{detail}</p> : null}
+            {detail ? <p className={`hidden @2xl/data-table:block ${DETAIL}`}>{shownDetail}</p> : null}
             <p className={`@2xl/data-table:hidden ${DETAIL}`}>{phoneDetail}</p>
           </>
         )}

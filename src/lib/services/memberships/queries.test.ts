@@ -11,6 +11,7 @@ import {
   createDayPassPlan,
   createFreeze,
   createGymTrialPlan,
+  createManualPayment,
   createMembership,
   createMembershipInvite,
   createOwnedMembership,
@@ -30,6 +31,7 @@ import {
   MEMBER_FILTERS,
   MEMBERSHIP_FILTERS,
   TODAY_LIST_LIMIT,
+  TODAY_SEARCH_LIMIT,
   countPendingFreezes,
   getGymMoment,
   getMemberDetail,
@@ -46,6 +48,7 @@ import {
   listNewWithoutMembership,
   listPayments,
   listPendingFreezes,
+  searchMembers,
 } from "./queries";
 import { effectiveStatus } from "./rules";
 import { startTrial } from "./trials";
@@ -125,6 +128,7 @@ async function manualMembership(
 describe("authorization", () => {
   const adminQueries = {
     listMembers: () => listMembers({}),
+    searchMembers: () => searchMembers({ q: "maya" }),
     getMemberDetail: () => getMemberDetail(MISSING_ID),
     listMemberships: () => listMemberships({}),
     listPendingFreezes: () => listPendingFreezes(),
@@ -997,7 +1001,7 @@ describe("listMemberships", () => {
     signInAs(await createUser({ role: "ADMIN" }));
 
     const result = await listMemberships({ status: "BOGUS", source: "nope", planId: "not-a-uuid", page: "x" });
-    expect(result.filters).toEqual({ status: "running", planId: null, source: null });
+    expect(result.filters).toEqual({ query: "", status: "running", planId: null, source: null });
     expect(result.memberships).toHaveLength(5);
     expect(result.memberships.find((row) => row.id === m.frozen.id)).toMatchObject({ status: "FROZEN", frozenUntil: at(3 * DAY), accessUntil: null });
     expect(result.memberships.find((row) => row.id === m.pastDue.id)).toMatchObject({ status: "PAST_DUE", accessUntil: at(3 * DAY), frozenUntil: null });
@@ -1069,6 +1073,52 @@ describe("listMemberships", () => {
     expect(first.memberships).toHaveLength(25);
     expect(second.memberships).toHaveLength(2);
     expect(first.plans.map((p) => p.name).sort()).toEqual(["Basic", "Premium"]);
+  });
+
+  it("finds memberships by the owner or a partner who is on it now, by name or email, and counts follow", async () => {
+    const couples = await createCouplesPlan();
+    const basic = await createPlan({ name: "Basic" });
+    const person = (name: string, email: string) => createUser({ name, email });
+    const shared = await createMembership((await person("Karim Nassar", "karim@example.test")).id, couples.id);
+    await createSeat(shared.id, shared.ownerId);
+    const left = await person("Lea Haddad", "lea@example.test");
+    await createSeat(shared.id, left.id, { role: "PARTNER", joinedAt: at(-DAY), endedAt: at(-HOUR) });
+    await createSeat(shared.id, (await person("Maya Saab", "msaab@example.test")).id, { role: "PARTNER" });
+    const own = await createMembership((await person("Maya Khoury", "khoury@example.test")).id, basic.id, { currentPeriodEnd: at(2 * DAY) });
+    const over = await createMembership((await person("Omar Aziz", "maya.fan@example.test")).id, basic.id, { status: "CANCELLED" });
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    const find = async (params: Record<string, unknown>) => (await listMemberships(params)).memberships.map((row) => row.id);
+    expect(await find({ q: " MAYA " })).toEqual([own.id, shared.id]);
+    expect(await find({ q: "maya", status: "ended" })).toEqual([over.id]);
+    expect(await find({ q: "maya", planId: couples.id })).toEqual([shared.id]);
+    expect(await find({ q: "maya", planId: couples.id, status: "ended" })).toEqual([]);
+    expect(await find({ q: "msaab@" })).toEqual([shared.id]);
+    expect(await find({ q: "karim@" })).toEqual([shared.id]);
+    // No longer a partner on it.
+    expect(await find({ q: "lea" })).toEqual([]);
+
+    const searched = await listMemberships({ q: "maya" });
+    expect(searched).toMatchObject({ counts: { running: 2, ending: 1, frozen: 0, past_due: 0, ended: 1 }, filters: { query: "maya" }, pageCount: 1 });
+    expect(searched.memberships.map((row) => [row.partnerNames, row.openSeats])).toEqual([
+      [[], 0],
+      [["Maya Saab"], 2],
+    ]);
+    expect(await listMemberships({ q: "nobody" })).toMatchObject({ memberships: [], counts: { running: 0, ended: 0 }, pageCount: 1 });
+  });
+
+  it("keeps a removed person's membership in the list and the counts, and only a search leaves it out", async () => {
+    const plan = await createPlan();
+    const removed = await createUser({ name: "Removed member", anonymizedAt: NOW });
+    const membership = await createMembership(removed.id, plan.id);
+    signInAs(await createUser({ role: "ADMIN" }));
+
+    for (const q of [undefined, "", "   ", ["removed"], "x".repeat(101)]) {
+      const list = await listMemberships({ q });
+      expect(list.memberships.map((row) => row.id), String(q)).toEqual([membership.id]);
+      expect(list).toMatchObject({ counts: { running: 1 }, filters: { query: "" } });
+    }
+    expect(await listMemberships({ q: "removed" })).toMatchObject({ memberships: [], counts: { running: 0 } });
   });
 });
 
@@ -1464,7 +1514,32 @@ describe("listMembers", () => {
       signInAs(await createUser(overrides));
       expect(await authErrorCode(listMembers({ status: "active" }))).toBe(code);
       expect(await authErrorCode(listMemberships({ status: "ended" }))).toBe(code);
+      expect(await authErrorCode(listMemberships({ q: "maya" }))).toBe(code);
+      expect(await authErrorCode(listPayments({ q: "maya" }))).toBe(code);
+      expect(await authErrorCode(searchMembers({ q: "maya" }))).toBe(code);
     }
+  });
+});
+
+describe("searchMembers", () => {
+  it("gives the first people the members list finds, as the same rows, and counts them all", async () => {
+    for (let i = 0; i < TODAY_SEARCH_LIMIT + 2; i++) await createUser({ name: `Maya ${i}`, createdAt: at(-i * HOUR) });
+    const byEmail = await createUser({ name: "Omar", email: "omar.maya@example.test", createdAt: at(-DAY * 9) });
+    await createOwnedMembership(byEmail, await createPlan());
+    await createUser({ name: "Maya Gone", anonymizedAt: NOW });
+    await createUser({ name: "Lea" });
+    signInAs(await createUser({ role: "ADMIN" }));
+
+    const found = await searchMembers({ q: " maya " });
+    const list = await listMembers({ q: "maya" });
+    expect(found.total).toBe(TODAY_SEARCH_LIMIT + 3);
+    expect(found.total).toBe(list.counts.all);
+    expect(found.members).toEqual(list.members.slice(0, TODAY_SEARCH_LIMIT));
+    expect(found).toMatchObject({ timeZone: "Asia/Beirut", now: NOW });
+
+    const one = await searchMembers({ q: "omar.maya@" });
+    expect(one).toMatchObject({ total: 1, members: [{ name: "Omar", base: { status: "ACTIVE" } }] });
+    expect(await searchMembers({ q: "nobody" })).toMatchObject({ total: 0, members: [] });
   });
 });
 
@@ -1507,6 +1582,50 @@ describe("listPayments", () => {
     expect(voidedOnly.payments.map((p) => p.id)).toEqual([voided.paymentId]);
     expect(voidedOnly.totals).toEqual([]);
     expect(all.payments.find((p) => p.id === eur.paymentId)).toMatchObject({ member: { id: eur.member.id }, planName: "Test Plan" });
+  });
+
+  it("finds a member's payments by name or email, with the totals and the pages of what it found", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createPlan();
+    const pay = async (name: string, email: string, payments: Parameters<typeof createManualPayment>[2][]) => {
+      const membership = await createOwnedMembership(await createUser({ name, email }), plan);
+      const ids: string[] = [];
+      for (const payment of payments) ids.push((await createManualPayment(membership, admin.id, payment)).id);
+      return ids;
+    };
+    const maya = await pay("Maya Haddad", "mh@example.test", [{ amountCents: 1000 }, { amountCents: 2000, method: "WHISH" }]);
+    const omar = await pay("Omar Aziz", "omar.maya@example.test", [{ amountCents: 400 }]);
+    await pay("Lea Khoury", "lea@example.test", Array.from({ length: 26 }, () => ({ amountCents: 100 })));
+
+    signInAs(admin);
+    const ids = async (params: Record<string, unknown>) => (await listPayments(params)).payments.map((p) => p.id).sort();
+    expect(await ids({ q: " MAYA " })).toEqual([...maya, ...omar].sort());
+    expect(await ids({ q: "omar.maya@" })).toEqual(omar);
+    expect(await ids({ q: "maya", method: "WHISH" })).toEqual([maya[1]]);
+    expect(await ids({ q: "maya", from: "2026-11-01", to: "2026-11-30" })).toEqual([]);
+    expect(await listPayments({ q: "maya" })).toMatchObject({
+      total: 3,
+      pageCount: 1,
+      filters: { query: "maya", range: "week" },
+      totals: [{ currency: "usd", netCents: 3400, count: 3, methods: [{ method: "WHISH", netCents: 2000 }, { method: "CASH", netCents: 1400 }] }],
+    });
+    expect(await listPayments({ q: "lea" })).toMatchObject({ total: 26, pageCount: 2, totals: [{ netCents: 2600 }] });
+    expect(await listPayments({ q: "nobody" })).toMatchObject({ payments: [], total: 0, pageCount: 1, totals: [] });
+  });
+
+  it("counts what a removed person paid, and only a search leaves it out", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const removed = await createUser({ name: "Removed member", anonymizedAt: NOW });
+    const membership = await createMembership(removed.id, (await createPlan()).id);
+    const payment = await createManualPayment(membership, admin.id, { amountCents: 5000 });
+
+    signInAs(admin);
+    for (const q of [undefined, "", "   ", ["removed"], "x".repeat(101)]) {
+      const list = await listPayments({ q });
+      expect(list.payments.map((p) => p.id), String(q)).toEqual([payment.id]);
+      expect(list).toMatchObject({ total: 1, totals: [{ netCents: 5000 }], filters: { query: "" } });
+    }
+    expect(await listPayments({ q: "removed" })).toMatchObject({ payments: [], total: 0, totals: [] });
   });
 
   it("filters by local paid date in the gym's time zone", async () => {
@@ -1644,7 +1763,7 @@ describe("listPayments", () => {
 
     signInAs(admin);
     const invalid = await listPayments({ status: "FOO", method: "BAR", from: "garbage", to: "2026-13-45", page: "abc" });
-    expect(invalid.filters).toEqual({ range: "week", method: null, status: null, from: "2026-11-26", to: "2026-12-02" });
+    expect(invalid.filters).toEqual({ query: "", range: "week", method: null, status: null, from: "2026-11-26", to: "2026-12-02" });
     expect(invalid.page).toBe(1);
     expect(invalid.total).toBe(1);
 

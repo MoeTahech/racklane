@@ -8,12 +8,12 @@ import { TrainersOverview } from "./trainers-overview";
 
 export const metadata: Metadata = { title: "Trainers" };
 
-export default function AdminTrainersPage() {
+export default function AdminTrainersPage({ searchParams }: PageProps<"/admin/trainers">) {
   return (
     <Main>
-      <PageHeader title="Trainers" description="Invite trainers and see who is on the team." actions={<InviteTrainer />} />
+      <PageHeader title="Trainers" actions={<InviteTrainer />} />
       <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
-        <TrainersOverview />
+        <TrainersOverview searchParams={searchParams} />
       </Suspense>
     </Main>
   );

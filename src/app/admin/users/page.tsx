@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Users" };
 export default function AdminUsersPage({ searchParams }: PageProps<"/admin/users">) {
   return (
     <Main>
-      <PageHeader title="Users" description="Who can sign in, and what they can do." />
+      <PageHeader title="Users" />
       <Suspense fallback={<Skeleton className="h-128 rounded-2xl" />}>
         <UsersList searchParams={searchParams} />
       </Suspense>

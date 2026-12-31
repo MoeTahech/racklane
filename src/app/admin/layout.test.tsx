@@ -44,7 +44,7 @@ const PAGES: { name: string; page: ReactElement }[] = [
   },
   { name: "payments", page: <AdminPaymentsPage params={noParams} searchParams={noSearch} /> },
   { name: "users", page: <AdminUsersPage params={noParams} searchParams={noSearch} /> },
-  { name: "trainers", page: <AdminTrainersPage /> },
+  { name: "trainers", page: <AdminTrainersPage params={noParams} searchParams={noSearch} /> },
 ];
 
 function userWithRole(role: SessionUser["role"], twoFactorEnabled?: boolean): SessionUser {

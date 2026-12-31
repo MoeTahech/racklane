@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Members" };
 export default function AdminMembersPage({ searchParams }: PageProps<"/admin/members">) {
   return (
     <Main>
-      <PageHeader title="Members" description="Find a member to record a payment or manage their membership." />
+      <PageHeader title="Members" />
       <Suspense fallback={<Skeleton className="h-128 rounded-2xl" />}>
         <MembersList searchParams={searchParams} />
       </Suspense>

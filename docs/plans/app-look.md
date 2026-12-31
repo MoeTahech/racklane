@@ -165,7 +165,7 @@ Pictures: `Member`, `MemberExtend`, `MemberPhone`, `MembershipDetail`, `Payments
 
 Pictures: `Today`, `TodayPhone`. New page `/admin/today`; `ADMIN_HOME`, the header's Admin link and the start after two-factor setup go there.
 
-1. **Find a member:** a search form that opens the members list with `?q=`.
+1. **Find a member:** a search form that opens the members list with `?q=`. (Since `tighter-pages.md` PR 1 the results show on Today.)
 2. **Freeze requests:** soonest start first, Approve and Reject with today's actions and dialogs. The badge moves from Memberships to Today. The Memberships
    page shows one line with a link instead of the list.
 3. **Ending in the next 7 days:** running front-desk memberships of recurring base plans, soonest first, each with "Extend, $x" (the panel from PR 6).
@@ -234,6 +234,7 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **The members list still shows everyone,** trainers and admins too, as today.
 - **"Karim Nassar's partner" stands under the plan,** not under the end date, where it would replace the days left. Dates keep their year.
 - **The search keeps a "Search" button** inside the field: the plan and source selects need "Apply" for the same reason, without JavaScript nothing else sends them.
+  (Since `tighter-pages.md` PR 1 the search has no button: it searches while typing, and Enter sends the form.)
 - **Memberships rows keep the email, the source and the seats** as second lines, since the old list had them and names repeat.
 - **Trainers show "Joined",** the day the account was made: when someone became a trainer isn't stored on the user. The buttons keep today's
   words, "Resend" and "Withdraw", which the results and emails use, and each invite still says who sent it and when.
@@ -275,6 +276,7 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **"Taken today" is one card, not five rows and a table:** the latest five payments, then "See all payments". It counts
   what was paid today, less what of that was refunded; a refund today of an older payment lowers that older day, as on the payments page.
 - **The search says "Member's name or email"** and keeps its button; the longer text of the picture is the field's name, and was cut off on phones.
+  (Since `tighter-pages.md` PR 1 every search says "Name or email" and has no button.)
 - **A part that can't be loaded says so** and logs only the error's name (`loadOrNull`, which the menu's count uses too).
 - **On the Memberships page the line shows only while requests wait.** If the count can't be loaded it stays away; the menu works the same way.
 - **Page titles no longer shrink beside their buttons:** at 768 px a member's name from PR 6 stood one letter per line. The buttons go below when both don't fit.

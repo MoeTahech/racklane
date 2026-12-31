@@ -3,14 +3,19 @@ import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { FilterChips } from "@/components/filter-chips";
 import { InputField, SelectField } from "@/components/form-field";
+import { HighlightedText } from "@/components/highlighted-text";
+import { ListToolbar } from "@/components/list-toolbar";
+import { NoMatches } from "@/components/no-matches";
 import { Pagination } from "@/components/pagination";
 import { PaymentAmountCell, PaymentNotes } from "@/components/payment-cells";
 import { ReceiptLink } from "@/components/receipt-link";
+import { SearchForm } from "@/components/search-form";
 import { PaymentStatusBadge, paymentStatusLabel } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { requirePageUser } from "@/lib/auth/session";
+import { foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay, paymentRangeText, receiptLinkContext } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS, PAYMENT_RANGE_LABELS } from "@/lib/memberships-ui/labels";
@@ -44,9 +49,14 @@ function filterParams({ range, method, status, from, to }: PaymentListFilters) {
   };
 }
 
-/** A range's address, keeping the method and status. "Choose dates" starts from the days on screen. */
+/** The search and the filters as search params. */
+function listParams(filters: PaymentListFilters) {
+  return { q: filters.query, ...filterParams(filters) };
+}
+
+/** A range's address, keeping the search, the method and the status. "Choose dates" starts from the days on screen. */
 function rangeHref(filters: PaymentListFilters, range: PaymentRange): string {
-  return listHref(PATH, filterParams({ ...filters, range }));
+  return listHref(PATH, listParams({ ...filters, range }));
 }
 
 /** The method, the status and, once chosen, the dates: a GET form, so it needs its button without JavaScript. */
@@ -58,6 +68,7 @@ function FilterForm({ filters }: { filters: PaymentListFilters }) {
       aria-label="Filter payments"
       className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
     >
+      {filters.query ? <input type="hidden" name="q" value={filters.query} /> : null}
       {range ? <input type="hidden" name="range" value={range} /> : null}
       {filters.range === "dates" ? (
         <>
@@ -94,7 +105,7 @@ function FilterForm({ filters }: { filters: PaymentListFilters }) {
           Apply
         </Button>
         {filters.method || filters.status ? (
-          <Link href={listHref(PATH, filterParams({ ...filters, method: null, status: null }))} className={buttonVariants({ variant: "ghost" })}>
+          <Link href={listHref(PATH, listParams({ ...filters, method: null, status: null }))} className={buttonVariants({ variant: "ghost" })}>
             Clear
           </Link>
         ) : null}
@@ -104,13 +115,13 @@ function FilterForm({ filters }: { filters: PaymentListFilters }) {
 }
 
 /** The payment in the wrapping column. In a narrow table and on phones it also says what the other columns would. */
-function PaymentCell({ payment, timeZone }: { payment: AdminPaymentListItem; timeZone: string }) {
+function PaymentCell({ payment, query, timeZone }: { payment: AdminPaymentListItem; query: string; timeZone: string }) {
   const { member, membershipId, planName } = payment;
   return (
     <div className="flex flex-col gap-1.5">
       <p className="font-semibold">
         <TextLink href={`/admin/members/${member.id}`} className="font-semibold text-foreground no-underline hover:underline">
-          {member.name}
+          <HighlightedText text={member.name} query={query} />
         </TextLink>
         <span className="@2xl/data-table:hidden">, {formatMoney(payment.amountCents, payment.currency)}</span>
       </p>
@@ -139,12 +150,30 @@ function PaymentCell({ payment, timeZone }: { payment: AdminPaymentListItem; tim
   );
 }
 
-/** The payments of a range of days, by method and status, with what was kept and paging that keeps the filters. */
+/** In place of the payments when a search found none: the dates are the likeliest reason, so the way on is all of them. */
+function NoPaymentsBy({ filters }: { filters: PaymentListFilters }) {
+  if (filters.range === "all") {
+    return (
+      <NoMatches before="No payments by" query={filters.query} link={{ href: listHref(PATH, filterParams(filters)), label: "Show everyone" }} />
+    );
+  }
+  return (
+    <NoMatches
+      before="No payments by"
+      query={filters.query}
+      after=" in these dates"
+      link={{ href: rangeHref(filters, "all"), label: "Look in all dates" }}
+    />
+  );
+}
+
+/** The payments of a range of days, by member, method and status, with what was kept and paging that keeps the filters. */
 export async function PaymentsList({ searchParams }: { searchParams: SearchParams }) {
   const raw = await searchParams;
-  const rawFilters = singleParams(raw, ["range", "from", "to", "method", "status"]);
+  const rawFilters = singleParams(raw, ["q", "range", "from", "to", "method", "status"]);
   await requirePageUser(listHref(PATH, rawFilters, parseListPage(raw.page)), "ADMIN");
-  const { payments, page, pageCount, totals, filters, timeZone } = await listPayments({ ...rawFilters, page: raw.page });
+  const { payments, total, page, pageCount, totals, filters, timeZone } = await listPayments({ ...rawFilters, page: raw.page });
+  const { query } = filters;
   const rangeText = paymentRangeText(filters);
   const chips = PAYMENT_RANGES.map((range) => ({
     id: range,
@@ -155,11 +184,25 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
 
   return (
     <div className="flex flex-col gap-5">
-      <FilterChips label="Filter by days" chips={chips} />
+      <ListToolbar
+        search={
+          <SearchForm
+            label="Search payments by member"
+            path={PATH}
+            query={query}
+            keep={filterParams(filters)}
+            found={foundText(total, "payment", "payments")}
+          />
+        }
+      >
+        <FilterChips label="Filter by days" chips={chips} />
+      </ListToolbar>
       <FilterForm filters={filters} />
       <PaymentTotalsSummary totals={totals} rangeText={rangeText} />
 
-      {payments.length === 0 ? (
+      {query && total === 0 ? (
+        <NoPaymentsBy filters={filters} />
+      ) : payments.length === 0 ? (
         <EmptyState title="No payments found" description={`${rangeText}. Try other days, or another method or status.`} />
       ) : (
         <DataTable
@@ -182,7 +225,7 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
                   "Not paid"
                 ),
             },
-            { id: "member", header: "Member", grow: true, cell: (payment) => <PaymentCell payment={payment} timeZone={timeZone} /> },
+            { id: "member", header: "Member", grow: true, cell: (payment) => <PaymentCell payment={payment} query={query} timeZone={timeZone} /> },
             { id: "method", header: "Method", wideOnly: true, cell: (payment) => PAYMENT_METHOD_LABELS[payment.method] },
             { id: "status", header: "Status", stacked: "end", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
             { id: "amount", header: "Amount", align: "end", stacked: "hidden", cell: (payment) => <PaymentAmountCell payment={payment} /> },
@@ -199,7 +242,7 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
         />
       )}
 
-      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, filterParams(filters), target)} />
+      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, listParams(filters), target)} />
     </div>
   );
 }

@@ -13,6 +13,11 @@ export const userListQuery = z.object({
   page: z.coerce.number().int().min(1).max(10_000).catch(1).default(1),
 });
 
+/** A `q` search param as the lists read it: trimmed, and empty for one they ignore. */
+export function parseListSearch(value: unknown): string {
+  return userListQuery.shape.q.parse(value) ?? "";
+}
+
 const usersQuery = userListQuery.extend({ role: z.enum(ROLES).optional().catch(undefined) });
 
 export type UserListItem = { id: string; name: string; email: string; role: AppRole; createdAt: Date };
@@ -78,11 +83,14 @@ export type TrainerListItem = { id: string; name: string; email: string; created
 
 const nameCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
-/** Every active user with the TRAINER role, by name; sorted here so the order doesn't depend on the database collation. */
-export async function listTrainers(): Promise<TrainerListItem[]> {
+/**
+ * Every active user with the TRAINER role, or those `q` finds by name or email. Sorted by name here, so the order
+ * doesn't depend on the database collation.
+ */
+export async function listTrainers({ q }: { q?: unknown } = {}): Promise<TrainerListItem[]> {
   await requireRole("ADMIN");
   const trainers = await db.user.findMany({
-    where: { role: "TRAINER", anonymizedAt: null },
+    where: { ...userSearchWhere(parseListSearch(q)), role: "TRAINER" },
     select: { id: true, name: true, email: true, createdAt: true },
   });
   return trainers.sort((a, b) => nameCollator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

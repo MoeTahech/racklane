@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import { FilterChips } from "./filter-chips";
+import { NoMatches } from "./no-matches";
 import { OpenRowLink, PersonCell } from "./person-cell";
 import { SearchForm } from "./search-form";
+
+vi.mock("next/navigation", async (importOriginal) => (await import("../../tests/support/navigation")).withTestRouter(importOriginal));
 
 describe("FilterChips", () => {
   const root = renderMarkup(
@@ -42,21 +45,26 @@ describe("FilterChips", () => {
 
 describe("SearchForm", () => {
   const render = (keep?: Record<string, string | undefined>) =>
-    renderMarkup(<SearchForm label="Search members" placeholder="Search by name" query="ann" keep={keep} />);
+    renderMarkup(<SearchForm label="Search members" path="/people" query="ann" keep={keep} found="3 people found" />);
 
-  it("is a GET search form with a named field, the last search and a button", () => {
+  it("is a GET search form of its list with a named field and the last search, so Enter sends it without JavaScript", () => {
     const form = find(render(), byAttr("role", "search"))!;
     expect(form.tag).toBe("form");
     expect(form.attrs.method).toBeUndefined();
+    expect(form.attrs.action).toBe("/people");
     expect(find(form, byAttr("name", "q"))?.attrs).toMatchObject({ type: "search", value: "ann", "aria-label": "Search members" });
-    expect(find(form, byAttr("type", "submit"))).toBeDefined();
+    // Enter sends a form without a button only while it has a single field to type in.
+    expect(findAll(form, (element) => element.tag === "input" && element.attrs.type !== "hidden")).toHaveLength(1);
   });
 
-  it("searches its own page, or the list it names", () => {
-    expect(find(render(), byAttr("role", "search"))?.attrs).not.toHaveProperty("action");
-    const elsewhere = renderMarkup(<SearchForm label="Find a member" placeholder="Name" action="/people" />);
-    expect(find(elsewhere, byAttr("role", "search"))?.attrs.action).toBe("/people");
-    expect(find(elsewhere, byAttr("name", "q"))?.attrs.value).toBe("");
+  it("has no clear button without JavaScript, where it could do nothing", () => {
+    expect(find(render(), byTag("button"))).toBeUndefined();
+  });
+
+  it("has its live region from the start, and says nothing when the page loads", () => {
+    const region = find(render(), byAttr("role", "status"))!;
+    expect(textOf(region)).toBe("");
+    expect(classesOf(region)).toContain("sr-only");
   });
 
   it("keeps the chosen filter, and sends nothing for one that isn't set", () => {
@@ -67,7 +75,25 @@ describe("SearchForm", () => {
   });
 });
 
+describe("NoMatches", () => {
+  it("repeats the search and has one way on, where the search form looks for it", () => {
+    const root = renderMarkup(
+      <NoMatches before="No payments by" query="maya" after=" in these dates" link={{ href: "/list?q=maya", label: "Look in all dates" }} />,
+    );
+    expect(textOf(root)).toBe("No payments by “maya” in these dates.Look in all dates");
+    const links = findAll(find(root, byAttr("data-slot", "no-matches"))!, byTag("a"));
+    expect(links.map((link) => link.attrs.href)).toEqual(["/list?q=maya"]);
+  });
+});
+
 describe("PersonCell", () => {
+  it("marks the search in the name and the email, and keeps the initials and the link's name whole", () => {
+    const root = renderMarkup(<PersonCell name="Maya Haddad" href="/people/1" detail="maya@example.test" highlight="maya" />);
+    expect(findAll(root, byTag("mark")).map(textOf)).toEqual(["Maya", "maya"]);
+    expect(textOf(find(root, byTag("a"))!)).toBe("Maya Haddad");
+    expect(textOf(find(root, byAttr("data-slot", "initials-avatar"))!)).toBe("MH");
+  });
+
   it("links the name, with the hidden context after it", () => {
     const root = renderMarkup(<PersonCell name="Ann Bell" href="/people/1" linkContext=", Basic" detail="ann@example.test" />);
     const link = find(root, byTag("a"))!;

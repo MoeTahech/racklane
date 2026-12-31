@@ -159,7 +159,8 @@ Prices are placeholders in USD, editable by the admin; not final.
 - `/admin/trainers` lists the team above the invites: every
   user with the trainer role, however they got it (invite or Users page),
   anonymized accounts left out, sorted by name (case-insensitive), with name,
-  email and the day they joined. "Invite a trainer" opens the invite form in a dialog.
+  email and the day they joined. One search covers both: the team by name or email, the invites
+  by the email they went to. "Invite a trainer" opens the invite form in a dialog.
   Each invite says what became of it (link works until, accepted, ran out, withdrawn). Roles are still changed only on the Users page, which it links to.
   A role change there invalidates the trainers page, so its list is current on
   the next visit.
@@ -396,7 +397,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     the membership afterwards. Members never see
     who recorded a payment, its reference or note, or void and refund reasons.
 - **Admin Today** (`/admin/today`, where the admin area starts): what the front desk has to do.
-  A search that opens the members list, the pending freeze requests (soonest start first, with
+  A member search that shows the first eight people it finds in place of the lists, with a link to
+  all of them on the members list; the pending freeze requests (soonest start first, with
   each request's reason category; approve, or reject with an optional reason the member sees),
   front-desk memberships of recurring gym plans that end within 7 days (soonest first, "Extend,
   $x"), members who joined in the last 14 days and never had a membership (newest first), and what
@@ -406,7 +408,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
   membership and what its end means today ("54 days left", "Back on 6 Jan 2027"). Filters with
   counts: all, active, frozen, past due, ended (had a base membership, none running), no
-  membership. A search keeps the filter and a filter keeps the search. A member's page has one main action:
+  membership. Every list in the admin area is searched while typing, by name or email; the
+  matching letters are marked, a search keeps the filter and a filter keeps the search. A member's page has one main action:
   "Extend, $81" when their membership can be extended, else "Start a membership" when a payment
   can be recorded; "Change or add plan" stands beside Extend. Each opens a side panel with the
   payment form (the switch confirmation described under Replacing an open base appears only when
@@ -415,8 +418,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   the trials they used.
 - **Admin Memberships** (`/admin/memberships`): while freeze requests wait, one line that leads to
   them on Today; below it the memberships: running (the start, soonest end first), ending in
-  7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan and
-  source. "Past due" shows in both lists only when there is one, or while it is chosen. A
+  7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan,
+  source and a search for the owner or a partner who is on it now. "Past due" shows in both lists only when there is one, or while it is chosen. A
   membership's page shows how it stands, "Extend, $x" (the same side panel), seats, invites, payments
   with their full history and the void or refund each still accepts, freezes with their reason
   category (approve, reject, or cancel an approved one), credits for credit plans, and its whole
@@ -427,8 +430,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   read out as "Today, 3 freeze requests waiting". It updates after any admin action and
   on a page load, not while the admin only navigates (no polling).
 - **Admin Payments** (`/admin/payments`): the payments of the last 7 days, today, this
-  month, any days chosen, or all of them (whole local days, inclusive), narrowed by method and
-  status, with totals per currency (kept after refunds, then per method, count, taken,
+  month, any days chosen, or all of them (whole local days, inclusive), narrowed by method,
+  status and a search for the member, with totals per currency (kept after refunds, then per method, count, taken,
   refunded) over all payments matching the filters, not just the page. Totals exclude
   voided, pending, and failed payments. Disputed payments are counted for now; the Stripe
   milestone revisits that.
