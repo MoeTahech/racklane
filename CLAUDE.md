@@ -273,6 +273,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   past and none running, `none` never had one) and `MEMBERSHIP_FILTERS` (`running` is the default). Each filter has one `where` builder
   (`memberFilterWhere`, `membershipFilterWhere`), used by the list and its `counts`, so a filter and its number can't disagree.
   A row says when it ends only through `membershipEndText` (`display.ts`).
+  `listPayments` takes `?range=` (`PAYMENT_RANGES`; `week`, the last 7 local days, is the default) or typed `from`/`to`, which win (`dates`);
+  pending and failed payments have no paid date, so only `all` holds them. Its totals per currency list what each method kept, and the
+  methods add up to the net. `getMemberDetail` lists what runs first (`past` null), the gym membership before packs; its and the
+  membership's `getsEmail` (`notificationRecipient`) decides whether a payment form promises a receipt.
   `getPaymentCurrency(paymentId)` (admin) gives the refund action a payment's currency; the form
   never sends it. `getPaymentReceipt(paymentId)` (payer or admin) backs `/receipts/[paymentId]`: null,
   so one not-found page, for a malformed id, an unknown, pending or failed payment (`hasReceipt` and
@@ -337,7 +341,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
   Class Trial, else send invite, else none, and every other action is outline; `changePlanOptions` for the member page's
   change-plan hint (owned manual recurring base only); `paymentHistoryLines`: recorder, reference, note,
-  void/refund who/when/why, admin pages only); `messages.ts` (typed `Record` per audience over
+  void/refund who/when/why, admin pages only; `paidText` "$81 in cash"; `paymentRangeText`); `audit-text.ts` (`auditEntryText`: an audit row
+  in words for the admin's history. A new membership audit action gets its words there; until then it shows as stored); `messages.ts` (typed `Record` per audience over
   every `MembershipErrorCode`, so a new code fails `tsc`); `forms.ts` (schemas shared by client
   and server, `ActionResult`); `use-membership-form.ts` (`useMembershipForm(action, schema)` for
   forms with fields: dispatches the action itself so a failed submit keeps what was typed, resets
@@ -507,7 +512,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
-  `CardTitle`, `CardTitleHeading` and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
+  `CardTitle`, `CardTitleHeading`, the title of a `FormDialog` panel and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
   page only, as are the `landing-*` tokens and the `Badge` variants `landing-*`. `display-figure` is the same font without
   the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
@@ -527,7 +532,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `focusTitle` on a success view that replaces a form without a page load so focus moves to its
   heading),
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
-  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script), `SubmitButton`, `FormAlert` (form-level messages),
+  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label),
+  `ChoiceField` (one of a few, as native radios that look like tiles), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
   nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState` (`headingLevel`
@@ -551,7 +557,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `ActionResultsProvider` + `ActionResults` + `useActionResults()` (row actions via `run({ key,
   pendingMessage, action, formData })`; render `<ActionResults />` once above the list and use its
   `resultsRef` as `finalFocus`, since rows and cards move or unmount after an action; forms with
-  fields use `useMembershipForm` instead), `DetailList` (responsive `dl` grid),
+  fields use `useMembershipForm` instead), `DetailList` (responsive `dl` grid; `look="rows"` for a narrow card),
+  `Timeline` (what happened, newest first), `PaymentAmountCell`/`PaymentNotes` (a payment in an admin list),
   `ReceiptLink` (a payment row's "Receipt" link; pass `receiptLinkContext(...)`, with the payer's
   name where a list mixes members),
   `DataTable` (record lists: column config; a table when its container is at least `@2xl`
@@ -559,12 +566,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
-  grow column, `"hidden"` leaves it out where the grow column says it), `PersonCell` (that column for a person: initials, linked name, a
+  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`), `PersonCell` (that column for a person: initials, linked name, a
   second line, `phoneDetail` for phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
-  `FilterChips` (a list's filters as links with counts) and `SearchForm` (GET, `keep` holds the filter); build their addresses with
+  `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (GET, `keep` holds the filter); build their addresses with
   `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
-  `setBusy` keeps it open while the action runs; known gap: without JavaScript it can't be opened);
-  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `note` ("1 waiting"); `PageHeader` takes `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
+  `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; known gap: without JavaScript it
+  can't be opened) and `FormPanel` (that panel around a `useMembershipForm` form, inside an `ActionResultsProvider`: hand its options to the
+  hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. Tests that need
+  the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`);
+  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `note` ("1 waiting"); `PageHeader` takes `back` (the link to its list), `person` (initials beside a name), `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
   `lg` (more room, 24 px title: member pages) and `tile`; membership page
   pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
   Text on it is `foreground` or `pass-muted`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,

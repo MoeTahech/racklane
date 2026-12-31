@@ -398,28 +398,31 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
   membership and what its end means today ("54 days left", "Back on 6 Jan 2027"). Filters with
   counts: all, active, frozen, past due, ended (had a base membership, none running), no
-  membership. A search keeps the filter and a filter keeps the search. A member's page shows their profile, a record-payment form (only when a
-  payment can be recorded; the switch confirmation described under Replacing an open base
-  appears only when recording would end another membership), an extend card for each
-  membership that can be extended, their memberships, payments (with recorder and
-  reference) and trials used.
+  membership. A search keeps the filter and a filter keeps the search. A member's page has one main action:
+  "Extend, $81" when their membership can be extended, else "Start a membership" when a payment
+  can be recorded; "Change or add plan" stands beside Extend. Each opens a side panel with the
+  payment form (the switch confirmation described under Replacing an open base appears only when
+  recording would end another membership). Below are what runs now, with its days left and freeze
+  days left, their payments (with recorder and reference), earlier memberships, their details and
+  the trials they used.
 - **Admin Memberships** (`/admin/memberships`): the pending freeze queue (soonest start
   first, with each request's reason category; approve, or reject with an optional reason
   the member sees) above the memberships: running (the start, soonest end first), ending in
   7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan and
   source. "Past due" shows in both lists only when there is one, or while it is chosen. A
-  membership's page shows its summary, extend card, seats, invites, payments with their
-  full history and the void or refund each still accepts, freezes with their reason
+  membership's page shows how it stands, "Extend, $x" (the same side panel), seats, invites, payments
+  with their full history and the void or refund each still accepts, freezes with their reason
   category (approve, reject, or cancel an approved one), credits for credit plans, and its whole
-  audit trail (newest first, 50 per page).
+  history (newest first, 50 per page) in words, with the audit rows as stored one click away.
   The admin menu (sidebar, phone menu, and the bar at the bottom of a phone with the front
   desk's pages) shows the number of waiting freeze requests next to
   Memberships, by the same rule as the queue and without its limit: nothing at 0, "99+" above 99,
   read out as "Memberships, 3 freeze requests waiting". It updates after any admin action and
   on a page load, not while the admin only navigates (no polling).
-- **Admin Payments** (`/admin/payments`): every recorded payment, filterable by method,
-  status, and paid date (local days, inclusive), with totals per currency (gross, refunded,
-  net, count) over all payments matching the filters, not just the page. Totals exclude
+- **Admin Payments** (`/admin/payments`): the payments of the last 7 days, today, this
+  month, any days chosen, or all of them (whole local days, inclusive), narrowed by method and
+  status, with totals per currency (kept after refunds, then per method, count, taken,
+  refunded) over all payments matching the filters, not just the page. Totals exclude
   voided, pending, and failed payments. Disputed payments are counted for now; the Stripe
   milestone revisits that.
 - **Confirmations.** These actions ask in a dialog: void (reason required), refund (amount

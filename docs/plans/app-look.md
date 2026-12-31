@@ -244,6 +244,26 @@ Built in one run without questions; where this plan was silent or wrong, the saf
   ("At least one admin must remain") stays in the dialog. While a change is being saved the dialog can't be closed.
 - The header keeps its height (56 px; 72 px in the pictures) and only its width follows the admin area.
 
+### PR 6
+
+- **The outline button says "Change or add plan",** not "Change plan": the same form also sells class packs and passes, which end nothing.
+- **Void and Refund stay two quiet buttons.** A menu that opens a dialog would have to hand the focus from the menu to the dialog and back to a
+  button that may be gone.
+- **An error in a panel is told to the page as well.** The refresh after an error can take the button and its panel away; then the message is on the
+  page and focus goes there. While a payment is being recorded the panel can't be closed.
+- **No payment method is chosen at first,** though the picture shows Cash: a wrong default would be recorded without anyone noticing. The button says what
+  it records once one is chosen ("Record $81 in cash").
+- **"Sami gets a receipt by email" shows only when our emails reach the person** (confirmed address, account not deleted).
+- **The history says what happened in words;** "As stored" opens the same rows with their stored action and details, so nothing the old table had is lost.
+  An action without words shows as it is stored.
+- **What runs comes first on a member's page,** the gym membership before class packs. A former partner sees "Left" there as in the list.
+- **Payments keep the reference and who recorded them** as muted lines, and voided payments keep their receipt, as today.
+- **Payments start with the last 7 days,** not with everything. Pending and failed payments have no paid date, so they show only under All. An address
+  with `from` or `to` alone still works; typed dates win over a named range. Method and status stay selects with "Apply", which works without JavaScript.
+- **The range stands in the totals' last line** ("24 to 30 Dec 2026: 6 payments, …"), not under the page title, which is sent before the dates are known.
+- **Without JavaScript** neither payment form can be opened now; both worked without it before. Accepted for the admin area (point 3).
+- A confirmation opened from a panel dims the panel too (`forceRender` on its backdrop).
+
 ## After all PRs
 
 The accessibility checks deferred in `docs/spec.md` (Going live, step 9), once, on the final look. Then production.

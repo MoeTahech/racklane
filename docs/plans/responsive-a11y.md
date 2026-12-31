@@ -325,7 +325,9 @@ in Windows High Contrast.
 - `FreezeRequestDisclosure` (in `membership-actions.tsx`) wires it for the freeze form: trigger
   "Request a freeze", `openVariant="outline"`, the form's Cancel from `close`.
 - **Known gap:** without JavaScript the freeze form can't be opened. The trigger is a script-driven
-  button and the panel renders only while open. Accepted for now.
+  button and the panel renders only while open. Accepted for now. The same goes for the admin area's
+  forms in a dialog or a side panel (`FormDialog`, `FormPanel`): Extend, Change or add plan, Start a
+  membership, Change role, Invite a trainer (`docs/plans/app-look.md`, PR 5 and PR 6).
 - After a successful request the form unmounts, because `freezeRequest` turns null while a freeze is
   open, and the result shows in `ActionResults` as today.
 - Open state survives Activity hiding. That matches the guide's "panels the user set up" case and
