@@ -30,6 +30,7 @@ export async function createUser(
     emailVerified?: boolean;
     anonymizedAt?: Date | null;
     twoFactorEnabled?: boolean;
+    createdAt?: Date;
   } = {},
 ) {
   const id = randomUUID();
@@ -42,6 +43,7 @@ export async function createUser(
       role: overrides.role ?? "MEMBER",
       anonymizedAt: overrides.anonymizedAt ?? null,
       twoFactorEnabled: overrides.twoFactorEnabled ?? overrides.role === "ADMIN",
+      createdAt: overrides.createdAt,
     },
   });
 }

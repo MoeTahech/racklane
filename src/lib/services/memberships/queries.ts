@@ -1204,16 +1204,24 @@ function pendingFreezesWhere(now: Date): Prisma.MembershipFreezeWhereInput {
   return { status: "REQUESTED", startsAt: { gt: now }, membership: runningWhere(now) };
 }
 
-/** The pending freeze requests (`pendingFreezesWhere`), soonest start first, at most `PENDING_FREEZES_LIMIT`. */
-export async function listPendingFreezes(): Promise<{ freezes: PendingFreeze[]; timeZone: string }> {
+/**
+ * The pending freeze requests (`pendingFreezesWhere`), soonest start first: the first `limit`, at most
+ * `PENDING_FREEZES_LIMIT`, and how many there are.
+ */
+export async function listPendingFreezes({ limit = PENDING_FREEZES_LIMIT }: { limit?: number } = {}): Promise<{
+  freezes: PendingFreeze[];
+  total: number;
+  timeZone: string;
+}> {
   await requireRole("ADMIN");
   const now = new Date();
+  const where = pendingFreezesWhere(now);
 
-  const [rows, clock] = await Promise.all([
+  const [rows, total, clock] = await Promise.all([
     db.membershipFreeze.findMany({
-      where: pendingFreezesWhere(now),
+      where,
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-      take: PENDING_FREEZES_LIMIT,
+      take: Math.min(limit, PENDING_FREEZES_LIMIT),
       select: {
         id: true,
         membershipId: true,
@@ -1226,6 +1234,7 @@ export async function listPendingFreezes(): Promise<{ freezes: PendingFreeze[]; 
         },
       },
     }),
+    db.membershipFreeze.count({ where }),
     getGymClock(db),
   ]);
 
@@ -1237,6 +1246,7 @@ export async function listPendingFreezes(): Promise<{ freezes: PendingFreeze[]; 
       requestedAt: createdAt,
       currentPeriodEnd: membership.currentPeriodEnd,
     })),
+    total,
     timeZone: clock.timeZone,
   };
 }
@@ -1245,6 +1255,90 @@ export async function listPendingFreezes(): Promise<{ freezes: PendingFreeze[]; 
 export async function countPendingFreezes(): Promise<number> {
   await requireRole("ADMIN");
   return db.membershipFreeze.count({ where: pendingFreezesWhere(new Date()) });
+}
+
+// ─── Admin: today ────────────────────────────────────────────────────────────
+
+/** How many rows each list on the admin's Today page shows. */
+export const TODAY_LIST_LIMIT = 5;
+/** People who joined within this many local days, today included, count as new. */
+const NEW_MEMBER_DAYS = 14;
+
+type GymMoment = { timeZone: string; now: Date };
+
+/** The time now and the gym's time zone, for the Today page's date. */
+export async function getGymMoment(): Promise<GymMoment> {
+  await requireRole("ADMIN");
+  const { timeZone } = await getGymClock(db);
+  return { timeZone, now: new Date() };
+}
+
+export type EndingMembership = {
+  id: string;
+  planName: string;
+  owner: { id: string; name: string; getsEmail: boolean };
+  currentPeriodEnd: Date;
+  /** What `extendManualMembership` would do; every membership in the list can be extended. */
+  extension: ExtensionPreview;
+};
+
+/**
+ * The gym memberships to ask about soon: running, paid at the front desk, on a recurring base plan, and ending within
+ * 7 days (`expiringWhere`). Soonest end first; passes, class packs and trials aren't renewed, so they aren't here.
+ */
+export async function listMembershipsToExtend(): Promise<GymMoment & { memberships: EndingMembership[]; total: number }> {
+  await requireRole("ADMIN");
+  const now = new Date();
+  const where: Prisma.MembershipWhereInput = {
+    AND: [expiringWhere(now), { source: "MANUAL", plan: { type: "BASE", billing: "RECURRING" } }],
+  };
+  const [rows, total, clock] = await Promise.all([
+    db.membership.findMany({
+      where,
+      orderBy: [{ currentPeriodEnd: "asc" }, { id: "asc" }],
+      take: TODAY_LIST_LIMIT,
+      include: { plan: { select: planSummarySelect }, owner: { select: { id: true, ...RECIPIENT_SELECT } } },
+    }),
+    db.membership.count({ where }),
+    getGymClock(db),
+  ]);
+  return {
+    memberships: rows.flatMap((m) => {
+      const extension = extensionPreview(m, clock, now);
+      if (!extension) return [];
+      const owner = { id: m.owner.id, name: m.owner.name, getsEmail: notificationRecipient(m.owner) !== null };
+      return [{ id: m.id, planName: m.plan.name, owner, currentPeriodEnd: m.currentPeriodEnd, extension }];
+    }),
+    total,
+    timeZone: clock.timeZone,
+    now,
+  };
+}
+
+export type NewMember = { id: string; name: string; createdAt: Date };
+
+/** Members who joined in the last 14 local days and never had a membership of any kind, newest first. */
+export async function listNewWithoutMembership(): Promise<GymMoment & { members: NewMember[]; total: number }> {
+  await requireRole("ADMIN");
+  const now = new Date();
+  const { timeZone } = await getGymClock(db);
+  const firstDay = addDaysToDate(localDateOf(now, timeZone), 1 - NEW_MEMBER_DAYS);
+  const where: Prisma.UserWhereInput = {
+    anonymizedAt: null,
+    role: "MEMBER",
+    createdAt: { gte: startOfZonedDay(firstDay, timeZone) },
+    membershipSeats: { none: {} },
+  };
+  const [members, total] = await Promise.all([
+    db.user.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      take: TODAY_LIST_LIMIT,
+      select: { id: true, name: true, createdAt: true },
+    }),
+    db.user.count({ where }),
+  ]);
+  return { members, total, timeZone, now };
 }
 
 export type MembershipDetailSeat = {
@@ -1639,4 +1733,20 @@ export async function listPayments(params: unknown): Promise<{
     filters: { range, method: method ?? null, status: status ?? null, from, to },
     timeZone,
   };
+}
+
+/** What was paid on the current local day: the same totals as `listPayments`, and the latest payments they count. */
+export async function getTakenToday(): Promise<{ totals: PaymentTotals[]; latest: AdminPaymentListItem[] }> {
+  await requireRole("ADMIN");
+  const { timeZone } = await getGymClock(db);
+  const today = isoDate(localDateOf(new Date(), timeZone));
+  const where: Prisma.PaymentWhereInput = {
+    paidAt: { gte: localDayStart(today, timeZone), lt: localDayStart(today, timeZone, 1) },
+    status: { notIn: UNCOLLECTED_PAYMENT_STATUSES },
+  };
+  const [totals, latest] = await Promise.all([
+    paymentTotals(where),
+    db.payment.findMany({ where, orderBy: [...PAYMENT_LIST_ORDER], take: TODAY_LIST_LIMIT, select: adminPaymentListSelect }),
+  ]);
+  return { totals, latest: latest.map(toAdminPaymentListItem) };
 }

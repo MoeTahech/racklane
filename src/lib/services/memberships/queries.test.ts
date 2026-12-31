@@ -29,16 +29,21 @@ import { createManualMembership } from "./manual";
 import {
   MEMBER_FILTERS,
   MEMBERSHIP_FILTERS,
+  TODAY_LIST_LIMIT,
   countPendingFreezes,
+  getGymMoment,
   getMemberDetail,
   getMembershipDetail,
   getMyMemberships,
   getMyTrialEligibility,
   getPaymentCurrency,
   getPaymentReceipt,
+  getTakenToday,
   listJoinablePlans,
   listMembers,
   listMemberships,
+  listMembershipsToExtend,
+  listNewWithoutMembership,
   listPayments,
   listPendingFreezes,
 } from "./queries";
@@ -127,6 +132,10 @@ describe("authorization", () => {
     getMembershipDetail: () => getMembershipDetail(MISSING_ID),
     listPayments: () => listPayments({}),
     getPaymentCurrency: () => getPaymentCurrency(MISSING_ID),
+    getGymMoment: () => getGymMoment(),
+    listMembershipsToExtend: () => listMembershipsToExtend(),
+    listNewWithoutMembership: () => listNewWithoutMembership(),
+    getTakenToday: () => getTakenToday(),
   };
   const memberQueries = {
     getMyMemberships: () => getMyMemberships(),
@@ -751,8 +760,14 @@ describe("countPendingFreezes", () => {
     );
 
     signInAs(admin);
-    expect((await listPendingFreezes()).freezes).toHaveLength(100);
+    const queue = await listPendingFreezes();
+    expect(queue.freezes).toHaveLength(100);
+    expect(queue.total).toBe(101);
     expect(await countPendingFreezes()).toBe(101);
+    const short = await listPendingFreezes({ limit: TODAY_LIST_LIMIT });
+    expect(short.freezes.map((f) => f.id)).toEqual(queue.freezes.slice(0, TODAY_LIST_LIMIT).map((f) => f.id));
+    expect(short.total).toBe(101);
+    expect((await listPendingFreezes({ limit: 1000 })).freezes).toHaveLength(100);
   });
 
   it("checks the role before it counts anything", async () => {
@@ -765,6 +780,151 @@ describe("countPendingFreezes", () => {
     expect(await authErrorCode(countPendingFreezes())).toBe("FORBIDDEN");
     expect(count).not.toHaveBeenCalled();
     count.mockRestore();
+  });
+});
+
+describe("listMembershipsToExtend", () => {
+  async function owned(name: string, plan: Awaited<ReturnType<typeof createPlan>>, overrides: Parameters<typeof createOwnedMembership>[2]) {
+    const owner = await createUser({ name });
+    return { owner, membership: await createOwnedMembership(owner, plan, { startsAt: at(-20 * DAY), ...overrides }) };
+  }
+
+  it("lists front-desk memberships of recurring gym plans that end within 7 days, soonest first", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createPlan({ name: "Basic", priceCents: 3000 });
+    const later = await owned("Later", plan, { currentPeriodEnd: at(7 * DAY) });
+    const sooner = await owned("Sooner", plan, { currentPeriodEnd: at(HOUR) });
+    await owned("Next week", plan, { currentPeriodEnd: at(7 * DAY + 1) });
+    await owned("Over", plan, { currentPeriodEnd: at(-HOUR) });
+    await owned("Cancelled", plan, { currentPeriodEnd: at(DAY), status: "CANCELLED" });
+    await owned("Online", plan, { currentPeriodEnd: at(DAY), source: "STRIPE", status: "PAST_DUE" });
+    await owned("Pass", await createDayPassPlan(), { currentPeriodEnd: at(DAY) });
+    await owned("Trial", await createGymTrialPlan(), { currentPeriodEnd: at(DAY), source: "TRIAL" });
+    await owned("Pack", await createClassPackPlan(), { currentPeriodEnd: at(DAY) });
+
+    signInAs(admin);
+    const list = await listMembershipsToExtend();
+    expect(list.memberships.map((m) => m.owner.name)).toEqual(["Sooner", "Later"]);
+    expect(list).toMatchObject({ total: 2, timeZone: "Asia/Beirut", now: NOW });
+    expect(list.memberships[1]).toMatchObject({
+      id: later.membership.id,
+      planName: "Basic",
+      owner: { id: later.owner.id, name: "Later" },
+      currentPeriodEnd: at(7 * DAY),
+    });
+    // The same extension as the membership's own page offers.
+    expect(list.memberships[0].extension).toEqual((await getMembershipDetail(sooner.membership.id))!.membership.extension);
+    expect(Object.keys(list.memberships[0].owner).sort()).toEqual(["getsEmail", "id", "name"]);
+  });
+
+  it("shows the first few and counts them all, once per couple", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createCouplesPlan();
+    const ends = Array.from({ length: TODAY_LIST_LIMIT + 2 }, (_, i) => at((i + 1) * HOUR));
+    for (const currentPeriodEnd of ends) {
+      const { membership } = await owned("Owner", plan, { currentPeriodEnd });
+      await createSeat(membership.id, (await createUser()).id, { role: "PARTNER" });
+    }
+
+    signInAs(admin);
+    const list = await listMembershipsToExtend();
+    expect(list.memberships.map((m) => m.currentPeriodEnd)).toEqual(ends.slice(0, TODAY_LIST_LIMIT));
+    expect(list.total).toBe(TODAY_LIST_LIMIT + 2);
+  });
+});
+
+describe("listNewWithoutMembership", () => {
+  it("lists members of the last 14 local days, today included, newest first", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    // From 2 December in Beirut the first day is 19 November, which starts at 22:00 UTC the day before.
+    await createUser({ name: "First minute", createdAt: localMidnight(2026, 11, 19) });
+    await createUser({ name: "Minute before", createdAt: new Date(localMidnight(2026, 11, 19).getTime() - 1) });
+    await createUser({ name: "Today", createdAt: NOW });
+
+    signInAs(admin);
+    const list = await listNewWithoutMembership();
+    expect(list.members.map((m) => m.name)).toEqual(["Today", "First minute"]);
+    expect(list).toMatchObject({ total: 2, timeZone: "Asia/Beirut", now: NOW });
+    expect(Object.keys(list.members[0]).sort()).toEqual(["createdAt", "id", "name"]);
+  });
+
+  it("leaves out staff, removed accounts, and anyone who ever had a membership, a partner's seat or a trial", async () => {
+    const admin = await createUser({ role: "ADMIN", createdAt: NOW });
+    const person = (name: string, overrides: Parameters<typeof createUser>[0] = {}) => createUser({ name, createdAt: NOW, ...overrides });
+    await person("Trainer", { role: "TRAINER" });
+    await person("Removed", { anonymizedAt: NOW });
+    await createOwnedMembership(await person("Runs"), await createPlan());
+    await createOwnedMembership(await person("Ended"), await createPlan(), { status: "EXPIRED" });
+    await createOwnedMembership(await person("Tried"), await createGymTrialPlan(), { source: "TRIAL", status: "EXPIRED" });
+    const shared = await createOwnedMembership(await person("Owner"), await createCouplesPlan());
+    await createSeat(shared.id, (await person("Partner who left")).id, { role: "PARTNER", endedAt: NOW });
+    await person("New");
+
+    signInAs(admin);
+    const list = await listNewWithoutMembership();
+    expect(list.members.map((m) => m.name)).toEqual(["New"]);
+    expect(list.total).toBe(1);
+  });
+
+  it("shows the first few and counts them all", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    for (let i = 0; i < TODAY_LIST_LIMIT + 1; i++) await createUser({ name: `New ${i}`, createdAt: at(-i * HOUR) });
+
+    signInAs(admin);
+    const list = await listNewWithoutMembership();
+    expect(list.members.map((m) => m.name)).toEqual(Array.from({ length: TODAY_LIST_LIMIT }, (_, i) => `New ${i}`));
+    expect(list.total).toBe(TODAY_LIST_LIMIT + 1);
+  });
+});
+
+describe("getTakenToday", () => {
+  it("counts the local day only, with the same totals as the payments page for today", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    // 23:30 on 1 December, 00:30 on 2 December and 00:00 on 3 December in Beirut.
+    vi.setSystemTime(new Date("2026-12-01T21:30:00.000Z"));
+    await manualMembership({ admin });
+    vi.setSystemTime(new Date("2026-12-01T22:30:00.000Z"));
+    const early = await manualMembership({ admin });
+    vi.setSystemTime(localMidnight(2026, 12, 3));
+    await manualMembership({ admin });
+    vi.setSystemTime(NOW);
+    const { paymentId: refunded } = await extendFromCurrentEnd({ actorId: admin.id, membershipId: early.membershipId, method: "WHISH" });
+    await refundPayment({ actorId: admin.id, paymentId: refunded, amountCents: 500, reason: "Goodwill" });
+    const voided = await manualMembership({ admin });
+    await voidPayment({ actorId: admin.id, paymentId: voided.paymentId, reason: "Recorded by mistake" });
+
+    signInAs(admin);
+    const taken = await getTakenToday();
+    expect(taken.latest.map((p) => p.id)).toEqual([refunded, early.paymentId]);
+    expect(taken.totals).toEqual([
+      {
+        currency: "usd",
+        grossCents: 6000,
+        refundedCents: 500,
+        netCents: 5500,
+        count: 2,
+        methods: [
+          { method: "CASH", netCents: 3000 },
+          { method: "WHISH", netCents: 2500 },
+        ],
+      },
+    ]);
+    expect(taken.totals).toEqual((await listPayments({ range: "today" })).totals);
+  });
+
+  it("shows the latest few, and nothing on a day without payments", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    signInAs(admin);
+    expect(await getTakenToday()).toEqual({ totals: [], latest: [] });
+
+    const ids: string[] = [];
+    for (let i = 0; i < TODAY_LIST_LIMIT + 1; i++) {
+      vi.setSystemTime(at(i * 60_000));
+      ids.unshift((await manualMembership({ admin })).paymentId);
+    }
+    const taken = await getTakenToday();
+    expect(taken.latest.map((p) => p.id)).toEqual(ids.slice(0, TODAY_LIST_LIMIT));
+    expect(taken.totals[0].count).toBe(TODAY_LIST_LIMIT + 1);
   });
 });
 

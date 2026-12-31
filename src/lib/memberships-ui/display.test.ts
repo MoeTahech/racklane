@@ -21,9 +21,11 @@ import {
   freezeLastDay,
   formatPeriodEnd,
   formatPeriodEndDay,
+  endsSoonText,
   lastPaymentFor,
   membershipEndText,
   membershipRowText,
+  nearDayText,
   pastPeriodText,
   paidText,
   paymentCoversText,
@@ -1022,6 +1024,25 @@ describe("membershipEndText", () => {
     expect(line({ status: "CANCELLED", endedAt: at(-HOUR) })).toBe("Basic, ended today");
     expect(line({ status: "PAST_DUE", accessUntil: at(2 * DAY) })).toBe("Basic, access until 4 Dec 2026");
     expect(line({ currentPeriodEnd: at(-2 * DAY) })).toBe("Basic");
+  });
+});
+
+describe("nearDayText and endsSoonText", () => {
+  const today = { year: 2026, month: 12, day: 31 };
+
+  it("names the days around today, and the others with their weekday", () => {
+    expect(nearDayText(today, today)).toBe("today");
+    expect(nearDayText({ year: 2027, month: 1, day: 1 }, today)).toBe("tomorrow");
+    expect(nearDayText({ year: 2026, month: 12, day: 30 }, today)).toBe("yesterday");
+    expect(nearDayText({ year: 2027, month: 1, day: 2 }, today)).toBe("Saturday 2 January");
+    expect(nearDayText({ year: 2026, month: 12, day: 20 }, today)).toBe("Sunday 20 December");
+  });
+
+  it("goes by the last local day, so an end at midnight is the day before", () => {
+    // 4 December 22:00 (closing time), and 5 December 00:00 in Beirut.
+    expect(endsSoonText(new Date("2026-12-04T20:00:00.000Z"), TZ, NOW)).toBe("ends Friday 4 December");
+    expect(endsSoonText(new Date("2026-12-04T22:00:00.000Z"), TZ, NOW)).toBe("ends Friday 4 December");
+    expect(endsSoonText(new Date("2026-12-02T20:00:00.000Z"), TZ, NOW)).toBe("ends today");
   });
 });
 

@@ -131,6 +131,20 @@ function localDateRangeText(first: LocalDate, last: LocalDate): string {
   return to;
 }
 
+/** A day close to today, inside a sentence: "today", "tomorrow", "yesterday", else "Friday 1 January". */
+export function nearDayText(day: LocalDate, today: LocalDate): string {
+  const away = localDaysBetween(today, day);
+  if (away === 0) return "today";
+  if (away === 1) return "tomorrow";
+  if (away === -1) return "yesterday";
+  return formatLocalDateInWords(day);
+}
+
+/** "ends tomorrow", "ends Friday 1 January": the last local day of a period that ends soon. */
+export function endsSoonText(end: Date, timeZone: string, now: Date): string {
+  return `ends ${nearDayText(periodLastDay(end, timeZone), localDateOf(now, timeZone))}`;
+}
+
 /** Days given as YYYY-MM-DD, open where null: "24 to 30 Dec 2026", "From 1 Dec 2026", "Up to 30 Dec 2026", "All days" for neither. */
 export function paymentRangeText({ from, to }: { from: string | null; to: string | null }): string {
   const first = from ? localDateSchema.parse(from) : null;
