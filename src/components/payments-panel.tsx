@@ -79,8 +79,8 @@ function MethodBox({ totals, currency, chosen, href, twoColumns }: { totals: Met
           <span
             className={cn(
               "block text-[0.8125rem] text-muted-foreground",
-              // Beside each other on the smallest phones there is only room for the name.
-              twoColumns && "@min-[17rem]/payments-panel:@max-xs/payments-panel:sr-only",
+              // Beside each other on a phone there is only room for the name.
+              twoColumns && "@min-[17rem]/payments-panel:@max-sm/payments-panel:sr-only",
             )}
           >
             {payments}

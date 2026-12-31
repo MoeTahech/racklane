@@ -296,13 +296,13 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
 - **Payments that don't count are still named:** "2 voided or unpaid payments don't count" below the boxes, only when there are some. A status that never counts shows "$0" and
   "Voided payments don't count", without a bar or boxes, unless a method is chosen: its box stays, so that it can be let go again.
 - **The reference and who recorded a payment stay in the list,** though the pictures have no reference: the reference stands under the method, or on its own line where there is no method column.
-  The recorder is a short name ("by Rana H.") and is left out on phones.
+  The recorder is a short name ("by Rana H."). It is left out on phones and in a table under 50rem (1280 px with the menu open), where it would take a third line.
 - **The plan stays a link to its membership,** underlined because it stands inside a line of text. It keeps 24 px between it and the name, so rows are 54 px high instead of 52.
 - **The receipt link stays on phones,** below the amount; the picture leaves it out.
 - **The panel is sticky only with one currency.** Two are higher than a low window, and the end of the panel would be out of reach.
 - **"Card (Stripe)" keeps its name,** as everywhere else. "All" is called "All days" in the panel, and days outside this year keep their year.
 - **A chosen method without payments names every filter that is on** ("No partly refunded payments by Whish", "All days"), because the panel can still show money from other methods.
   Its one link, "Show all methods", lets only the method go; the focus moves to the list's place first, since the link goes away.
-- **On the smallest phones a box leaves out its number of payments** for the eye; screen readers still get it.
+- **Two boxes side by side leave out their number of payments** for the eye while the panel is under 24rem, so on every phone held upright; screen readers still get it.
 - **Today:** the number of payments is a chip beside "Taken today". The title is now "New, no membership", as pictured. The left column is never narrower than 42rem at 1280 px, so the requests
   and the ending memberships stay on one line each. Without payments there is only "No payments yet", without "See all".

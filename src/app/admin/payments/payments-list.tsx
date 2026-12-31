@@ -137,7 +137,8 @@ function PaymentCell({ payment, query, timeZone, now }: CellProps & { query: str
         <span className="@min-[46rem]/data-table:hidden">, {PAYMENT_METHOD_LABELS[method]}</span>
         <span className="@2xl/data-table:hidden">, {paidAt ? paidAtText(paidAt, timeZone, now) : "not paid"}</span>
         {recordedByName ? (
-          <span className="hidden @md/data-table:inline">
+          // Left out on phones and in a table under 50rem, where it would take a third line.
+          <span className="hidden @md/data-table:inline @2xl/data-table:@max-[50rem]/data-table:hidden">
             , <span className="whitespace-nowrap">by {shortName(recordedByName)}</span>
           </span>
         ) : null}
