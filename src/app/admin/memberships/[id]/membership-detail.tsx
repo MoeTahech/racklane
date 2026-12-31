@@ -5,6 +5,7 @@ import { DetailList, type DetailItem } from "@/components/detail-list";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader, SectionHeader } from "@/components/page-header";
 import { PersonCell } from "@/components/person-cell";
+import { RowButtons } from "@/components/row-buttons";
 import { FreezeStatusBadge, InviteStatusBadge, MembershipStatusBadge, membershipStatusLabel } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/session";
@@ -27,7 +28,7 @@ import {
 } from "@/lib/services/memberships/queries";
 import { formatLocal } from "@/lib/time";
 import { ExtendButton } from "../extend-panel";
-import { ApproveFreezeButton, CancelFreezeButton, RejectFreezeButton, RemovePartnerButton, RevokeInviteButton } from "../row-actions";
+import { CancelFreezeButton, FreezeDecisionButtons, RemovePartnerButton, RevokeInviteButton } from "../row-actions";
 import { HistorySection } from "./history-section";
 import { PaymentsSection } from "./payments-section";
 
@@ -71,6 +72,7 @@ function Seats({ detail }: { detail: MembershipDetail }) {
       <DataTable
         label="Seats"
         look="rows"
+        headless
         rows={seats}
         rowKey={(seat) => seat.id}
         columns={[
@@ -212,14 +214,13 @@ function Freezes({ detail, now }: { detail: MembershipDetail; now: Date }) {
             cell: (freeze) => {
               if (running && freeze.status === "REQUESTED") {
                 return (
-                  <div className="flex flex-wrap gap-2">
-                    <ApproveFreezeButton freezeId={freeze.id} context={` freeze, ${freezeDaysText(freeze, timeZone)}`} />
-                    <RejectFreezeButton
+                  <RowButtons>
+                    <FreezeDecisionButtons
                       freezeId={freeze.id}
                       context={` freeze, ${freezeDaysText(freeze, timeZone)}`}
                       description={`${freezeDaysText(freeze, timeZone)}. Rejecting leaves the membership as it is.`}
                     />
-                  </div>
+                  </RowButtons>
                 );
               }
               if (running && freeze.status === "APPROVED" && canCancelFreeze(freeze, now)) {

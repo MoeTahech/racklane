@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
+import { formatLocalDateInWords, localDateOf, startOfZonedDay } from "@/lib/time";
 import { resetDatabase } from "../../../tests/support/database";
 import { createFreeze, createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
@@ -11,8 +12,14 @@ import { MemberDetailView } from "./members/[userId]/member-detail";
 import { MembersList } from "./members/members-list";
 import { MembershipDetailView } from "./memberships/[id]/membership-detail";
 import { MembershipsList } from "./memberships/memberships-list";
-import { PendingFreezes } from "./memberships/pending-freezes";
+import { FreezesWaiting } from "./memberships/freezes-waiting";
 import { PaymentsList } from "./payments/payments-list";
+import { EndingSoon } from "./today/ending-soon";
+import { FreezeRequests } from "./today/freeze-requests";
+import { NewMembers } from "./today/new-members";
+import AdminTodayPage from "./today/page";
+import { TakenToday } from "./today/taken-today";
+import { TodayDate } from "./today/today-date";
 import { TrainersOverview } from "./trainers/trainers-overview";
 import AdminUsersPage from "./users/page";
 import { UsersList } from "./users/users-list";
@@ -42,7 +49,20 @@ function membershipDetail(id: string, searchParams: Record<string, string | stri
   return MembershipDetailView({ params: Promise.resolve({ id }), searchParams: Promise.resolve(searchParams) });
 }
 
+function freezeRequests(searchParams: Record<string, string | string[]> = {}): Promise<ReactElement> {
+  return FreezeRequests({ searchParams: Promise.resolve(searchParams) });
+}
+
+/** The parts of Today, each of which checks the admin on its own. */
+const TODAY_PARTS: PageCase[] = [
+  { name: "today, freeze requests", path: () => "/admin/today", render: () => freezeRequests(), marker: (root) => textOf(root).includes("No freeze requests") },
+  { name: "today, ending soon", path: () => "/admin/today", render: () => EndingSoon(), marker: (root) => textOf(root).includes("No memberships to extend") },
+  { name: "today, new members", path: () => "/admin/today", render: () => NewMembers(), marker: (root) => textOf(root).includes("Nobody new in the last 14 days") },
+  { name: "today, payments", path: () => "/admin/today", render: () => TakenToday(), marker: (root) => textOf(root).includes("Taken today") },
+];
+
 const PAGES: PageCase[] = [
+  ...TODAY_PARTS,
   {
     name: "members list",
     path: () => "/admin/members",
@@ -155,6 +175,7 @@ describe.each([
     render: () => membershipDetail("0190f2a0-0000-7000-8000-000000000000", { auditPage: "3" }),
     next: "/admin/memberships/0190f2a0-0000-7000-8000-000000000000?auditPage=3",
   },
+  { name: "all freeze requests", render: () => freezeRequests({ freezes: "all" }), next: "/admin/today?freezes=all" },
 ])("admin $name sign-in return path", ({ render, next }) => {
   it("keeps the filters and the page", async () => {
     session.user = null;
@@ -308,29 +329,48 @@ describe("admin freeze reasons", () => {
     return createFreeze(membership.id, target.memberId, overrides);
   }
 
-  it("shows the reason in the pending freeze queue", async () => {
+  it("shows a request on Today with its days, reason, plan and the two decisions", async () => {
     session.user = userWithRole("ADMIN");
-    await freezeFor({ category: "TRAVEL" });
+    const startsAt = startOfZonedDay({ year: 2099, month: 1, day: 10 }, "Asia/Beirut");
+    const endsAt = startOfZonedDay({ year: 2099, month: 1, day: 18 }, "Asia/Beirut");
+    await freezeFor({ category: "TRAVEL", startsAt, endsAt });
 
-    const root = renderMarkup(await PendingFreezes());
-    const table = find(root, byAttr("aria-label", "Pending freeze requests"));
-    expect(table).toBeDefined();
-    expect(textOf(table!)).toContain("Reason: Travel");
+    const root = renderMarkup(await freezeRequests());
+    expect(findAll(root, byTag("h2")).map(textOf)).toEqual(["Freeze requests 1"]);
+    const table = find(root, byAttr("aria-label", "Freeze requests"))!;
+    const plan = await db.plan.findFirstOrThrow();
+    expect(textOf(table)).toContain("10 to 17 Jan 2099 (8 days), travel");
+    expect(textOf(table)).toContain(`${plan.name}, ends `);
+    expect(textOf(table)).toContain("Asked on ");
+    // One link per row: the row is it on phones, so a second one would lie under it.
+    expect(findAll(table, byTag("a")).map((link) => [textOf(link), link.attrs.href])).toEqual([
+      [`Gina Guarded, ${plan.name}`, `/admin/members/${target.memberId}`],
+    ]);
+    expect(findAll(table, byTag("button")).map(textOf)).toEqual([
+      "Reject freeze for Gina Guarded, 10 to 17 Jan 2099 (8 days)",
+      "Approve freeze for Gina Guarded, 10 to 17 Jan 2099 (8 days)",
+    ]);
   });
 
-  it("spaces the member and plan links apart in the pending freeze queue (target size)", async () => {
+  it("shows five requests and a link to all of them", async () => {
     session.user = userWithRole("ADMIN");
-    await freezeFor({ category: "TRAVEL" });
+    const plan = await createPlan();
+    for (let i = 0; i < 7; i++) {
+      const member = await createUser({ name: `Asks ${i}` });
+      await createFreeze((await createOwnedMembership(member, plan)).id, member.id);
+    }
 
-    const root = renderMarkup(await PendingFreezes());
-    const table = find(root, byAttr("aria-label", "Pending freeze requests"));
-    const stack = find(table!, (element) => element.tag === "div" && classesOf(element).includes("gap-1.5"));
-    expect(stack).toBeDefined();
-    expect(classesOf(stack)).toEqual(expect.arrayContaining(["flex", "flex-col"]));
-    expect(findAll(stack!, byTag("a")).map((link) => link.attrs.href)).toEqual([
-      `/admin/members/${target.memberId}`,
-      `/admin/memberships/${target.membershipId}`,
-    ]);
+    const rows = (root: ReturnType<typeof renderMarkup>) =>
+      findAll(find(root, byAttr("aria-label", "Freeze requests"))!, byAttr("role", "row")).length - 1;
+    const first = renderMarkup(await freezeRequests());
+    expect(rows(first)).toBe(5);
+    expect(textOf(find(first, byTag("h2"))!)).toBe("Freeze requests 7");
+    const more = find(first, byAttr("href", "/admin/today?freezes=all"))!;
+    expect(textOf(more)).toBe("See all 7 freeze requests");
+
+    const all = renderMarkup(await freezeRequests({ freezes: "all" }));
+    expect(rows(all)).toBe(7);
+    expect(find(all, byAttr("href", "/admin/today?freezes=all"))).toBeUndefined();
   });
 
   it("shows the reason on each freeze of the membership page, apart from a rejection's text", async () => {
@@ -511,10 +551,122 @@ describe("admin trainers", () => {
   });
 });
 
-describe("pending freeze queue", () => {
+describe("admin today", () => {
+  const visit = (searchParams = {}) =>
+    renderServerMarkup(<AdminTodayPage params={Promise.resolve({})} searchParams={Promise.resolve(searchParams)} />);
+
+  beforeEach(() => {
+    session.user = userWithRole("ADMIN");
+  });
+
+  it("has the day, a search over the members, and every part under its own heading", async () => {
+    const root = await visit();
+    const today = formatLocalDateInWords(localDateOf(new Date(), "Asia/Beirut"));
+    expect(textOf(find(root, byTag("h1"))!)).toBe("Today");
+    expect(textOf(root)).toContain(today);
+    const search = find(root, byAttr("role", "search"))!;
+    expect(search.attrs.action).toBe("/admin/members");
+    expect(find(search, byAttr("name", "q"))).toBeDefined();
+    expect(findAll(root, byTag("h2")).map(textOf)).toEqual([
+      "Freeze requests",
+      "Ending in the next 7 days",
+      "New, without a membership",
+      "Taken today",
+    ]);
+  });
+
+  it("offers to extend what ends soon, naming the person and the plan in the button", async () => {
+    const plan = await createPlan({ name: "Basic", priceCents: 3000 });
+    const ends = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    for (let i = 0; i < 6; i++) await createOwnedMembership(await createUser({ name: `Ends ${i}` }), plan, { currentPeriodEnd: ends });
+
+    const root = renderMarkup(await EndingSoon());
+    expect(textOf(find(root, byTag("h2"))!)).toBe("Ending in the next 7 days 6");
+    const table = find(root, byAttr("aria-label", "Memberships ending in the next 7 days"))!;
+    const buttons = findAll(table, byTag("button")).map(textOf);
+    expect(buttons).toHaveLength(5);
+    expect(buttons[0]).toMatch(/^Extend, \$30, Ends \d, Basic$/);
+    expect(textOf(table)).toMatch(/Basic, ends \w+/);
+    expect(find(root, byAttr("href", "/admin/memberships?status=ending"))).toBeDefined();
+  });
+
+  it("leads from each new person to their page", async () => {
+    const members = [];
+    for (let i = 0; i < 6; i++) members.push(await createUser({ name: `New ${i}`, createdAt: new Date(Date.now() - i * 60_000) }));
+
+    const root = renderMarkup(await NewMembers());
+    expect(textOf(find(root, byTag("h2"))!)).toBe("New, without a membership 6");
+    const links = findAll(find(root, byAttr("aria-label", "New members without a membership"))!, byTag("a"));
+    expect(links.slice(0, 2).map((link) => [textOf(link), link.attrs.href])).toEqual([
+      ["New 0", `/admin/members/${members[0].id}`],
+      ["Start a membership for New 0", `/admin/members/${members[0].id}`],
+    ]);
+    expect(links).toHaveLength(10);
+    expect(find(root, byAttr("href", "/admin/members?status=none"))).toBeDefined();
+  });
+
+  it("adds up today's payments by method, with a way to all of them", async () => {
+    const root = renderMarkup(await TakenToday());
+    expect(textOf(root)).toContain("$30");
+    expect(textOf(find(root, byTag("dl"))!)).toBe("Cash$30");
+    expect(textOf(find(root, byAttr("aria-label", "Latest payments"))!)).toContain("Gina Guarded");
+    expect(textOf(find(root, byAttr("href", "/admin/payments?range=today"))!)).toBe("See all payments");
+  });
+
+  it("says so when nothing was paid today", async () => {
+    await db.payment.deleteMany();
+    const root = renderMarkup(await TakenToday());
+    expect(textOf(root)).toContain("No payments yet");
+    expect(find(root, byAttr("aria-label", "Latest payments"))).toBeUndefined();
+    expect(find(root, byAttr("href", "/admin/payments?range=today"))).toBeDefined();
+  });
+
+  it.each([
+    { part: "freeze requests", model: () => db.membershipFreeze, log: "[today] freeze requests unavailable" },
+    { part: "ending memberships", model: () => db.membership, log: "[today] memberships ending soon unavailable" },
+    { part: "new members", model: () => db.user, log: "[today] new members unavailable" },
+    { part: "payments", model: () => db.payment, log: "[today] payments unavailable" },
+  ])("shows the other parts when the $part can't be loaded, and logs no details", async ({ model, log }) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = vi.spyOn(model() as unknown as { findMany: () => Promise<unknown> }, "findMany");
+    broken.mockRejectedValue(new Error("connection to db.example.test lost"));
+    try {
+      const root = await visit();
+      expect(findAll(root, byTag("h2"))).toHaveLength(4);
+      expect(textOf(root).split("This couldn't be loaded")).toHaveLength(2);
+      expect(errors.mock.calls).toEqual([[log, { name: "Error" }]]);
+    } finally {
+      broken.mockRestore();
+      errors.mockRestore();
+    }
+  });
+
+  it.each(["MEMBER", "TRAINER"] as const)("is a 404 for a %s, the day too", async (role) => {
+    session.user = userWithRole(role);
+    expect(await digestOf(visit())).toBe(NOT_FOUND_DIGEST);
+    expect(await digestOf(TodayDate())).toBe(NOT_FOUND_DIGEST);
+  });
+});
+
+describe("freeze requests on the memberships page", () => {
+  it("is one line that leads to Today while some wait, and nothing otherwise", async () => {
+    session.user = userWithRole("ADMIN");
+    expect(await FreezesWaiting()).toBeNull();
+
+    await createFreeze(target.membershipId, target.memberId);
+    const root = renderMarkup((await FreezesWaiting())!);
+    expect(textOf(root)).toBe("1 freeze request waiting. Decide on Today");
+    expect(find(root, byTag("a"))?.attrs.href).toBe("/admin/today");
+  });
+
+  it.each(["MEMBER", "TRAINER"] as const)("is a 404 for a %s", async (role) => {
+    session.user = userWithRole(role);
+    expect(await digestOf(FreezesWaiting())).toBe(NOT_FOUND_DIGEST);
+  });
+
   it("sends an admin without two-factor to the setup, returning to the memberships list", async () => {
     session.user = userWithRole("ADMIN", false);
-    expect((await digestOf(PendingFreezes()))?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/memberships")}`);
+    expect((await digestOf(FreezesWaiting()))?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/memberships")}`);
   });
 });
 

@@ -77,8 +77,8 @@ describe("two-factor page", () => {
   it.each([
     { next: "/admin/payments", kept: "/admin/payments" },
     { next: ["/admin/payments", "/admin/users"], kept: "/admin/payments" },
-    { next: undefined, kept: "/admin/members" },
-    { next: "https://evil.example", kept: "/admin/members" },
+    { next: undefined, kept: "/admin/today" },
+    { next: "https://evil.example", kept: "/admin/today" },
   ])("sends a signed-out visitor to sign in and back, with next=$next", async ({ next, kept }) => {
     const digest = await digestOf(page({ next }));
     const target = new URL(digest!.split(";")[2], "http://fitgate.invalid");

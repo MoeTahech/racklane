@@ -3,6 +3,7 @@ import {
   accountNavItem,
   accountPillClass,
   menuTriggerClass,
+  ADMIN_HOME,
   ADMIN_NAV,
   ADMIN_NAV_GROUPS,
   FRONT_DESK_NAV,
@@ -70,7 +71,7 @@ describe("main nav", () => {
   });
 
   it("keeps the Admin link active across the admin sections", () => {
-    for (const path of ["/admin/members", "/admin/memberships/abc", "/admin/payments", "/admin/trainers"]) {
+    for (const path of [ADMIN_HOME, "/admin/members", "/admin/memberships/abc", "/admin/payments", "/admin/trainers"]) {
       expect(active(MAIN_NAV, path)).toEqual(["Admin"]);
     }
   });
@@ -157,6 +158,7 @@ describe("navLinkVariants", () => {
 describe("admin nav", () => {
   it("lists the sections in order", () => {
     expect(ADMIN_NAV.map((item) => [item.label, item.href])).toEqual([
+      ["Today", "/admin/today"],
       ["Members", "/admin/members"],
       ["Memberships", "/admin/memberships"],
       ["Payments", "/admin/payments"],
@@ -165,9 +167,14 @@ describe("admin nav", () => {
     ]);
   });
 
+  it("starts on Today, from the header's Admin link too", () => {
+    expect(ADMIN_NAV[0].href).toBe(ADMIN_HOME);
+    expect(MAIN_NAV.find((item) => item.label === "Admin")?.href).toBe(ADMIN_HOME);
+  });
+
   it("groups the sections without leaving one out or changing their order", () => {
     expect(ADMIN_NAV_GROUPS.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
-      ["Front desk", ["Members", "Memberships", "Payments"]],
+      ["Front desk", ["Today", "Members", "Memberships", "Payments"]],
       ["Team", ["Users", "Trainers"]],
     ]);
     expect(ADMIN_NAV_GROUPS.flatMap((group) => group.items)).toEqual(ADMIN_NAV);
@@ -175,6 +182,7 @@ describe("admin nav", () => {
   });
 
   it("marks one section per page, and Members not on Memberships pages", () => {
+    expect(active(ADMIN_NAV, "/admin/today")).toEqual(["Today"]);
     expect(active(ADMIN_NAV, "/admin/members")).toEqual(["Members"]);
     expect(active(ADMIN_NAV, "/admin/members/abc")).toEqual(["Members"]);
     expect(active(ADMIN_NAV, "/admin/memberships")).toEqual(["Memberships"]);

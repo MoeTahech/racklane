@@ -228,7 +228,7 @@ export function RefundPaymentButton({ target, context }: { target: RefundTarget;
  * Approving removes the request from the list, so focus moves to the results region first.
  * `context` tells repeated buttons apart: `freezeButtonContext` in the queue, the dates on a membership.
  */
-export function ApproveFreezeButton({ freezeId, context }: { freezeId: string; context: string }) {
+function ApproveFreezeButton({ freezeId, context }: { freezeId: string; context: string }) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const key = `approve:${freezeId}`;
   const pending = pendingKey === key;
@@ -241,7 +241,7 @@ export function ApproveFreezeButton({ freezeId, context }: { freezeId: string; c
       }}
     >
       <input type="hidden" name="freezeId" value={freezeId} />
-      <SubmitButton pending={pending} size="sm" context={context}>
+      <SubmitButton pending={pending} context={context}>
         {pending ? "Approving…" : "Approve"}
       </SubmitButton>
     </form>
@@ -260,7 +260,19 @@ function RejectFields({ formId, register }: { formId: string; register: (validat
   );
 }
 
-export function RejectFreezeButton({ freezeId, description, context }: { freezeId: string; description: string; context: string }) {
+type FreezeDecision = { freezeId: string; description: string; context: string };
+
+/** Reject and Approve of a freeze request, inside `RowButtons`. */
+export function FreezeDecisionButtons({ freezeId, description, context }: FreezeDecision) {
+  return (
+    <>
+      <RejectFreezeButton freezeId={freezeId} description={description} context={context} />
+      <ApproveFreezeButton freezeId={freezeId} context={context} />
+    </>
+  );
+}
+
+function RejectFreezeButton({ freezeId, description, context }: FreezeDecision) {
   const { run, pendingKey, resultsRef } = useActionResults();
   const { register, validate } = useDialogValidation();
   const key = `reject:${freezeId}`;
@@ -269,7 +281,7 @@ export function RejectFreezeButton({ freezeId, description, context }: { freezeI
       triggerLabel="Reject"
       triggerContext={context}
       pendingLabel="Rejecting…"
-      triggerSize="sm"
+      triggerVariant="secondary"
       title="Reject this freeze request?"
       description={description}
       confirmLabel="Reject request"

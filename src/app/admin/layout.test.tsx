@@ -9,6 +9,7 @@ import AdminMembersPage from "./members/page";
 import AdminMembershipPage from "./memberships/[id]/page";
 import AdminMembershipsPage from "./memberships/page";
 import AdminPaymentsPage from "./payments/page";
+import AdminTodayPage from "./today/page";
 import AdminTrainersPage from "./trainers/page";
 import AdminUsersPage from "./users/page";
 
@@ -30,6 +31,7 @@ const noParams = Promise.resolve({});
 const noSearch = Promise.resolve({});
 
 const PAGES: { name: string; page: ReactElement }[] = [
+  { name: "today", page: <AdminTodayPage params={noParams} searchParams={noSearch} /> },
   { name: "members", page: <AdminMembersPage params={noParams} searchParams={noSearch} /> },
   {
     name: "member detail",
@@ -102,13 +104,13 @@ describe("admin layout", () => {
   it("redirects a signed-out visitor to sign-in", async () => {
     const digest = await digestOf(renderServerMarkup(inLayout(marker)));
     expect(digest).toMatch(/^NEXT_REDIRECT;/);
-    expect(digest).toContain(`/sign-in?next=${encodeURIComponent("/admin/members")}`);
+    expect(digest).toContain(`/sign-in?next=${encodeURIComponent("/admin/today")}`);
   });
 
-  it("sends an admin without two-factor to the setup and back to the members list, whatever the page", async () => {
+  it("sends an admin without two-factor to the setup and back to Today, whatever the page", async () => {
     session.user = userWithRole("ADMIN", false);
     const digest = await digestOf(renderServerMarkup(inLayout(marker)));
-    expect(digest?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/members")}`);
+    expect(digest?.split(";")[2]).toBe(`/account/two-factor?next=${encodeURIComponent("/admin/today")}`);
   });
 
   it("renders the sidebar and the page for an admin", async () => {

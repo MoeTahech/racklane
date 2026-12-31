@@ -3,6 +3,7 @@ import {
   CircleUserIcon,
   ClipboardListIcon,
   DumbbellIcon,
+  HouseIcon,
   IdCardIcon,
   ReceiptTextIcon,
   ShieldCheckIcon,
@@ -22,6 +23,7 @@ export const NAV_ICONS = {
   membership: IdCardIcon,
   memberships: ClipboardListIcon,
   payments: ReceiptTextIcon,
+  today: HouseIcon,
   trainers: DumbbellIcon,
   users: UserCogIcon,
 } as const satisfies Record<string, LucideIcon>;
@@ -55,15 +57,13 @@ export const LANDING_SECTIONS = [
 /** The title and steps in the landing page's ending. Linked from the Day Pass and the footer, not from the header. */
 export const HOW_TO_JOIN = { section: "how-to-join", label: "How to join" } as const;
 
+/** Where the admin area starts: what the front desk has to do today. */
+export const ADMIN_HOME = "/admin/today";
+
 export const MAIN_NAV: readonly NavItem[] = [
   { href: "/account/membership", label: "Membership", icon: "membership" },
-  { href: "/admin/users", label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },
+  { href: ADMIN_HOME, label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },
 ];
-
-/** Where the admin area starts: the first admin section. */
-export const ADMIN_HOME = "/admin/members";
-
-export const ADMIN_MEMBERSHIPS_HREF = "/admin/memberships";
 
 /**
  * Content shown after a link's label, by the link's `href`: a server-rendered `CountBadge` behind
@@ -78,8 +78,9 @@ export const FRONT_DESK_NAV: NavGroup = {
   id: "front-desk",
   label: "Front desk",
   items: [
-    { href: ADMIN_HOME, label: "Members", icon: "members" },
-    { href: ADMIN_MEMBERSHIPS_HREF, label: "Memberships", icon: "memberships" },
+    { href: ADMIN_HOME, label: "Today", icon: "today" },
+    { href: "/admin/members", label: "Members", icon: "members" },
+    { href: "/admin/memberships", label: "Memberships", icon: "memberships" },
     { href: "/admin/payments", label: "Payments", icon: "payments" },
   ],
 };

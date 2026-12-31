@@ -81,6 +81,7 @@ describe("MobileNavLinks", () => {
     const { main, admin } = menu("ADMIN", "/admin/payments");
     expect(links(main).map(({ text }) => text)).toEqual(["Membership"]);
     expect(links(admin).map(({ text, current }) => [text, current])).toEqual([
+      ["Today", undefined],
       ["Members", undefined],
       ["Memberships", undefined],
       ["Payments", "page"],
@@ -109,16 +110,16 @@ describe("MobileNavLinks", () => {
 });
 
 describe("MobileNavLinks badges", () => {
-  const badges = { "/admin/memberships": <CountBadge count={2} description="2 freeze requests waiting" className="ms-auto" /> };
+  const badges = { "/admin/today": <CountBadge count={2} description="2 freeze requests waiting" className="ms-auto" /> };
 
-  it("puts the admin badge in the Memberships link, after its icon and label", () => {
-    state.pathname = "/admin/memberships";
+  it("puts the admin badge in the Today link, after its icon and label", () => {
+    state.pathname = "/admin/today";
     const tree = renderMarkup(<MobileNavLinks access={accessOf("ADMIN")} adminBadges={badges} />);
     const admin = find(tree, byAttr("aria-labelledby", "mobile-nav-admin"))!;
-    const memberships = find(admin, byAttr("href", "/admin/memberships"))!;
-    expect(memberships.attrs["aria-current"]).toBe("page");
-    expect(elements(memberships).map((child) => child.tag)).toEqual(["svg", "span", "span"]);
-    expect(textOf(memberships)).toBe("Memberships2, 2 freeze requests waiting");
+    const today = find(admin, byAttr("href", "/admin/today"))!;
+    expect(today.attrs["aria-current"]).toBe("page");
+    expect(elements(today).map((child) => child.tag)).toEqual(["svg", "span", "span"]);
+    expect(textOf(today)).toBe("Today2, 2 freeze requests waiting");
     expect(findAll(tree, byAttr("data-slot", "count-badge"))).toHaveLength(1);
   });
 
