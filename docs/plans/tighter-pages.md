@@ -169,6 +169,19 @@ Tests: totals with and without the method, counts, shares that add up to 100, or
 
 Pictures: `memberships-*`.
 
+### Part A: a page switch at the top of long lists
+
+Added on 2026-12-31, so not in the pictures. Members, Users, Memberships and Payments.
+
+1. **At the right end of the title's row:** "1 to 25 of 42" (the range white, the rest grey) and two round 36 px arrow links, "Previous page" and "Next page".
+2. **From `md` up only.** Phones keep just Previous and Next at the end of the list, which stay on every size. Nothing shows when everything fits on one page. Not printed.
+3. **An arrow that leads nowhere** is grey, not a link, and has `aria-disabled`. After a click the focus stays on the arrow, or goes to the other one on the first and last page, never to `<body>`.
+4. **Every link keeps the search and the filters.** A new search or filter starts at page 1. Next at the end of the list lands at the top of the page.
+5. **The title doesn't wait for the list's query,** nothing jumps when the range arrives, and the query runs once. `SearchForm` keeps its place in the tree.
+6. **The two page navigations have different names** for screen readers. The membership's history and the freeze requests keep only their own links at the end.
+
+### Part B: the groups
+
 1. **Running** is one list in groups, each with a title and a count chip, no column titles:
    1. "Ends in the next 7 days": recurring gym memberships, exactly the rule and number of Today's list, from one shared `where`.
    2. "Ends in 8 to 30 days".
@@ -306,3 +319,9 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
 - **Two boxes side by side leave out their number of payments** for the eye while the panel is under 24rem, so on every phone held upright; screen readers still get it.
 - **Today:** the number of payments is a chip beside "Taken today". The title is now "New, no membership", as pictured. The left column is never narrower than 42rem at 1280 px, so the requests
   and the ending memberships stay on one line each. Without payments there is only "No payments yet", without "See all".
+
+### PR 4
+
+- **The page starts the list's one load** and hands its promise to the list and to the switch, each in its own `<Suspense>`. The load checks the admin first, so both are refused together.
+- **After an arrow the new range is read out,** since the focus stays where it is. After a search only `SearchForm` speaks.
+- **An address past the last page** shows "0 of 42", and its Previous arrow leads to the last page.

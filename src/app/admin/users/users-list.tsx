@@ -2,6 +2,7 @@ import { ActionResults, ActionResultsProvider } from "@/components/action-result
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { FilterChips } from "@/components/filter-chips";
+import { ListPages } from "@/components/list-pages";
 import { ListToolbar } from "@/components/list-toolbar";
 import { NoMatches } from "@/components/no-matches";
 import { PageParts } from "@/components/page-parts";
@@ -14,7 +15,7 @@ import { foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay } from "@/lib/memberships-ui/display";
 import { parseListPage } from "@/lib/services/memberships/queries";
-import { listUsers } from "@/lib/services/users";
+import { listUsers, USERS_PAGE_SIZE } from "@/lib/services/users";
 import { cn } from "@/lib/utils";
 import { UserActions } from "./role-form";
 
@@ -25,12 +26,26 @@ const PATH = "/admin/users";
 const FILTER_LABELS: Readonly<Record<AppRole | "all", string>> = { all: "Everyone", ADMIN: "Admins", TRAINER: "Trainers", MEMBER: "Members" };
 const FILTERS = ["all", ...ROLES.toReversed()] as const;
 
-/** Everyone who can sign in: search, filters by role with their counts, a menu per row, and paging. */
-export async function UsersList({ searchParams }: { searchParams: SearchParams }) {
+/** What the page shows, loaded once for `UsersList` and `UsersPages`, after the admin check. */
+export async function loadUsersList(searchParams: SearchParams) {
   const raw = await searchParams;
   const admin = await requirePageUser(listHref(PATH, singleParams(raw, ["q", "role"]), parseListPage(raw.page)), "ADMIN");
-  const { users, counts, page, pageCount, query, role, timeZone } = await listUsers(raw);
-  const total = counts[role ?? "all"];
+  const { counts, page, pageCount, query, role, ...rest } = await listUsers(raw);
+  const hrefFor = (target: number) => listHref(PATH, { q: query, role }, target);
+  const pages = { page, pageCount, pageSize: USERS_PAGE_SIZE, total: counts[role ?? "all"], hrefFor };
+  return { ...rest, adminId: admin.id, counts, query, role, pages };
+}
+
+type ListProps = { list: ReturnType<typeof loadUsersList> };
+
+export async function UsersPages({ list }: ListProps) {
+  return <ListPages {...(await list).pages} />;
+}
+
+/** Everyone who can sign in: search, filters by role with their counts, a menu per row, and paging. */
+export async function UsersList({ list }: ListProps) {
+  const { users, adminId, counts, pages, query, role, timeZone } = await list;
+  const { total } = pages;
 
   const chips = FILTERS.map((id) => ({
     id,
@@ -68,7 +83,7 @@ export async function UsersList({ searchParams }: { searchParams: SearchParams }
                   grow: true,
                   cell: (user) => (
                     <PersonCell
-                      name={user.id === admin.id ? `${user.name} (you)` : user.name}
+                      name={user.id === adminId ? `${user.name} (you)` : user.name}
                       initialsOf={user.name}
                       detail={user.email}
                       phoneDetail={`${ROLE_LABELS[user.role]}, joined ${formatDay(user.createdAt, timeZone)}`}
@@ -91,14 +106,14 @@ export async function UsersList({ searchParams }: { searchParams: SearchParams }
                   hideHeader: true,
                   align: "end",
                   stacked: "end",
-                  cell: (user) => <UserActions userId={user.id} userName={user.name} role={user.role} isSelf={user.id === admin.id} />,
+                  cell: (user) => <UserActions userId={user.id} userName={user.name} role={user.role} isSelf={user.id === adminId} />,
                 },
               ]}
             />
           )}
         </div>
 
-        <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, { q: query, role }, target)} />
+        <Pagination {...pages} />
       </PageParts>
     </ActionResultsProvider>
   );

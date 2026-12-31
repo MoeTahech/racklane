@@ -5,7 +5,7 @@ import { resetDatabase } from "../../../../tests/support/database";
 import { createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../../tests/support/factories";
 import { byAttr, byTag, classesOf, elements, find, findAll, renderMarkup, textOf, type MarkupElement } from "../../../../tests/support/markup";
 import { sessionUser } from "../../../../tests/support/session-user";
-import { PaymentsList } from "./payments-list";
+import { loadPaymentsList, PaymentsList } from "./payments-list";
 
 vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
 
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 async function visit(params: Record<string, string> = {}) {
-  const root = renderMarkup(await PaymentsList({ searchParams: Promise.resolve(params) }));
+  const root = renderMarkup(await PaymentsList({ list: loadPaymentsList(Promise.resolve(params)) }));
   const nav = find(root, byAttr("aria-label", "Filter by days"))!;
   const chips = findAll(nav, byTag("a"));
   const boxes = findAll(find(root, byAttr("aria-label", "Totals"))!, byTag("a"));

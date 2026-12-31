@@ -17,6 +17,11 @@ type PageHeaderProps = HeaderProps & {
   eyebrow?: string;
   /** `lg` is the membership page's plan name: up to 72 px, smaller for a long name. */
   size?: "default" | "lg";
+  /**
+   * A long list's `ListPages` in its own `<Suspense>`, at the end of the title's row. From `md` up and not on paper; the row
+   * is as high without it, so nothing moves when it arrives.
+   */
+  pages?: ReactNode;
 };
 
 /** Titles up to this length stay on one line of a 390 px phone at the large size, e.g. "Premium 3 months". */
@@ -27,8 +32,8 @@ function titleSize(size: PageHeaderProps["size"], title: string): string {
   return title.length > SHORT_TITLE ? "text-4xl sm:text-[2.75rem] lg:text-[3.5rem]" : "text-[2.75rem] lg:text-7xl";
 }
 
-/** The page's `<h1>`, with optional eyebrow, note, description and actions. */
-export function PageHeader({ title, back, person = false, eyebrow, note, description, actions, size }: PageHeaderProps) {
+/** The page's `<h1>`, with optional eyebrow, note, description, actions and page switch. */
+export function PageHeader({ title, back, person = false, eyebrow, note, description, actions, size, pages }: PageHeaderProps) {
   const heading = (
     <div className={cn("min-w-0", note && "flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5")}>
       <h1 className={cn("display-heading wrap-anywhere text-foreground", titleSize(size, title))}>
@@ -77,6 +82,12 @@ export function PageHeader({ title, back, person = false, eyebrow, note, descrip
           heading
         )}
         {actions ? <div className={cn("flex shrink-0 flex-wrap gap-2", person && "max-sm:*:flex-1")}>{actions}</div> : null}
+        {pages ? (
+          // The negative margin takes the 44 px arrows of a touch screen out of the row's height.
+          <div data-slot="header-pages" className="-my-1 hidden shrink-0 self-center md:block print:hidden">
+            {pages}
+          </div>
+        ) : null}
       </div>
     </>
   );

@@ -5,6 +5,7 @@ import { FilterSelect } from "@/components/filter-select";
 import { InputField } from "@/components/form-field";
 import { HighlightedText } from "@/components/highlighted-text";
 import { ListLink } from "@/components/list-link";
+import { ListPages } from "@/components/list-pages";
 import { ListToolbar } from "@/components/list-toolbar";
 import { NoMatches } from "@/components/no-matches";
 import { ListWithPanel, PageParts } from "@/components/page-parts";
@@ -24,6 +25,7 @@ import { listHref, singleParams } from "@/lib/list-href";
 import { noPaymentsText, paidAtText, paymentRangeText, receiptLinkContext } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS, PAYMENT_RANGE_LABELS } from "@/lib/memberships-ui/labels";
 import {
+  LIST_PAGE_SIZE,
   listPayments,
   parseListPage,
   PAYMENT_RANGES,
@@ -207,15 +209,29 @@ function NoPaymentsBy({ filters }: { filters: PaymentListFilters }) {
   );
 }
 
+/** What the page shows, loaded once for `PaymentsList` and `PaymentsPages`, after the admin check. */
+export async function loadPaymentsList(searchParams: SearchParams) {
+  const raw = await searchParams;
+  const rawFilters = singleParams(raw, ["q", "range", "from", "to", "method", "status"]);
+  await requirePageUser(listHref(PATH, rawFilters, parseListPage(raw.page)), "ADMIN");
+  const { total, page, pageCount, filters, ...rest } = await listPayments({ ...rawFilters, page: raw.page });
+  const hrefFor = (target: number) => listHref(PATH, listParams(filters), target);
+  return { ...rest, filters, pages: { page, pageCount, pageSize: LIST_PAGE_SIZE, total, hrefFor } };
+}
+
+type ListProps = { list: ReturnType<typeof loadPaymentsList> };
+
+export async function PaymentsPages({ list }: ListProps) {
+  return <ListPages {...(await list).pages} />;
+}
+
 /**
  * The payments of a range of days, by member, status and method, with paging that keeps the filters. The panel says what
  * they kept by every method, whichever one the list shows.
  */
-export async function PaymentsList({ searchParams }: { searchParams: SearchParams }) {
-  const raw = await searchParams;
-  const rawFilters = singleParams(raw, ["q", "range", "from", "to", "method", "status"]);
-  await requirePageUser(listHref(PATH, rawFilters, parseListPage(raw.page)), "ADMIN");
-  const { payments, total, page, pageCount, totals, notCounted, filters, timeZone, now } = await listPayments({ ...rawFilters, page: raw.page });
+export async function PaymentsList({ list }: ListProps) {
+  const { payments, pages, totals, notCounted, filters, timeZone, now } = await list;
+  const { total } = pages;
   const { query } = filters;
 
   return (
@@ -303,7 +319,7 @@ export async function PaymentsList({ searchParams }: { searchParams: SearchParam
           />
         )}
 
-        <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, listParams(filters), target)} />
+        <Pagination {...pages} />
       </ListWithPanel>
     </PageParts>
   );

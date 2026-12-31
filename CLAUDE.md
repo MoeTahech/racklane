@@ -315,7 +315,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   and loads through `loadOrNull(message, load)` (`src/lib/load-or-null.ts`: null and one log line on a failure, null without one on an
   auth error, Next's own errors go on), so one failed part never breaks the page; a new part does the same. With `?q=` Today shows `FindMember`'s results in place
   of its lists, as `MembersTable` (`members/members-table.tsx`), the members list's own table. A page's data component sits in a sibling file
-  (`members-list.tsx`, …) because `page.tsx` may only export what Next allows. `admin/layout.tsx`
+  (`members-list.tsx`, …) because `page.tsx` may only export what Next allows. The four paged lists export a loader beside it
+  (`loadMembersList(searchParams)`: the admin check, then the read model): the page starts it once and gives the promise to the list and to the title's `…Pages`, each in
+  its own `<Suspense>`, so the title waits for nothing and the query runs once. `admin/layout.tsx`
   gates the whole admin area: inside its `<Suspense>` (neutral `AdminAreaFallback`), `AdminArea`
   (`admin-area.tsx`) awaits `requirePageUser(ADMIN_HOME, "ADMIN")` and only then renders the
   sidebar and the page, so no admin markup (headings, `<main>`, skeletons) is in the prerendered
@@ -562,7 +564,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `ChoiceField` (one of a few, as native radios that look like tiles), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
-  nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState` (`headingLevel`
+  nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`,
+  `Pagination` (Previous and Next at a list's end) with `ListPages` ("1 to 25 of 42" and two arrows at the end of the title's row, from `md` up: `PageHeader`'s `pages`; the client part `PageSwitch` keeps the focus), `EmptyState` (`headingLevel`
   makes its title a heading when it stands in for a section, e.g. level 2 on the membership page),
   `CountBadge` (a count after a link's label: nothing at 0, "99+" above 99, an `aria-hidden` inverse
   chip `bg-foreground text-background` plus sr-only ", {description}", inverted in a current nav

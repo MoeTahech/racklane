@@ -9,11 +9,11 @@ import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMark
 import { extendFromCurrentEnd } from "../../../tests/support/memberships";
 import { accessOf, sessionUser } from "../../../tests/support/session-user";
 import { MemberDetailView } from "./members/[userId]/member-detail";
-import { MembersList } from "./members/members-list";
+import * as members from "./members/members-list";
 import { MembershipDetailView } from "./memberships/[id]/membership-detail";
-import { MembershipsList } from "./memberships/memberships-list";
+import * as memberships from "./memberships/memberships-list";
 import { FreezesWaiting } from "./memberships/freezes-waiting";
-import { PaymentsList } from "./payments/payments-list";
+import * as payments from "./payments/payments-list";
 import { EndingSoon } from "./today/ending-soon";
 import { FindMember } from "./today/find-member";
 import { FreezeRequests } from "./today/freeze-requests";
@@ -23,7 +23,7 @@ import { TakenToday } from "./today/taken-today";
 import { TodayDate } from "./today/today-date";
 import { TrainersOverview } from "./trainers/trainers-overview";
 import AdminUsersPage from "./users/page";
-import { UsersList } from "./users/users-list";
+import * as users from "./users/users-list";
 
 vi.mock("next/navigation", async (importOriginal) => (await import("../../../tests/support/navigation")).withTestRouter(importOriginal));
 
@@ -35,6 +35,14 @@ vi.mock("@/lib/auth/session", async () => {
 });
 
 const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
+
+type Visit = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+// Each list as its page renders it, from the page's one load.
+const MembersList = ({ searchParams }: Visit) => members.MembersList({ list: members.loadMembersList(searchParams) });
+const MembershipsList = ({ searchParams }: Visit) => memberships.MembershipsList({ list: memberships.loadMembershipsList(searchParams) });
+const PaymentsList = ({ searchParams }: Visit) => payments.PaymentsList({ list: payments.loadPaymentsList(searchParams) });
+const UsersList = ({ searchParams }: Visit) => users.UsersList({ list: users.loadUsersList(searchParams) });
 
 type Target = { memberId: string; membershipId: string };
 

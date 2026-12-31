@@ -3,6 +3,13 @@ import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from ".
 import { PageHeader, SectionHeader } from "./page-header";
 
 describe("PageHeader", () => {
+  it("has room for a page switch from md up, and none on phones and paper", () => {
+    const row = renderMarkup(<PageHeader title="Members" pages={<p>1 to 25 of 42</p>} />);
+    const pages = find(row, byAttr("data-slot", "header-pages"));
+    expect(classesOf(pages)).toEqual(expect.arrayContaining(["hidden", "md:block", "print:hidden"]));
+    expect(find(renderMarkup(<PageHeader title="Members" />), byAttr("data-slot", "header-pages"))).toBeUndefined();
+  });
+
   it("renders the title as an h1 in the display style, in the source's case", () => {
     const heading = find(renderMarkup(<PageHeader title="3-Month Plan" />), byTag("h1"));
     expect(heading && textOf(heading)).toBe("3-Month Plan");

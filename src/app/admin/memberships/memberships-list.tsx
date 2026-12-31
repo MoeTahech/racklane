@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/empty-state";
 import { FilterChips } from "@/components/filter-chips";
 import { SelectField } from "@/components/form-field";
 import { HighlightedText } from "@/components/highlighted-text";
+import { ListPages } from "@/components/list-pages";
 import { ListToolbar } from "@/components/list-toolbar";
 import { MembershipEndCell, MembershipRowDetail } from "@/components/membership-end";
 import { NoMatches } from "@/components/no-matches";
@@ -20,6 +21,7 @@ import { foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { MEMBERSHIP_FILTER_LABELS, MEMBERSHIP_SOURCE_LABELS } from "@/lib/memberships-ui/labels";
 import {
+  LIST_PAGE_SIZE,
   listMemberships,
   MEMBERSHIP_FILTERS,
   MEMBERSHIP_SOURCES,
@@ -95,13 +97,26 @@ function ScopeForm({ filters, plans }: ScopeProps) {
   );
 }
 
-/** The memberships by how they stand, with counts, narrowed by person, plan and source, with paging that keeps the filters. */
-export async function MembershipsList({ searchParams }: { searchParams: SearchParams }) {
+/** What the page shows, loaded once for `MembershipsList` and `MembershipsPages`, after the admin check. */
+export async function loadMembershipsList(searchParams: SearchParams) {
   const raw = await searchParams;
   await requirePageUser(listHref(PATH, singleParams(raw, ["q", "status", "planId", "source"]), parseListPage(raw.page)), "ADMIN");
-  const { memberships, counts, page, pageCount, filters, plans, timeZone, now } = await listMemberships(raw);
+  const { counts, page, pageCount, filters, ...rest } = await listMemberships(raw);
+  const hrefFor = (target: number) => listHref(PATH, listParams(filters), target);
+  return { ...rest, counts, filters, pages: { page, pageCount, pageSize: LIST_PAGE_SIZE, total: counts[filters.status], hrefFor } };
+}
+
+type ListProps = { list: ReturnType<typeof loadMembershipsList> };
+
+export async function MembershipsPages({ list }: ListProps) {
+  return <ListPages {...(await list).pages} />;
+}
+
+/** The memberships by how they stand, with counts, narrowed by person, plan and source, with paging that keeps the filters. */
+export async function MembershipsList({ list }: ListProps) {
+  const { memberships, counts, pages, filters, plans, timeZone, now } = await list;
   const { query } = filters;
-  const total = counts[filters.status];
+  const { total } = pages;
 
   const hrefOf = (status: MembershipFilter) => listHref(PATH, listParams({ ...filters, status }));
   // Nothing is past due most of the time, so that filter shows only when it has something or is the chosen one.
@@ -197,7 +212,7 @@ export async function MembershipsList({ searchParams }: { searchParams: SearchPa
         />
       )}
 
-      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, listParams(filters), target)} />
+      <Pagination {...pages} />
     </PageParts>
   );
 }
