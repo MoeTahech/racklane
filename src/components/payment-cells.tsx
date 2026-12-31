@@ -20,7 +20,7 @@ export function PaymentAmountCell({ payment }: { payment: PaidAmount }) {
 export function PaymentNotes({ payment }: { payment: Pick<AdminPaymentListItem, "reference" | "recordedByName"> }) {
   return (
     <>
-      {payment.reference ? <p className="text-sm text-muted-foreground">Reference {payment.reference}</p> : null}
+      {payment.reference ? <p className="text-sm text-muted-foreground">Reference: {payment.reference}</p> : null}
       {payment.recordedByName ? <p className="text-sm text-muted-foreground">Recorded by {payment.recordedByName}</p> : null}
     </>
   );

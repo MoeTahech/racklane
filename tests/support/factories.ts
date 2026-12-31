@@ -120,6 +120,8 @@ export async function createMembership(
     createdById?: string | null;
     startsAt?: Date;
     currentPeriodEnd?: Date;
+    /** For an ended status; now by default. */
+    endedAt?: Date;
   } = {},
 ) {
   const source = overrides.source ?? "MANUAL";
@@ -136,7 +138,7 @@ export async function createMembership(
       startsAt,
       currentPeriodStart: startsAt,
       currentPeriodEnd: overrides.currentPeriodEnd ?? new Date(startsAt.getTime() + 30 * DAY_MS),
-      endedAt: ended ? new Date() : null,
+      endedAt: ended ? (overrides.endedAt ?? new Date()) : null,
       pastDueSince: status === "PAST_DUE" ? new Date() : null,
       createdAt: startsAt,
     },

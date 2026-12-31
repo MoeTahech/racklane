@@ -220,6 +220,28 @@ describe("admin payments receipt links", () => {
   });
 });
 
+describe("a membership that ended early", () => {
+  it("shows the days it ran, on its own page and among the member's earlier memberships", async () => {
+    session.user = userWithRole("ADMIN");
+    const member = await createUser({ name: "Early Ender" });
+    const membership = await createOwnedMembership(member, await createPlan({ name: "Basic" }), {
+      status: "CANCELLED",
+      startsAt: new Date("2026-01-03T08:00:00.000Z"),
+      currentPeriodEnd: new Date("2026-02-03T20:00:00.000Z"),
+      endedAt: new Date("2026-01-20T10:00:00.000Z"),
+    });
+
+    const page = textOf(renderMarkup(await membershipDetail(membership.id)));
+    expect(page).toContain("3 to 20 Jan 2026");
+    expect(page).not.toContain("3 Feb 2026");
+
+    const root = renderMarkup(await MemberDetailView({ params: Promise.resolve({ userId: member.id }) }));
+    const earlier = textOf(find(root, byAttr("aria-label", "Earlier memberships of Early Ender"))!);
+    expect(earlier).toContain("3 to 20 Jan 2026");
+    expect(earlier).not.toContain("until");
+  });
+});
+
 describe("admin membership receipt links", () => {
   it("links the membership's payment to its receipt", async () => {
     session.user = userWithRole("ADMIN");

@@ -15,7 +15,7 @@ import {
   freezeDayCount,
   freezeDaysText,
   membershipEndText,
-  periodText,
+  membershipPeriodText,
   pluralDays,
 } from "@/lib/memberships-ui/display";
 import { CREDIT_REASON_LABELS, FREEZE_CATEGORY_LABELS, MEMBER_ROLE_LABELS, MEMBERSHIP_SOURCE_LABELS } from "@/lib/memberships-ui/labels";
@@ -52,7 +52,7 @@ function Standing({ detail, now }: { detail: MembershipDetail; now: Date }) {
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-base">
       <MembershipStatusBadge status={m.status} />
-      <span>{periodText(m, timeZone, now)}</span>
+      <span>{membershipPeriodText(m, timeZone, now)}</span>
       {end ? <strong className="font-semibold text-foreground">{end}</strong> : null}
     </span>
   );

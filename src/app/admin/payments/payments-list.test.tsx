@@ -96,7 +96,7 @@ describe("PaymentsList", () => {
     const [row] = elements(find(root, byTag("tbody"))!);
     const [date, member, method, status, amount] = elements(row).map(textOf);
     expect(date).toBe("30 Dec 202610:00");
-    expect(member).toContain("Reference TX-42");
+    expect(member).toContain("Reference: TX-42");
     expect(member).toContain("Recorded by Rana Front");
     expect([method, status, amount]).toEqual(["Whish", "Paid", "$30"]);
     expect(findAll(row, byTag("a")).map((link) => link.attrs.href)).toEqual([

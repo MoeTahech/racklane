@@ -24,6 +24,7 @@ import {
   endsSoonText,
   lastPaymentFor,
   membershipEndText,
+  membershipPeriodText,
   membershipRowText,
   nearDayText,
   pastPeriodText,
@@ -1065,5 +1066,39 @@ describe("pastPeriodText", () => {
     expect(pastPeriodText({ ...entry, status: "EXPIRED", endedAt: period.currentPeriodEnd, ...period }, TZ, NOW)).toBe(
       periodText(period, TZ, NOW),
     );
+  });
+
+  it("shows only the days a cancelled membership ran, without a closing time", () => {
+    // Started 3 November, paid until 3 December 22:00.
+    const paid = { currentPeriodStart: new Date("2026-11-03T08:00:00.000Z"), currentPeriodEnd: new Date("2026-12-03T20:00:00.000Z"), endsAtClosing: false };
+    const cancelled = (endedAt: Date) => pastPeriodText({ ...entry, status: "CANCELLED", endedAt, ...paid }, TZ, NOW);
+    expect(cancelled(new Date("2026-11-20T10:00:00.000Z"))).toBe("3 to 20 Nov 2026");
+    expect(cancelled(NOW)).toBe("3 Nov to 2 Dec 2026");
+    // Local midnight belongs to the day before, as in membershipEndText.
+    expect(cancelled(new Date("2026-11-20T22:00:00.000Z"))).toBe("3 to 20 Nov 2026");
+    // On its last paid day, before closing: it didn't run until closing time.
+    expect(cancelled(new Date("2026-12-03T10:00:00.000Z"))).toBe("3 Nov to 3 Dec 2026");
+  });
+
+  it("shows one day for a membership cancelled on its first day", () => {
+    const paid = { currentPeriodStart: at(-HOUR), currentPeriodEnd: new Date("2027-01-02T20:00:00.000Z"), endsAtClosing: false };
+    expect(pastPeriodText({ ...entry, status: "CANCELLED", endedAt: NOW, ...paid }, TZ, NOW)).toBe("2 Dec 2026");
+  });
+
+  it("doesn't call a cancelled pass valid, today or later", () => {
+    const pass = { currentPeriodStart: at(-HOUR), currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z"), endsAtClosing: true };
+    const cancelled = { ...entry, status: "CANCELLED", endedAt: NOW, ...pass } as const;
+    expect(pastPeriodText(cancelled, TZ, NOW)).toBe("2 Dec 2026");
+    expect(pastPeriodText(cancelled, TZ, at(3 * DAY))).toBe("2 Dec 2026");
+    expect(pastPeriodText({ ...cancelled, status: "EXPIRED", endedAt: pass.currentPeriodEnd }, TZ, at(3 * DAY))).toBe(
+      "2 Dec 2026, until closing (22:00)",
+    );
+  });
+});
+
+describe("membershipPeriodText", () => {
+  it("is the period itself while the membership runs", () => {
+    const period = { currentPeriodStart: at(-DAY), currentPeriodEnd: new Date("2027-01-01T20:00:00.000Z"), endsAtClosing: false };
+    expect(membershipPeriodText({ status: "ACTIVE", endedAt: null, ...period }, TZ, NOW)).toBe("1 Dec 2026 to 1 Jan 2027, until 22:00");
   });
 });

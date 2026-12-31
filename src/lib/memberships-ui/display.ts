@@ -320,6 +320,11 @@ export function changePlanOptions(
 
 type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "currentPeriodEnd" | "accessUntil" | "frozenUntil">;
 
+/** The last local day of what ended: a partner's seat ends at the moment they left, a membership at its last day's end, which may be the next midnight. */
+function endedLastDay(status: RowEnd["status"], endedAt: Date, timeZone: string): LocalDate {
+  return status === "LEFT" ? localDateOf(endedAt, timeZone) : periodLastDay(endedAt, timeZone);
+}
+
 /**
  * A list row's end: its day, and what it means today. "Ended 12 days ago", "Back on 6 Jan 2027" while frozen, "Access until
  * 31 Dec 2026" while past due, else "54 days left", "Last day", or the closing time of a pass that is for today.
@@ -327,8 +332,7 @@ type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "curren
 export function membershipEndText(m: RowEnd, timeZone: string, now: Date): { day: string; detail: string | null } {
   const today = localDateOf(now, timeZone);
   if (m.endedAt) {
-    // A partner's seat ends at the moment they left, a membership at its last day's end, which may be the next midnight.
-    const lastDay = m.status === "LEFT" ? localDateOf(m.endedAt, timeZone) : periodLastDay(m.endedAt, timeZone);
+    const lastDay = endedLastDay(m.status, m.endedAt, timeZone);
     const ago = localDaysBetween(lastDay, today);
     const verb = m.status === "LEFT" ? "Left" : "Ended";
     return { day: formatLocalDate(lastDay), detail: ago <= 0 ? `${verb} today` : `${verb} ${pluralDays(ago)} ago` };
@@ -353,10 +357,23 @@ export function membershipRowText(m: RowEnd & { planName: string }, timeZone: st
 
 // ─── Past memberships ────────────────────────────────────────────────────────
 
-/** A former partner's own days ("26 Nov to 10 Dec 2026"), or the ended membership's period (`periodText`). */
+/**
+ * A membership's period, running or ended: `periodText`, unless it ended before the period did (cancelled, switched, voided).
+ * Then only the days it ran, without a closing time: "3 to 20 Dec 2026", or "31 Dec 2026" for one day.
+ */
+export function membershipPeriodText(
+  m: PeriodView & { status: MembershipStatus; endedAt: Date | null },
+  timeZone: string,
+  now: Date,
+): string {
+  if (m.endedAt === null || m.endedAt.getTime() >= m.currentPeriodEnd.getTime()) return periodText(m, timeZone, now);
+  return localDateRangeText(localDateOf(m.currentPeriodStart, timeZone), endedLastDay(m.status, m.endedAt, timeZone));
+}
+
+/** A former partner's own days ("26 Nov to 10 Dec 2026"), or the ended membership's (`membershipPeriodText`). */
 export function pastPeriodText(entry: PastMembership, timeZone: string, now: Date): string {
-  if (entry.status === "LEFT") return localDateRangeText(localDateOf(entry.joinedAt, timeZone), localDateOf(entry.endedAt, timeZone));
-  return periodText(entry, timeZone, now);
+  if (entry.status !== "LEFT") return membershipPeriodText(entry, timeZone, now);
+  return localDateRangeText(localDateOf(entry.joinedAt, timeZone), endedLastDay(entry.status, entry.endedAt, timeZone));
 }
 
 // ─── Payment periods ─────────────────────────────────────────────────────────

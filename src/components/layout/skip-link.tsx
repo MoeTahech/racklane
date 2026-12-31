@@ -35,7 +35,7 @@ export function SkipLink() {
       href={`#${MAIN_CONTENT_ID}`}
       data-slot="skip-link"
       onClick={focusVisibleMain}
-      className={cn(buttonVariants(), "fixed top-2 left-4 z-50 -translate-y-16 focus:translate-y-0")}
+      className={cn(buttonVariants(), "fixed top-2 left-4 z-50 -translate-y-16 focus:translate-y-0 print:hidden")}
     >
       Skip to content
     </a>

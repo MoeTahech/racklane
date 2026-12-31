@@ -293,7 +293,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   day they left, never the membership's dates, so nothing that happens to it later reaches them.
   `partnerLeftAt` tells such a seat from one that ended with the membership by the exact end
   `endMembership` writes, not by "earlier than" (a voided extension can end a membership before the
-  day a partner left). `pastPeriodText` (`display.ts`) shows the period.
+  day a partner left). `pastPeriodText` (`display.ts`) shows the period; for a membership that ended before its
+  period did, only the days it ran, without a closing time (`membershipPeriodText`, also the header of the admin's
+  membership page: never `periodText` for one that may have ended).
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
   `stat-tiles.tsx` and `manage-card.tsx`, which has a freeze card ("Need a break?", "On a break" while frozen, else
   "Freezes") and a partner card, each only when it has something to say; tiles stack below 22rem and from `lg`, beside
@@ -660,7 +662,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     visible `[data-print="receipt"]` (the `:not([style*="display: none"] …)` skips a receipt kept
     in a hidden `<Activity>`) and a named `@page receipt`; it also keeps the receipt's title size and small
     label without a sign. Another printable page gets its own `data-print` value there, never unscoped layout rules. The landing
-    page's `pinned` and `pinned-closed` variants apply only `@media not print`, so its story prints as a list.
+    page's `pinned` and `pinned-closed` variants apply only `@media not print`, so its story prints as a list. The admin
+    area's columns are `not-print:` too, since its menu isn't printed.
   - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons
     `size-11`/`size-10`) and nav links are `h-11`; a new interactive style adds its
     `pointer-coarse:` size (44 px aim, 24 px minimum).

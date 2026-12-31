@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
-import { byAttr, byTag, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
 import { accessOf, sessionUser } from "../../../tests/support/session-user";
 import AdminLayout from "./layout";
 import AdminMemberPage from "./members/[userId]/page";
@@ -118,5 +118,14 @@ describe("admin layout", () => {
     const root = await renderServerMarkup(inLayout(marker));
     expect(find(root, byAttr("aria-label", "Admin"))).toBeDefined();
     expect(find(root, byAttr("data-testid", "admin-child"))).toBeDefined();
+  });
+
+  it("has its columns on screen only, since the menu isn't printed", async () => {
+    session.user = userWithRole("ADMIN");
+    const root = await renderServerMarkup(inLayout(marker));
+    expect(classesOf(find(root, byAttr("aria-label", "Admin")))).toContain("print:hidden");
+    const columns = classesOf(find(root, (element) => "data-admin-area" in element.attrs)).filter((name) => name.includes("grid"));
+    expect(columns.length).toBeGreaterThan(0);
+    expect(columns.filter((name) => !name.startsWith("not-print:"))).toEqual([]);
   });
 });

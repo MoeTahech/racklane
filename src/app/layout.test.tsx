@@ -6,7 +6,7 @@ import { AthletePage } from "@/components/athlete-page";
 import { CenteredPage } from "@/components/centered-card";
 import { MAIN_CONTENT_ID } from "@/components/main";
 import { PageContainer } from "@/components/page-container";
-import { byAttr, byTag, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import Home from "./(landing)/page";
 import AdminMemberPage from "./admin/members/[userId]/page";
 import AdminMembersPage from "./admin/members/page";
@@ -52,6 +52,7 @@ describe("skip link", () => {
     expect(first.tag).toBe("a");
     expect(first.attrs.href).toBe(`#${MAIN_CONTENT_ID}`);
     expect(textOf(first)).toBe("Skip to content");
+    expect(classesOf(first)).toContain("print:hidden");
   });
 
   it.each(WRAPPERS)("%s renders the one focusable <main> it targets", (_name, element) => {
