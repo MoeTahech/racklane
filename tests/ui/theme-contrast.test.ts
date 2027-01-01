@@ -92,6 +92,13 @@ const PAIRS: [string, string, number][] = [
   ["primary", "pass-warm-2", NON_TEXT],
   ["primary", "pass-cold-2", NON_TEXT],
   ["pass-ice", "pass-cold-1", NON_TEXT],
+  // The light at the top of the pages, at the brightest pixel behind a text.
+  ["foreground", "glow-white", TEXT],
+  ["header-foreground", "glow-white", TEXT],
+  ["muted-foreground", "glow-text", TEXT],
+  ["header-muted", "glow-text", TEXT],
+  ["warning", "glow-text", TEXT],
+  ["link", "glow-link", TEXT],
   // Landing page. Large text (`primary` on the pass, titles over a photo) needs 3:1, like non-text.
   ["landing-foreground", "landing", TEXT],
   ["landing-foreground", "landing-surface", TEXT],

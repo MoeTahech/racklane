@@ -16,7 +16,7 @@ export function PageContainer({ width = "default", compact = false, children }: 
       data-compact={compact || undefined}
       className={cn(
         "mx-auto w-full flex-1 px-4",
-        compact ? "pt-3.5 pb-14" : "py-8 sm:py-10",
+        compact ? "pt-3.5 pb-14" : "pt-6.75 pb-8 sm:pt-8.75 sm:pb-10",
         width === "narrow" ? "max-w-2xl" : "max-w-5xl",
       )}
     >
