@@ -366,7 +366,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
   Class Trial, else send invite, else none, and every other action is outline or `secondary`; `changePlanOptions` for the member page's
   Change plan (owned manual recurring base only; the own plan is in the list, and it is empty when there is no other); `paymentHistoryLines`: recorder, reference, note,
-  void/refund who/when/why, admin pages only; `paidText` "$81 in cash"; `paymentRangeText`; `nearDayText`: "today", "yesterday", else "Friday 1 January"; `endsSoonText`); `audit-text.ts` (`auditEntryText`: an audit row
+  void/refund who/when/why, admin pages only; `paidText` "$81 in cash"; `paymentRangeText`; `nearDayText`: "today", "yesterday", else "Friday 1 January"; `endsSoonText`); `freeze-preview.ts` (`freezePreview`: what the freeze
+  form says about the chosen days before they are sent, on local dates; its new last day is the one `shiftPeriodEnd` gives, tested against it, and the
+  service still decides); `audit-text.ts` (`auditEntryText`: an audit row
   in words for the admin's history. A new membership audit action gets its words there; until then it shows as stored); `messages.ts` (typed `Record` per audience over
   every `MembershipErrorCode`, so a new code fails `tsc`); `forms.ts` (schemas shared by client
   and server, `ActionResult`); `use-membership-form.ts` (`useMembershipForm(action, schema)` for
@@ -567,7 +569,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `focusTitle` on a success view that replaces a form without a page load so focus moves to its
   heading),
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
-  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label),
+  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label; `InputField`'s `describedBy` is the id of a text elsewhere that describes the field too),
   `ChoiceField` (one of a few, as native radios that look like tiles), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or

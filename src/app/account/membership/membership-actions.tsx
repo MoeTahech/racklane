@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { z } from "zod";
 import { focusesResults, useActionResults, type RowAction } from "@/components/action-results";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -10,9 +10,13 @@ import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { FreezeCategory } from "@/generated/prisma/enums";
+import { pluralDays } from "@/lib/memberships-ui/display";
 import { freezeRequestFormSchema, inviteFormSchema } from "@/lib/memberships-ui/forms";
+import { dayAfterAnother, freezePreview, type FreezePreviewInput } from "@/lib/memberships-ui/freeze-preview";
 import { FREEZE_CATEGORY_LABELS, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import { useMembershipForm } from "@/lib/memberships-ui/use-membership-form";
+import { localDateSchema } from "@/lib/services/memberships/schemas";
+import { formatLocalDate, type LocalDate } from "@/lib/time";
 import {
   cancelFreezeAction,
   createInviteAction,
@@ -228,8 +232,41 @@ type FreezeRequestFields = {
   earliestStart: string;
   /** `earliestStart` for reading. */
   earliestLabel: string;
+  /** The last day the membership covers now. */
+  membershipLastDay: LocalDate;
   maxDays: number;
+  daysLeft: number;
 };
+
+const NO_DATES = { firstDay: "", lastDay: "" };
+
+/** A date field's value; null while it is empty or not a date. */
+function chosenDay(value: string): LocalDate | null {
+  return localDateSchema.safeParse(value).data ?? null;
+}
+
+function Strong({ children }: { children: string }) {
+  return <span className="font-semibold text-foreground">{children}</span>;
+}
+
+/** What the chosen dates do. It keeps the room of its longest text, two lines or three in a narrow panel, so the form never moves. */
+export function FreezePreviewLine({ id, ...input }: FreezePreviewInput & { id: string }) {
+  const { membershipLastDay, maxDays, daysLeft } = input;
+  const preview = freezePreview(input);
+  return (
+    <p id={id} role="status" className="min-h-[3lh] text-sm text-muted-foreground @min-[22rem]/side-panel:min-h-[2lh]">
+      {preview.kind === "no_dates" ? `Up to ${maxDays} days, both days included.` : <Strong>{`${pluralDays(preview.days)}.`}</Strong>}
+      {preview.kind === "over_days_left" ? ` You have ${daysLeft} freeze ${daysLeft === 1 ? "day" : "days"} left.` : null}
+      {preview.kind === "moves_end" ? (
+        <>
+          {" "}
+          If the gym approves, your membership ends <Strong>{formatLocalDate(preview.newLastDay)}</Strong>, not{" "}
+          {dayAfterAnother(membershipLastDay, preview.newLastDay)}.
+        </>
+      ) : null}
+    </p>
+  );
+}
 
 /**
  * "Request a freeze" opening the request form in its place. While open the form's submit carries the
@@ -249,7 +286,9 @@ export function FreezeRequestForm({
   membershipId,
   earliestStart,
   earliestLabel,
+  membershipLastDay,
   maxDays,
+  daysLeft,
   primary,
   onCancel,
   onPendingChange,
@@ -260,6 +299,9 @@ export function FreezeRequestForm({
     `freeze-request:${membershipId}`,
     "Requesting the freeze…",
   );
+  // The fields own their values; this is a copy for the line below them.
+  const [dates, setDates] = useState(NO_DATES);
+  const previewId = `freeze-preview-${membershipId}`;
 
   useEffect(() => {
     if (!onPendingChange) return;
@@ -268,10 +310,17 @@ export function FreezeRequestForm({
   }, [pending, onPendingChange]);
 
   return (
-    <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form
+      ref={formRef}
+      method="post"
+      noValidate
+      onSubmit={onSubmit}
+      onReset={() => setDates(NO_DATES)}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="membershipId" value={membershipId} />
-      {/* A mouse's small text needs less room than a finger's, so a laptop's panel has it and a phone's hasn't. */}
-      <div className="grid gap-3 @md/side-panel:grid-cols-2 pointer-fine:@min-[23rem]/side-panel:grid-cols-2">
+      {/* A mouse's small text (from `md` up) needs less room than a finger's: a full date fits from 362 px. */}
+      <div className="grid gap-3 @md/side-panel:grid-cols-2 md:pointer-fine:@min-[22.75rem]/side-panel:grid-cols-2">
         <InputField
           id={`freeze-first-${membershipId}`}
           name="firstDay"
@@ -280,6 +329,7 @@ export function FreezeRequestForm({
           hint={`From ${earliestLabel}.`}
           error={errors.firstDay}
           min={earliestStart}
+          onChange={({ target }) => setDates((current) => ({ ...current, firstDay: target.value }))}
           required
         />
         <InputField
@@ -287,12 +337,22 @@ export function FreezeRequestForm({
           name="lastDay"
           type="date"
           label="Last day"
-          hint={`Included. Whole days, up to ${maxDays}.`}
+          describedBy={previewId}
           error={errors.lastDay}
           min={earliestStart}
+          onChange={({ target }) => setDates((current) => ({ ...current, lastDay: target.value }))}
           required
         />
       </div>
+      <FreezePreviewLine
+        id={previewId}
+        firstDay={chosenDay(dates.firstDay)}
+        lastDay={chosenDay(dates.lastDay)}
+        earliestStart={localDateSchema.parse(earliestStart)}
+        membershipLastDay={membershipLastDay}
+        maxDays={maxDays}
+        daysLeft={daysLeft}
+      />
       <SelectField
         id={`freeze-category-${membershipId}`}
         name="category"
