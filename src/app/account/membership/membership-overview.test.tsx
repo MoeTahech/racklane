@@ -429,6 +429,7 @@ describe("FreezeRequestForm", () => {
     expect(first?.attrs.type).toBe("date");
     expect(last?.attrs.type).toBe("date");
     expect(first?.attrs.min).toBe("2026-12-04");
+    expect(textOf(root)).toContain("Earliest: 4 Dec 2026");
   });
 
   it("makes its Cancel a plain button, so it never submits the filled-in request", () => {

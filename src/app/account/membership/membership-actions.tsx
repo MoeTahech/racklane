@@ -326,7 +326,7 @@ export function FreezeRequestForm({
           name="firstDay"
           type="date"
           label="First day"
-          hint={`From ${earliestLabel}.`}
+          hint={`Earliest: ${earliestLabel}`}
           error={errors.firstDay}
           min={earliestStart}
           onChange={({ target }) => setDates((current) => ({ ...current, firstDay: target.value }))}
