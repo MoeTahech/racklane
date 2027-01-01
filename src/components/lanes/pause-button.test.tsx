@@ -1,10 +1,10 @@
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Ending } from "@/app/(landing)/ending";
+import { Opening } from "@/app/(landing)/opening";
 import { MOTION_QUERY } from "@/lib/motion";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
-import { Ending } from "./ending";
 import { isPaused, onPauseChange, setPaused } from "./frame-loop";
-import { Opening } from "./opening";
 import { PauseButton } from "./pause-button";
 
 /** Whether components read what the browser would see after hydration, instead of the server's snapshot. */

@@ -181,8 +181,9 @@ Small text in the footer: at least 8.16:1.
   test), `opening.tsx`, `opening-status.tsx`, `gym-panels.tsx`, `plans-section.tsx`,
   `plan-builder.tsx`, `plan-pass.tsx`, `membership-story.tsx` (with `story-steps.tsx`,
   `story-pin.ts` and `example-cards.tsx`), `ending.tsx`, `landing-footer.tsx`,
-  `light-lanes.tsx`, `frame-loop.ts`, `pause-button.tsx`, `landing-motion.tsx`, `photos/` (with `SOURCES.md`),
-  `opengraph-image.*`.
+  `landing-motion.tsx`, `photos/` (with `SOURCES.md`), `opengraph-image.*`.
+- The lanes (`lanes.ts`, `light-lanes.tsx`, `frame-loop.ts`, `pause-button.tsx`) were written here too and moved to
+  `src/components/lanes/` for the membership card (PR 6 of `docs/plans/tighter-pages.md`).
 - New shared: `src/components/{display-title,segmented-control}.tsx`,
   `src/components/layout/header-look.tsx`, `src/lib/opening-hours.ts`,
   `src/lib/memberships-ui/plan-builder.ts`, `src/lib/services/memberships/public-offer.ts`.
