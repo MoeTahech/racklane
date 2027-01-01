@@ -5,7 +5,7 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import type { MethodTotals, PaymentTotals } from "@/lib/services/memberships/queries";
 import { cn } from "@/lib/utils";
-import { StatValue } from "./stat-tile";
+import { StatValue } from "./stat-value";
 import { TextLink } from "./text-link";
 
 /** A colour belongs to the method, never to how much it kept. */

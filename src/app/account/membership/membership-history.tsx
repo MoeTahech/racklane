@@ -1,71 +1,83 @@
 import { DataTable } from "@/components/data-table";
+import { LinkedSection } from "@/components/linked-section";
 import { SectionHeader } from "@/components/page-header";
 import { ReceiptLink } from "@/components/receipt-link";
-import { MembershipStatusBadge, PaymentStatusBadge } from "@/components/status-badge";
+import { MembershipStatusBadge, PaymentStatusBadge, paymentStatusLabel } from "@/components/status-badge";
 import { formatDay, pastPeriodText, paymentCoversText, receiptLinkContext } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import type { MyPayment, PastMembership } from "@/lib/services/memberships/queries";
 import { hasReceipt } from "@/lib/services/memberships/rules";
 
+const DETAIL = "text-sm text-muted-foreground";
+
+type CellProps = { payment: MyPayment; timeZone: string };
+
+function coversText({ payment: { periodStart, periodEnd, membershipPeriodStart }, timeZone }: CellProps): string | null {
+  return periodStart && periodEnd ? `Covers ${paymentCoversText({ periodStart, periodEnd }, membershipPeriodStart, timeZone)}` : null;
+}
+
+/** What was paid for and how. While stacked it also says the days it covers, and the status unless it is simply paid. */
+function PaymentCell({ payment, timeZone }: CellProps) {
+  const { planName, method, paidAt, amountRefundedCents, currency, status } = payment;
+  const covers = coversText({ payment, timeZone });
+  return (
+    <div className="flex flex-col items-start gap-0.25 leading-snug">
+      <p className="font-semibold">{planName ?? "Membership"}</p>
+      <p className={DETAIL}>
+        {PAYMENT_METHOD_LABELS[method]}, {paidAt ? formatDay(paidAt, timeZone) : "not paid"}
+        {amountRefundedCents > 0 ? `, ${formatMoney(amountRefundedCents, currency)} refunded` : null}
+      </p>
+      {covers ? <p className={`${DETAIL} @2xl/data-table:hidden`}>{covers}</p> : null}
+      <div className="@2xl/data-table:hidden">
+        {status === "SUCCEEDED" ? <span className="sr-only">{paymentStatusLabel(status)}</span> : <PaymentStatusBadge status={status} />}
+      </div>
+    </div>
+  );
+}
+
+/** The amount and the receipt, one below the other while stacked. */
+function AmountCell({ payment, timeZone }: CellProps) {
+  return (
+    <div className="flex flex-col items-end gap-0.5 @2xl/data-table:flex-row @2xl/data-table:items-center @2xl/data-table:gap-5">
+      <p className="font-semibold">{formatMoney(payment.amountCents, payment.currency)}</p>
+      <div className="@2xl/data-table:w-14 @2xl/data-table:text-right">
+        {hasReceipt(payment) ? <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone)} /> : null}
+      </div>
+    </div>
+  );
+}
+
 export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPayment[]; timeZone: string }) {
   if (payments.length === 0) return null;
   return (
-    <section id="payments">
+    <LinkedSection id="payments">
       <SectionHeader title="Payments" />
       <DataTable
         label="Your payments"
+        look="rows"
+        headless
         rows={payments}
         rowKey={(payment) => payment.id}
         columns={[
-          {
-            id: "paid",
-            header: "Paid",
-            cell: (payment) => (payment.paidAt ? formatDay(payment.paidAt, timeZone) : "—"),
-          },
-          {
-            id: "plan",
-            header: "Plan",
-            grow: true,
-            cell: (payment) => (
-              <>
-                <p className="font-medium">{payment.planName ?? "—"}</p>
-                <p className="text-muted-foreground">{PAYMENT_METHOD_LABELS[payment.method]}</p>
-              </>
-            ),
-          },
-          {
-            id: "amount",
-            header: "Amount",
-            cell: (payment) => (
-              <>
-                <p>{formatMoney(payment.amountCents, payment.currency)}</p>
-                {payment.amountRefundedCents > 0 ? (
-                  <p className="text-muted-foreground">Refunded {formatMoney(payment.amountRefundedCents, payment.currency)}</p>
-                ) : null}
-              </>
-            ),
-          },
-          { id: "status", header: "Status", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
+          { id: "payment", header: "Payment", grow: true, cell: (payment) => <PaymentCell payment={payment} timeZone={timeZone} /> },
           {
             id: "covers",
             header: "Covers",
-            cell: (payment) =>
-              payment.periodStart && payment.periodEnd
-                ? paymentCoversText({ periodStart: payment.periodStart, periodEnd: payment.periodEnd }, payment.membershipPeriodStart, timeZone)
-                : null,
+            stacked: "hidden",
+            cell: (payment) => <span className={DETAIL}>{coversText({ payment, timeZone })}</span>,
           },
+          { id: "status", header: "Status", stacked: "hidden", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
           {
-            id: "receipt",
-            header: "Receipt",
-            hideHeader: true,
+            id: "amount",
+            header: "Amount and receipt",
             align: "end",
-            cell: (payment) =>
-              hasReceipt(payment) ? <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone)} /> : null,
+            stacked: "end",
+            cell: (payment) => <AmountCell payment={payment} timeZone={timeZone} />,
           },
         ]}
       />
-    </section>
+    </LinkedSection>
   );
 }
 
@@ -76,22 +88,29 @@ export function PastMemberships({ memberships, timeZone, now }: { memberships: r
       <SectionHeader title="Past memberships" />
       <DataTable
         label="Your past memberships"
+        look="rows"
+        headless
         rows={memberships}
         rowKey={(membership) => membership.id}
         columns={[
           {
-            id: "plan",
-            header: "Plan",
+            id: "membership",
+            header: "Membership",
             grow: true,
-            cell: (membership) => <p className="font-medium">{membership.planName}</p>,
+            cell: (membership) => (
+              <div className="leading-snug">
+                <p className="font-semibold">{membership.planName}</p>
+                <p className={DETAIL}>{pastPeriodText(membership, timeZone, now)}</p>
+              </div>
+            ),
           },
-          { id: "status", header: "Status", cell: (membership) => <MembershipStatusBadge status={membership.status} /> },
           {
-            id: "ended",
-            header: "Ended",
-            cell: (membership) => (membership.endedAt ? formatDay(membership.endedAt, timeZone) : "—"),
+            id: "status",
+            header: "Status",
+            align: "end",
+            stacked: "end",
+            cell: (membership) => <MembershipStatusBadge status={membership.status} />,
           },
-          { id: "period", header: "Period", cell: (membership) => pastPeriodText(membership, timeZone, now) },
         ]}
       />
     </section>

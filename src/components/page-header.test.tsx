@@ -28,12 +28,10 @@ describe("PageHeader", () => {
     expect(classesOf(comma)).toContain("sr-only");
   });
 
-  it("has a larger size, smaller for a long name, with the eyebrow in the source's case", () => {
-    const heading = (title: string) => find(renderMarkup(<PageHeader eyebrow="Your membership" title={title} size="lg" />), byTag("h1"));
-    expect(classesOf(heading("Premium 3 months"))).toEqual(expect.arrayContaining(["text-[2.75rem]", "lg:text-7xl"]));
-    expect(classesOf(heading("Couples Premium Yearly"))).toEqual(expect.arrayContaining(["text-4xl", "lg:text-[3.5rem]"]));
-    expect(classesOf(heading("Couples Premium Yearly"))).not.toContain("lg:text-7xl");
-    expect(classesOf(find(heading("Basic")!, byTag("span")))).toEqual(expect.arrayContaining(["normal-case", "text-link"]));
+  it("keeps the eyebrow in the source's case on a compact page only", () => {
+    const eyebrow = classesOf(find(renderMarkup(<PageHeader eyebrow="Your membership" title="Basic" />), byTag("span")));
+    expect(eyebrow).toContain("compact:normal-case");
+    expect(eyebrow).not.toContain("normal-case");
   });
 
   it("has no span in the h1 without an eyebrow", () => {
@@ -65,7 +63,7 @@ describe("PageHeader", () => {
     expect(textOf(find(root, byTag("p"))!)).toBe("Thursday 31 December");
   });
 
-  it("is smaller in the admin area only", () => {
+  it("is smaller on compact pages only", () => {
     expect(classesOf(find(renderMarkup(<PageHeader title="Members" />), byTag("h1")))).toEqual(
       expect.arrayContaining(["compact:text-[2.125rem]", "compact:md:text-[2.5rem]"]),
     );

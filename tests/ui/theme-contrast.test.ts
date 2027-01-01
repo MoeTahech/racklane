@@ -86,7 +86,7 @@ const PAIRS: [string, string, number][] = [
   ["foreground", "pass-cold-1", TEXT],
   ["pass-muted", "pass-warm-1", TEXT],
   ["pass-muted", "pass-cold-1", TEXT],
-  // The bar's ticks, which run from the dark side of the card to its middle.
+  // The bar's ticks, which run from the dark side of the card to its middle, and the large figure of a frozen card.
   ["primary", "pass-warm-2", NON_TEXT],
   ["primary", "pass-cold-2", NON_TEXT],
   ["pass-ice", "pass-cold-1", NON_TEXT],
@@ -128,6 +128,7 @@ const PRINTED_TEXT = [
   "warning",
   "info",
   "pass-muted",
+  "pass-ice",
   ...["good", "ice", "problem", "waiting", "over", "refunded"].map((look) => `status-${look}-foreground`),
 ];
 

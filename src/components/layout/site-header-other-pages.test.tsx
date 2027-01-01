@@ -31,11 +31,11 @@ afterEach(() => {
 const user = (role: SessionUser["role"]) =>
   sessionUser({ id: "u1", name: "Sami Khan", email: "sami@example.test", ...accessOf(role) });
 
-/** Without the admin area's sizes, which match nothing outside `[data-compact]`, and the header is never in there. */
+/** Without what matches only inside `[data-compact]` or `[data-admin-area]`: the header is never in either. */
 const withoutCompact = (classes: string) =>
   classes
     .split(" ")
-    .filter((name) => !/^compact(-row)?:/.test(name))
+    .filter((name) => !/^(compact(-row)?|in-data-admin-area):/.test(name))
     .join(" ");
 
 /**

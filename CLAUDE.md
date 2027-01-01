@@ -216,7 +216,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   - Public offer: `src/lib/services/memberships/public-offer.ts`, the one read model without a user check: no
     arguments, no user data, `"use cache: remote"` for hours. A future plan or hours editor calls
     `updateTag(PUBLIC_OFFER_TAG)`.
-  - `src/lib/memberships-ui/plan-builder.ts` (choices, monthly price, savings) and `src/lib/opening-hours.ts`
+  - `src/lib/memberships-ui/plan-builder.ts` (choices, monthly price, savings; `planGroups` and `lowestMonthPrice` are for My membership) and `src/lib/opening-hours.ts`
     (`openingStatus`, `openingHoursLines`) are pure and client-safe.
   - `HeaderLook` (`src/components/layout/header-look.tsx`) renders a marker in the header only on `/`; `globals.css`
     styles the header by it, so other pages keep their markup.
@@ -308,12 +308,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   day a partner left). `pastPeriodText` (`display.ts`) shows the period; for a membership that ended before its
   period did, only the days it ran, without a closing time (`membershipPeriodText`, also the header of the admin's
   membership page: never `periodText` for one that may have ended).
-- Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
-  `stat-tiles.tsx` and `manage-card.tsx`, which has a freeze card ("Need a break?", "On a break" while frozen, else
-  "Freezes") and a partner card, each only when it has something to say; tiles stack below 22rem and from `lg`, beside
-  the period card; `FreezeRequestDisclosure` in `membership-actions.tsx` opens the freeze form) and admin `/admin/today`
+- Membership pages: member `/account/membership` (`membership-overview.tsx` puts `period-card.tsx`, or that there is no membership, beside
+  `membership-panel.tsx`: one `SidePanel` with a freeze part ("Need a break?", "On a break" while frozen, else "Freezes"), a partner part and a
+  line per add-on and trial, each only when it has something to say, and no panel at all when `hasPanel` is false; `FreezeRequestDisclosure` in
+  `membership-actions.tsx` opens the freeze form in the panel. Below: the payments, then Change plan and Past freezes folded (`Fold`), then past
+  memberships. Without a base membership the plans stand open under "Join at the front desk"). `/account` is `MembershipRows` and `SecurityRows`.
+  Admin: `/admin/today`
   (`ADMIN_HOME`, the start; the only list of freeze requests, `?freezes=all` for all of them), `/admin/members[/[userId]]`,
-  `/admin/memberships[/[id]]`, `/admin/payments`. Each part of Today is its own component in its own `<Suspense>`, checks the admin itself
+  `/admin/memberships[/[id]]`, `/admin/payments`.
+  Each part of Today is its own component in its own `<Suspense>`, checks the admin itself
   and loads through `loadOrNull(message, load)` (`src/lib/load-or-null.ts`: null and one log line on a failure, null without one on an
   auth error, Next's own errors go on), so one failed part never breaks the page; a new part does the same. With `?q=` Today shows `FindMember`'s results in place
   of its lists, as `MembersTable` (`members/members-table.tsx`), the members list's own table. A page's data component sits in a sibling file
@@ -358,10 +361,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   on monthly plans only, since longer plans name their period); `periodProgress` (union `pass` | `period`: Day X of
   Y in local days, days left, end parts via `periodEndParts`, the progress bar's value text, and `freezeNote`, whose
   `frozen` kind also has the days added, the freeze's dates and the day the membership starts again: the blue card and
-  "On a break" follow it), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
+  "On a break" follow it), `lastPayment`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)"), `groupFreezes` (running, open, past: each freeze has one
+  place on the member page), `addOnLines` and `membershipLineText` (an add-on's or membership's line on My membership and Account);
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
-  Class Trial, else send invite, else none, and every other action is outline; `changePlanOptions` for the member page's
-  change-plan hint (owned manual recurring base only); `paymentHistoryLines`: recorder, reference, note,
+  Class Trial, else send invite, else none, and every other action is outline or `secondary`; `changePlanOptions` for the member page's
+  Change plan (owned manual recurring base only; the own plan is in the list, and it is empty when there is no other); `paymentHistoryLines`: recorder, reference, note,
   void/refund who/when/why, admin pages only; `paidText` "$81 in cash"; `paymentRangeText`; `nearDayText`: "today", "yesterday", else "Friday 1 January"; `endsSoonText`); `audit-text.ts` (`auditEntryText`: an audit row
   in words for the admin's history. A new membership audit action gets its words there; until then it shows as stored); `messages.ts` (typed `Record` per audience over
   every `MembershipErrorCode`, so a new code fails `tsc`); `forms.ts` (schemas shared by client
@@ -530,7 +534,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   The `short:` variant is a window below 500 px high.
   **The admin area is compact** (`data-compact` on `AdminArea`): the shared components carry its smaller sizes as `compact:` classes (`compact-row:`
   for buttons and fields in a list row or a filter form), so other pages keep theirs. Heights of controls are `compact:pointer-fine:`, so touch
-  sizes stay; a size that has a `md:` twin needs a `compact:md:` one too. Dialogs, panels and menus are portals, outside it. Admin pages
+  sizes stay; a size that has a `md:` twin needs a `compact:md:` one too. Dialogs, panels and menus are portals, outside it. My membership and
+  Account use the same sizes (`PageContainer`'s `compact`); what only the admin area may have goes by `in-data-admin-area:`. Admin pages
   space their parts with `PageParts`, `PageSections`, `PageColumns` (`wideAside` for a column that holds lists) and `ListWithPanel` (a list with a
   panel on its right, above it where the list would get too narrow and on paper; a link in place of its rows is a `ListLink`, which moves the focus
   to the list's place before it goes away; `page-parts.tsx`), never with own gaps. A container's upper limit
@@ -542,9 +547,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
-  `CardTitle`, `CardTitleHeading`, the title of a `FormDialog` panel or a `DataTable` group and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
+  `CardTitle`, `CardTitleHeading`, the title of a `FormDialog` panel, a `DataTable` group or a `Fold`, `ProfileHeader` and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
   page only, as are the `landing-*` tokens and the `Badge` variants `landing-*`. `display-figure` is the same font without
-  the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
+  the uppercase, for figures that aren't headings, only through `StatValue` and the largest `InitialsAvatar`. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
   (`rounded-full`) and every variant keeps `border border-transparent`. Their focus indicator is
   an offset outline (`focus-visible:outline-2 outline-solid outline-offset-2 outline-ring`), never
@@ -616,19 +621,19 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. Tests that need
   the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`). `OpenedFormDialog` is the same dialog without its own button, for one a
   `RowMenu` opens (the "…" button of a row, on `ui/dropdown-menu.tsx`): it takes `open`, `onOpenChange` and the `opener` that gets the focus back (`UserActions` on the Users page);
-  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `count`, words made with `countText` ("5 people") in a `CountChip`, and `waiting`, which makes it orange because the admin has to act; `PageHeader` takes `note` (a fact beside the title, e.g. the date), puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name), `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
-  `lg` (more room, 24 px title: member pages) and `tile`; membership page
+  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `count`, words made with `countText` ("5 people") in a `CountChip`, and `waiting`, which makes it orange because the admin has to act; `PageHeader` takes `note` (a fact beside the title, e.g. the date), puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name) and `eyebrow` (inside the h1); `Card` sizes `sm` and
+  `lg` (more room, 24 px title: member pages); membership and account page
   pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
-  Text on it is `foreground` or `pass-muted`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
-  which axe can't check over a picture: measure again after changing either), `StatTile`/`StatValue` (`sub` takes an array for
-  several lines, each its own paragraph so
-  they aren't read as one sentence), `ProgressBar` (ARIA progressbar, text always shown beside it,
-  transparent borders for forced colours; `tone="over"` is grey; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
-  `StatusPanel` (muted inset panel for an open freeze), `LeadRow` (a title and text with their buttons beside them) and
+  Text on it is `foreground`, `pass-muted` or `pass-ice`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
+  which axe can't check over a picture: measure again after changing either), `StatValue` (a figure; `stat-value.tsx`), `ProgressBar` (ARIA progressbar, text always shown beside it,
+  transparent borders for forced colours; `tone` `over` is grey, `ice` blue; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
+  `SidePanel` with `SidePanelPart`, `SidePanelLines` and `SidePanelLine` (one card of things to do beside the page's main one), `Fold` (a section that
+  starts closed: native `<details>`, so it opens before the script has loaded; its `note` says what is inside, and on paper it is open), `PlanGroups` (the front
+  desk's plans from `planGroups`), `DateTiles` (two calendar pages, for the eye only), `LinkedSection` (a streamed `<section>` that a link with `#id` from another page
+  scrolls to), `LinkRows`/`LinkRow` (rows of different things, a whole row as the link), `ProfileHeader`, `StatusPanel` (muted inset panel: the receipt's notice) and
   `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
   `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
-  the trigger and `close` while the panel's action is in flight; `openVariant`; `actions`
-  beside the trigger, `lead` before them; known gap: without JavaScript the freeze form can't be opened); plus
+  the trigger and `close` while the panel's action is in flight; `openVariant`; `data-expanded` while open; known gap: without JavaScript the freeze form can't be opened); plus
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
   fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role

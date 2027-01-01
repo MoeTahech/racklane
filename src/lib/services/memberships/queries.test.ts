@@ -245,12 +245,23 @@ describe("getMyMemberships", () => {
     await approveFreeze({ actorId: admin.id, freezeId: requested.freezeId });
     const partnerView = (await getMyMemberships()).current[0];
     expect(partnerView.freezes).toEqual([
-      { id: requested.freezeId, status: "APPROVED", startsAt: DEC_4, endsAt: requested.endsAt, category: null, reason: null },
+      {
+        id: requested.freezeId,
+        status: "APPROVED",
+        startsAt: DEC_4,
+        endsAt: requested.endsAt,
+        category: null,
+        reason: null,
+        requestedAt: null,
+      },
     ]);
     expect(JSON.stringify(partnerView)).not.toContain("TRAVEL");
 
     signInAs(owner);
-    expect((await getMyMemberships()).current[0].freezes).toEqual([expect.objectContaining({ id: requested.freezeId, category: "TRAVEL" })]);
+    const { createdAt } = await db.membershipFreeze.findUniqueOrThrow({ where: { id: requested.freezeId } });
+    expect((await getMyMemberships()).current[0].freezes).toEqual([
+      expect.objectContaining({ id: requested.freezeId, category: "TRAVEL", requestedAt: createdAt }),
+    ]);
   });
 
   it("lists a membership under past once the person's seat on it has ended", async () => {

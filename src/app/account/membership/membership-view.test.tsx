@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { ActionResultsProvider } from "@/components/action-results";
 import type { TrialKind } from "@/generated/prisma/client";
-import type { JoinablePlan, MyMembership, MyMembershipsView, PlanSummary } from "@/lib/services/memberships/queries";
+import type {
+  JoinablePlan,
+  MyFreeze,
+  MyMembership,
+  MyMembershipsView,
+  MyPayment,
+  PastMembership,
+  PlanSummary,
+} from "@/lib/services/memberships/queries";
 import type { TrialEligibility } from "@/lib/services/memberships/trials";
 import { startOfZonedDay } from "@/lib/time";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../../tests/support/markup";
-import { ChangePlanHint, MembershipContent, TrialCards, trialCopy } from "./membership-view";
+import { trialCopy } from "./membership-panel";
+import { ChangePlan, MembershipContent } from "./membership-view";
 
 vi.mock("next/navigation", async (importOriginal) => (await import("../../../../tests/support/navigation")).withTestRouter(importOriginal));
 
@@ -96,10 +104,16 @@ describe("MembershipContent without a membership", () => {
     expect(title?.attrs).toMatchObject({ role: "heading", "aria-level": "2" });
   });
 
-  it("lists the front desk's monthly plans per month", () => {
+  it("lists the front desk's plans in groups, open", () => {
     const view: MyMembershipsView = { timeZone: TZ, current: [], past: [], payments: [] };
     const root = renderMarkup(<MembershipContent view={view} memberName="Dana Haddad" trials={NO_TRIALS} plans={[BASIC]} now={NOW} />);
-    expect(findAll(root, byTag("li")).map(textOf)).toEqual(["Basic$30/month"]);
+    expect(findAll(root, byTag("li")).map(textOf)).toEqual(["1 month$30"]);
+    expect(find(root, byTag("details"))).toBeUndefined();
+    expect(textOf(root)).toContain("Visit the front desk to join. They'll set up your membership there.");
+  });
+
+  it("says so when no plan is on offer", () => {
+    expect(textOf(renderContent([]))).toContain("No plans on offer right nowAsk at the front desk about joining.");
   });
 });
 
@@ -123,31 +137,96 @@ describe("MembershipContent primary action", () => {
 describe("trialCopy for the Gym Trial", () => {
   it("names the closing time", () => {
     const { summary, dialog } = trialCopy("GYM", eligible(CLOSING_21), TZ);
-    expect(summary).toBe("Train today, free. Valid today until closing (21:00); it can be used once.");
+    expect(summary).toBe("Train today, free, until closing (21:00)");
     expect(dialog?.description).toBe("It's valid today until closing (21:00) and can be used once.");
   });
 
   it("says until the end of the day when closing is at midnight, not 00:00", () => {
     const { summary, dialog } = trialCopy("GYM", eligible(MIDNIGHT), TZ);
-    expect(summary).toBe("Train today, free. Valid today until the end of the day; it can be used once.");
+    expect(summary).toBe("Train today, free, until the end of the day");
     expect(dialog?.description).toBe("It's valid today until the end of the day and can be used once.");
     expect(`${summary} ${dialog?.description}`).not.toContain("00:00");
   });
 });
 
-describe("TrialCards", () => {
-  it("shows the end of the day on the Gym Trial card when closing is at midnight", () => {
-    const root = renderMarkup(
-      <ActionResultsProvider>
-        <TrialCards offers={[{ kind: "GYM", eligibility: eligible(MIDNIGHT) }]} timeZone={TZ} primary="start_trial:GYM" />
-      </ActionResultsProvider>,
-    );
-    expect(textOf(root)).toContain("Valid today until the end of the day");
-    expect(textOf(root)).not.toContain("00:00");
+describe("MembershipContent trials", () => {
+  const lines = (trials: Record<TrialKind, TrialEligibility>) => findAll(renderContent([], trials), byAttr("data-slot", "side-panel-line"));
+
+  it("shows the end of the day for the Gym Trial when closing is at midnight", () => {
+    const [line] = lines({ ...NO_TRIALS, GYM: eligible(MIDNIGHT) });
+    expect(textOf(line)).toBe("Gym TrialTrain today, free, until the end of the dayStart Gym Trial");
+  });
+
+  it("explains a trial that can't start now, without a button, and hides one that isn't on offer", () => {
+    const shown = lines({ GYM: { eligible: false, reason: "CLOSED_FOR_TODAY" }, CLASS: { eligible: false, reason: "EMAIL_NOT_VERIFIED" } });
+    expect(shown.map(textOf)).toEqual([
+      "Gym TrialThe gym is closed for the rest of today, so your Gym Trial can't start now. Try again on a day it's open.",
+      "Class TrialVerify your email address to start your Class Trial. We emailed you a link.",
+    ]);
+    expect(shown.flatMap((line) => findAll(line, byTag("button")))).toEqual([]);
+    expect(lines(NO_TRIALS)).toEqual([]);
   });
 });
 
-describe("ChangePlanHint", () => {
+describe("MembershipContent order", () => {
+  const payment: MyPayment = {
+    id: "payment-1",
+    membershipId: BASE.id,
+    planName: PLAN.name,
+    method: "CASH",
+    status: "SUCCEEDED",
+    amountCents: 13500,
+    amountRefundedCents: 0,
+    currency: "USD",
+    periodStart: BASE.currentPeriodStart,
+    periodEnd: BASE.currentPeriodEnd,
+    paidAt: BASE.currentPeriodStart,
+    membershipPeriodStart: BASE.currentPeriodStart,
+  };
+  const freeze: MyFreeze = {
+    id: "freeze-1",
+    status: "CANCELLED",
+    startsAt: startOfZonedDay({ year: 2026, month: 11, day: 10 }, TZ),
+    endsAt: startOfZonedDay({ year: 2026, month: 11, day: 17 }, TZ),
+    category: "TRAVEL",
+    reason: null,
+    requestedAt: BASE.currentPeriodStart,
+  };
+  const past: PastMembership = { id: "past", planName: "Couples", status: "LEFT", joinedAt: new Date(NOW.getTime() - 90 * DAY), endedAt: new Date(NOW.getTime() - 60 * DAY) };
+  const plans: JoinablePlan[] = [
+    { ...PLAN, description: null },
+    { ...PLAN, id: "basic", name: "Basic", classAccess: "NONE", intervalMonths: 1, priceCents: 3000, description: null },
+  ];
+  const render = (current: MyMembership[]) =>
+    renderMarkup(
+      <MembershipContent
+        view={{ timeZone: TZ, current, past: [past], payments: [payment] }}
+        memberName="Dana Haddad"
+        trials={NO_TRIALS}
+        plans={plans}
+        now={NOW}
+      />,
+    );
+  const headings = (root: ReturnType<typeof render>) =>
+    findAll(root, (el) => el.tag === "h2" || el.attrs["aria-level"] === "2").map(textOf);
+
+  it("has what can be done first, then the payments, the folded sections and the earlier memberships", () => {
+    const root = render([{ ...BASE, freezes: [freeze] }]);
+    expect(headings(root)).toEqual(["Need a break?", "Payments", "Change plan", "Past freezes", "Past memberships"]);
+    expect(findAll(root, byTag("details")).map((fold) => fold.attrs.open)).toEqual([undefined, undefined]);
+  });
+
+  it("offers joining in place of changing the plan without a membership", () => {
+    expect(headings(render([]))).toEqual(["No current membership", "Join at the front desk", "Payments", "Past memberships"]);
+  });
+
+  it("offers no change of plan to a partner", () => {
+    const partner: MyMembership = { ...BASE, seat: { ...BASE.seat, role: "PARTNER" }, freezeRequest: null, freezeDays: null };
+    expect(headings(render([partner]))).not.toContain("Change plan");
+  });
+});
+
+describe("ChangePlan", () => {
   const plan = (overrides: Partial<JoinablePlan>): JoinablePlan => ({
     id: "premium",
     name: "Premium",
@@ -167,29 +246,22 @@ describe("ChangePlanHint", () => {
     ...overrides,
   });
 
-  it("lists the plans with their prices and says to change at the front desk without a refund", () => {
-    const root = renderMarkup(
-      <ChangePlanHint plans={[plan({}), plan({ id: "couples", name: "Couples Basic", priceCents: 6000, description: "Two people" })]} />,
-    );
-    expect(textOf(findAll(root, byTag("h2"))[0])).toBe("Change plan");
-    expect(textOf(root)).toContain("To change plan, visit the front desk. Days left on your current plan aren't refunded.");
+  const quarterly = plan({ id: "quarterly", name: "Premium 3 months", intervalMonths: 3, priceCents: 12000 });
 
-    const items = findAll(root, byTag("li")).map(textOf);
-    expect(items).toHaveLength(2);
-    expect(items[0]).toContain("Premium");
-    expect(items[0]).toContain("$45/month");
-    expect(items[1]).toContain("Couples Basic");
-    expect(items[1]).toContain("$60/month");
-    expect(items[1]).toContain("Two people");
+  it("is folded, with the lowest price of the other plans beside its title", () => {
+    const own = plan({ id: "old", name: "Old Basic", classAccess: "NONE", priceCents: 2000 });
+    const root = renderMarkup(<ChangePlan plans={[plan({}), quarterly, own]} yourPlanId="old" />);
+    expect(find(root, byTag("details"))?.attrs.open).toBeUndefined();
+    expect(textOf(find(root, byTag("summary"))!)).toBe("Change planAt the front desk, from $45 a month");
   });
 
-  it("shows a longer plan's bare price, since its name carries the period", () => {
-    const items = findAll(renderMarkup(<ChangePlanHint plans={[plan({ name: "Premium 3 months", intervalMonths: 3, priceCents: 13500 })]} />), byTag("li"));
-    expect(textOf(items[0])).toContain("$135");
-    expect(textOf(items[0])).not.toContain("/month");
+  it("lists the plans with their prices, the member's own marked, and says to change at the front desk without a refund", () => {
+    const root = renderMarkup(<ChangePlan plans={[plan({}), quarterly]} yourPlanId="premium" />);
+    expect(textOf(root)).toContain("To change plan, visit the front desk. Days left on your current plan aren't refunded.");
+    expect(findAll(root, byTag("li")).map(textOf)).toEqual(["1 monthYour plan$45", "3 months$120$40 a month"]);
   });
 
   it("renders nothing when there are no plans to change to", () => {
-    expect(textOf(renderMarkup(<ChangePlanHint plans={[]} />))).toBe("");
+    expect(textOf(renderMarkup(<ChangePlan plans={[]} yourPlanId="premium" />))).toBe("");
   });
 });

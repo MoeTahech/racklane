@@ -2,8 +2,6 @@
 
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { LeadRow } from "./lead-row";
-import { cn } from "@/lib/utils";
 
 const FIRST_FIELD = "input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)";
 
@@ -28,10 +26,6 @@ type DisclosureProps = Pick<ComponentProps<typeof Button>, "variant" | "size"> &
   defaultOpen?: boolean;
   /** The trigger's variant while the panel is open; `variant` when not given. */
   openVariant?: ButtonVariant;
-  /** Other buttons that sit beside the trigger, so the opened panel still starts on its own line below them. */
-  actions?: ReactNode;
-  /** What the trigger is about, before it: beside the buttons where there is room, else above them. */
-  lead?: ReactNode;
 };
 
 function RenderPanel({ render, ...panel }: DisclosurePanel & { render: (panel: DisclosurePanel) => ReactNode }) {
@@ -52,8 +46,6 @@ export function Disclosure({
   variant = "outline",
   openVariant,
   size,
-  actions,
-  lead,
 }: DisclosureProps) {
   const panelId = useId();
   const [open, setOpen] = useState(defaultOpen);
@@ -85,22 +77,20 @@ export function Disclosure({
   }
 
   return (
-    <div data-slot="disclosure" className={cn("flex flex-col", lead ? "gap-5" : "gap-3")}>
-      <LeadRow lead={lead}>
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant={open ? (openVariant ?? variant) : variant}
-          size={size}
-          aria-expanded={open}
-          aria-controls={panelId}
-          disabled={busy}
-          onClick={toggle}
-        >
-          {label}
-        </Button>
-        {actions}
-      </LeadRow>
+    <div data-slot="disclosure" data-expanded={open || undefined} className="flex flex-col gap-3">
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant={open ? (openVariant ?? variant) : variant}
+        size={size}
+        aria-expanded={open}
+        aria-controls={panelId}
+        disabled={busy}
+        onClick={toggle}
+        className="self-start"
+      >
+        {label}
+      </Button>
       <div ref={panelRef} id={panelId} hidden={!open}>
         {open ? (
           typeof children === "function" ? (

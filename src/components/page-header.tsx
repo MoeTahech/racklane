@@ -13,10 +13,11 @@ type PageHeaderProps = HeaderProps & {
   back?: { href: string; label: string };
   /** The title is this person's name: their initials stand beside it. */
   person?: boolean;
-  /** A small label above the title, rendered inside the `<h1>` so the heading reads "eyebrow, title". */
+  /**
+   * A small label above the title, rendered inside the `<h1>` so the heading reads "eyebrow, title". On a compact page it
+   * keeps its own case and stands closer.
+   */
   eyebrow?: string;
-  /** `lg` is the membership page's plan name: up to 72 px, smaller for a long name. */
-  size?: "default" | "lg";
   /**
    * A long list's `ListPages` in its own `<Suspense>`, at the end of the title's row. From `md` up and not on paper; the row
    * is as high without it, so nothing moves when it arrives.
@@ -24,28 +25,15 @@ type PageHeaderProps = HeaderProps & {
   pages?: ReactNode;
 };
 
-/** Titles up to this length stay on one line of a 390 px phone at the large size, e.g. "Premium 3 months". */
-const SHORT_TITLE = 16;
-
-function titleSize(size: PageHeaderProps["size"], title: string): string {
-  if (size !== "lg") return "text-4xl sm:text-[2.75rem] compact:text-[2.125rem] compact:md:text-[2.5rem]";
-  return title.length > SHORT_TITLE ? "text-4xl sm:text-[2.75rem] lg:text-[3.5rem]" : "text-[2.75rem] lg:text-7xl";
-}
-
 /** The page's `<h1>`, with optional eyebrow, note, description, actions and page switch. */
-export function PageHeader({ title, back, person = false, eyebrow, note, description, actions, size, pages }: PageHeaderProps) {
+export function PageHeader({ title, back, person = false, eyebrow, note, description, actions, pages }: PageHeaderProps) {
   const heading = (
     <div className={cn("min-w-0", note && "flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5")}>
-      <h1 className={cn("display-heading wrap-anywhere text-foreground", titleSize(size, title))}>
+      <h1 className="display-heading text-4xl wrap-anywhere text-foreground sm:text-[2.75rem] compact:text-[2.125rem] compact:md:text-[2.5rem]">
         {eyebrow ? (
           <>
-            <span
-              className={cn(
-                "mb-2 block font-sans font-semibold text-link",
-                // `leading-normal` after the size, which would drop it.
-                size === "lg" ? "text-[0.9375rem] leading-normal tracking-normal normal-case" : "text-sm leading-normal tracking-widest",
-              )}
-            >
+            {/* `leading-normal` after the size, which would drop it. */}
+            <span className="mb-2 block font-sans text-sm leading-normal font-semibold tracking-widest text-link compact:mb-0.75 compact:font-medium compact:tracking-normal compact:normal-case">
               {eyebrow}
             </span>
             <span className="sr-only">, </span>

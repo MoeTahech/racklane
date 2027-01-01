@@ -4,7 +4,7 @@ import { AuthError, type SessionUser } from "@/lib/auth/guards";
 import { resetDatabase } from "../../../tests/support/database";
 import { createUser } from "../../../tests/support/factories";
 import { sessionUser } from "../../../tests/support/session-user";
-import { listTrainers, listUsers } from "./users";
+import { isMyEmailConfirmed, listTrainers, listUsers } from "./users";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
@@ -91,6 +91,20 @@ describe("listTrainers", () => {
   it("is refused for an admin without two-factor", async () => {
     await signInAs("ADMIN", { twoFactorEnabled: false });
     await expect(listTrainers()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "TWO_FACTOR_REQUIRED");
+  });
+});
+
+describe("isMyEmailConfirmed", () => {
+  it.each(["MEMBER", "TRAINER", "ADMIN"] as const)("tells a %s about their own email only", async (role) => {
+    await createUser({ emailVerified: true });
+    session.user = sessionUser(await createUser({ role, emailVerified: false }));
+    expect(await isMyEmailConfirmed()).toBe(false);
+    session.user = sessionUser(await createUser({ role, emailVerified: true }));
+    expect(await isMyEmailConfirmed()).toBe(true);
+  });
+
+  it("is refused for a signed-out visitor", async () => {
+    await expect(isMyEmailConfirmed()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "UNAUTHENTICATED");
   });
 });
 

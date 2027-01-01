@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type FormEvent, type ReactNode } from "react";
+import { useEffect, type FormEvent } from "react";
 import type { z } from "zod";
 import { focusesResults, useActionResults, type RowAction } from "@/components/action-results";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { FreezeCategory } from "@/generated/prisma/enums";
 import { freezeRequestFormSchema, inviteFormSchema } from "@/lib/memberships-ui/forms";
-import { FREEZE_CATEGORY_LABELS } from "@/lib/memberships-ui/labels";
+import { FREEZE_CATEGORY_LABELS, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import { useMembershipForm } from "@/lib/memberships-ui/use-membership-form";
 import {
   cancelFreezeAction,
@@ -60,13 +60,11 @@ function useMemberForm<S extends z.ZodType>(action: RowAction, schema: S, key: s
 /** `primary` fills the trigger: the page's one filled action (`primaryMemberAction`). */
 export function StartTrialButton({
   kind,
-  label,
   title,
   description,
   primary,
 }: {
   kind: "GYM" | "CLASS";
-  label: string;
   title: string;
   description: string;
   primary: boolean;
@@ -75,9 +73,10 @@ export function StartTrialButton({
   const key = `trial:${kind}`;
   return (
     <ConfirmDialog
-      triggerLabel={label}
+      triggerLabel="Start"
+      triggerContext={` ${TRIAL_KIND_LABELS[kind]}`}
       pendingLabel="Starting…"
-      triggerVariant={primary ? "default" : "outline"}
+      triggerVariant={primary ? "default" : "secondary"}
       title={title}
       description={description}
       confirmLabel="Start trial"
@@ -240,14 +239,9 @@ type FreezeRequestFields = {
  * Cancel sits beside its submit. While a request is being sent the panel can't be closed: closing
  * would not stop the request, so it would look dropped and still be created.
  */
-export function FreezeRequestDisclosure({
-  primary,
-  actions,
-  lead,
-  ...fields
-}: FreezeRequestFields & { primary: boolean; actions?: ReactNode; lead?: ReactNode }) {
+export function FreezeRequestDisclosure({ primary, ...fields }: FreezeRequestFields & { primary: boolean }) {
   return (
-    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline" actions={actions} lead={lead}>
+    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline">
       {({ close, setBusy }) => <FreezeRequestForm {...fields} primary={primary} onCancel={close} onPendingChange={setBusy} />}
     </Disclosure>
   );
@@ -280,7 +274,7 @@ export function FreezeRequestForm({
   return (
     <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
       <input type="hidden" name="membershipId" value={membershipId} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @md/side-panel:grid-cols-2">
         <InputField
           id={`freeze-first-${membershipId}`}
           name="firstDay"
@@ -309,7 +303,7 @@ export function FreezeRequestForm({
         defaultValue=""
         error={errors.category}
         required
-        className="w-full sm:w-64"
+        className="w-full @md/side-panel:w-64"
       >
         <NativeSelectOption value="" disabled>
           Choose a reason

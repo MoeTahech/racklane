@@ -38,25 +38,16 @@ describe("Disclosure", () => {
     expect(buttons[0].attrs.type).toBe("button");
   });
 
-  it("takes the cancel label, the variant and extra actions beside the trigger", () => {
-    const { root, trigger } = render({
-      defaultOpen: true,
-      cancelLabel: "Never mind",
-      variant: "default",
-      actions: <a href="#payments">Payment history</a>,
-    });
+  it("takes the cancel label and the variant, with the panel after the trigger", () => {
+    const { root, trigger, panel } = render({ defaultOpen: true, cancelLabel: "Never mind", variant: "default" });
     expect(classesOf(trigger)).toContain("bg-primary");
     expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Request a freeze", "Never mind"]);
-    const row = trigger.parent!;
-    expect(textOf(row)).toBe("Request a freezePayment history");
+    expect(panel!.parent).toBe(trigger.parent);
   });
 
-  it("puts the lead before the buttons and the panel after both", () => {
-    const { root, trigger, panel } = render({ defaultOpen: true, lead: <h2>Need a break?</h2>, actions: <a href="#payments">Payment history</a> });
-    expect(textOf(trigger.parent!)).toBe("Request a freezePayment history");
-    expect(textOf(trigger.parent!.parent!)).toBe("Need a break?Request a freezePayment history");
-    expect(textOf(root).indexOf("Payment history")).toBeLessThan(textOf(root).indexOf("Cancel"));
-    expect(panel!.parent).toBe(trigger.parent!.parent!.parent);
+  it("marks itself while open, for the layout around it", () => {
+    const marked = (defaultOpen: boolean) => "data-expanded" in render({ defaultOpen }).trigger.parent!.attrs;
+    expect([marked(false), marked(true)]).toEqual([false, true]);
   });
 
   it("leaves Cancel to children given as a function, which place their own", () => {

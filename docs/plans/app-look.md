@@ -212,6 +212,8 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 
 ### PR 4
 
+(Since `tighter-pages.md` PR 5 the page is tighter: one side panel in place of the two cards and the tiles, no added days on the bar, and lanes that end higher. That plan has the details.)
+
 - **"Manage" is two cards now:** the freeze card ("Need a break?", "On a break" while frozen, else "Freezes") and the partner card
   ("Partner", or "Shared membership" for a partner). One card titled "Need a break?" couldn't also hold the partner. Each action keeps its
   place, text and dialog.

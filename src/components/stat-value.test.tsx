@@ -1,41 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
-import { PriceValue, StatTile, StatValue } from "./stat-tile";
-
-describe("StatTile", () => {
-  it("reads label, value, unit and sub in that order", () => {
-    const tile = renderMarkup(<StatTile label="Freeze days left" value="30" unit="of 30" sub="per 12 months" />);
-    expect(findAll(tile, byTag("p")).map(textOf)).toEqual(["Freeze days left", "30 of 30", "per 12 months"]);
-  });
-
-  it("shows the unit in the display figure style, never the uppercase heading style", () => {
-    const tile = renderMarkup(<StatTile label="Freeze days left" value="30" unit="of 30" />);
-    const unit = find(tile, (element) => element.tag === "span" && textOf(element) === "of 30");
-    expect(classesOf(unit)).toContain("display-figure");
-    expect(classesOf(unit)).not.toContain("display-heading");
-  });
-
-  it("is a card and leaves out the unit and the sub when not given", () => {
-    const tile = renderMarkup(<StatTile label="Last payment" value="$40.00" />);
-    expect(find(tile, byAttr("data-slot", "card"))).toBeDefined();
-    expect(findAll(tile, byTag("p")).map(textOf)).toEqual(["Last payment", "$40.00"]);
-  });
-
-  it("shows the value in the display font", () => {
-    const value = find(renderMarkup(<StatTile label="Last payment" value="$40.00" />), (element) =>
-      classesOf(element).includes("display-figure"),
-    );
-    expect(value && textOf(value)).toBe("$40.00");
-  });
-});
+import { byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { PriceValue, StatValue } from "./stat-value";
 
 describe("StatValue", () => {
   it("has the membership card's sizes: one for the days left, a smaller one for words", () => {
     const [days, words] = (["pass", "pass-words"] as const).map((size) => find(renderMarkup(<StatValue size={size}>61</StatValue>), byTag("span")));
     expect(textOf(days!)).toBe("61");
-    expect(classesOf(days)).toEqual(expect.arrayContaining(["display-figure", "text-foreground", "text-[6.5rem]"]));
+    expect(classesOf(days)).toEqual(expect.arrayContaining(["display-figure", "text-foreground", "text-[5.25rem]"]));
     expect(classesOf(days)).not.toContain("display-heading");
     expect(classesOf(words)).toEqual(expect.arrayContaining(["display-figure", "text-[3.25rem]"]));
+  });
+
+  it("is ice blue for a frozen membership", () => {
+    const days = find(renderMarkup(<StatValue size="pass" tone="ice">48</StatValue>), byTag("span"));
+    expect(classesOf(days)).toContain("text-pass-ice");
+    expect(classesOf(days)).not.toContain("text-foreground");
   });
 
   it("is foreground-coloured by default", () => {

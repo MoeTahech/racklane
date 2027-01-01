@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { ROLES, type AppRole } from "@/lib/auth/constants";
-import { requireRole } from "@/lib/auth/session";
+import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { DEFAULT_TIME_ZONE } from "@/lib/services/memberships/internal";
 
@@ -33,6 +33,13 @@ export function userSearchWhere(query: string): Prisma.UserWhereInput {
       ? { OR: [{ name: { contains: query, mode: "insensitive" } }, { email: { contains: query.toLowerCase() } }] }
       : {}),
   };
+}
+
+/** Whether the signed-in person has confirmed their email address. */
+export async function isMyEmailConfirmed(): Promise<boolean> {
+  const { id } = await requireUser();
+  const { emailVerified } = await db.user.findUniqueOrThrow({ where: { id }, select: { emailVerified: true } });
+  return emailVerified;
 }
 
 /** The people who can sign in, newest first, by name or email and by role (unknown roles are ignored). */

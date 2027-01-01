@@ -318,6 +318,8 @@ export type MyFreeze = {
   category: FreezeCategory | null;
   /** The admin's rejection text; null for a partner. */
   reason: string | null;
+  /** When the owner asked for it; null for a partner. */
+  requestedAt: Date | null;
 };
 
 /**
@@ -335,7 +337,7 @@ export type FreezeRequestState =
   | { state: "not_on_plan" }
   | { state: "no_days_left"; capDays: number };
 
-/** The freeze days tile: `left` of the plan's `cap`, and the days a pending request asks for (0 without one). */
+/** The freeze days in the side panel: `left` of the plan's `cap`, and the days a pending request asks for (0 without one). */
 export type FreezeDays = { left: number; cap: number; pendingDays: number };
 
 export type MyMembership = MembershipStanding & {
@@ -447,7 +449,7 @@ function freezeRequestState(m: FreezableMembership, canAct: boolean, now: Date, 
 
 /**
  * The freeze days left of the plan's cap for the next freeze, shared by the request form and the
- * freeze days tile: for a freeze ending on the earliest start day, or on the last day of an
+ * freeze days beside it: for a freeze ending on the earliest start day, or on the last day of an
  * approved freeze that isn't over when that is later, so its days count. A lower bound: the next
  * freeze ends on that day or later, and a later window only drops days.
  */
@@ -542,7 +544,7 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
             owner: { select: { name: true } },
             freezes: {
               orderBy: [{ startsAt: "desc" }, { id: "desc" }],
-              select: { id: true, category: true, reason: true, ...freezeWindowSelect },
+              select: { id: true, category: true, reason: true, createdAt: true, ...freezeWindowSelect },
             },
             members: {
               where: { role: "PARTNER", endedAt: null },
@@ -623,6 +625,7 @@ export async function getMyMemberships(): Promise<MyMembershipsView> {
           endsAt: f.endsAt,
           category: isOwner ? f.category : null,
           reason: isOwner ? f.reason : null,
+          requestedAt: isOwner ? f.createdAt : null,
         })),
       freezeRequest: freezeRequestState(m, isOwner, now, clock.timeZone),
       freezeDays: freezeDaysState(m, isOwner, now, clock.timeZone),

@@ -333,3 +333,20 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
 - **The row no longer says "Front desk, 1 seat".** The picture has only the plan there, and the source is a filter. A search still names the partner, and the email when it found somebody by that.
 - **The groups come from two steps,** the four counts and then only this page's rows. Credits are one more query for the whole page, not one per row.
 - **"See everything that ends in 7 days" on Today** leads to the list, where that is the first group.
+
+### PR 5
+
+- **The member's two pages use the admin area's sizes** (`data-compact`, through `PageContainer`). What only the admin area may have, such as no buttons on paper, moved to `in-data-admin-area:`.
+- **`primaryMemberAction` still decides the one filled button,** also where the pictures differ: a frozen member who can start the Class Trial gets that button filled. A trial's button says "Start",
+  with the trial's name for screen readers. Its line is short; that it can be used once, and until when, is in the question before it starts.
+- **The frozen card is all ice blue,** number and bar, as pictured. The bar no longer shows the added days apart: the sentence below says them. "Day X of Y" stays.
+- **The link "Payment history" is gone,** since Payments is right below. Its target stays for the receipts and for Account's "Payments and receipts". A link from another page to a section that streams
+  in didn't scroll there, so the section does that itself (`LinkedSection`).
+- **Change plan** also lists the member's own plan when it is no longer sold. The price beside the title is the cheapest other plan of one month, as pictured, not the yearly plan's price a month.
+- **Without a membership** the plans stand open in the same groups, with a fourth for passes and packs. The sentence under the title went away.
+- **On phones a paid payment has no label,** as pictured (screen readers get it); every other status does. The receipt link is below the amount.
+- **Past freezes name the year** when the freeze is more than a year ago. A rejection says "Front desk:" and the reason in place of the request's date.
+- **The lanes end higher on the card.** "Day 118 of 376" stands beside "Paused …" and reached them: 2.9:1 at 768 px. With a shorter `mask-pass-lanes` the lowest small text is 7.5:1 and the lowest
+  large text 5.2:1, at eight widths.
+- **Account's "Confirmed"** comes from its own small read (`isMyEmailConfirmed`), since the session's user doesn't have it. The two-factor row is also there for anyone who still has it on, as its card was.
+- **Account lists the gym membership before packs,** in place of the newest first.

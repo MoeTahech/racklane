@@ -1,17 +1,13 @@
 import type { ReactNode } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { formatDollars } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { isEmptyNode } from "./live-regions";
-
-function isLineList(sub: StatTileProps["sub"]): sub is readonly ReactNode[] {
-  return Array.isArray(sub);
-}
 
 const VALUE_SIZES = {
   default: "text-4xl lg:text-[2.875rem] compact:lg:text-[2.5rem]",
-  pass: "text-[6.5rem] leading-[.8] lg:text-[8.5rem]",
-  "pass-words": "text-[3.25rem] leading-[.85] lg:text-[5.5rem]",
+  pass: "text-[5.25rem] leading-[.78] md:text-[5.75rem]",
+  "pass-words": "text-[3.25rem] leading-[.85] md:text-[4rem]",
+  "pass-unit": "text-[1.5625rem] leading-[.95]",
+  tile: "text-[1.375rem] leading-none",
   xl: "text-[clamp(84px,9vw,118px)] leading-[.85] tabular-nums",
   "xl-long": "text-[clamp(50px,15.5vw,58px)] leading-[.85] tabular-nums md:text-[clamp(58px,6.4vw,92px)]",
   strip: "text-[clamp(56px,7vw,92px)] leading-[.85] tabular-nums",
@@ -23,14 +19,16 @@ const VALUE_SIZES = {
 const VALUE_TONES = {
   default: "text-foreground",
   inherit: "",
+  ice: "text-pass-ice",
 };
 
 type StatValueProps = {
   children: ReactNode;
-  /** `inherit` takes the colour around it, for the landing page's dark surfaces. */
+  /** `inherit` takes the colour around it, for the landing page's dark surfaces; `ice` is for a frozen membership's card. */
   tone?: keyof typeof VALUE_TONES;
   /**
-   * `pass` is the days left on the membership card, `pass-words` a word or a date in their place. `xl` and
+   * `pass` is the days left on the membership card, `pass-words` a word or a date in their place, `pass-unit` the words
+   * beside the days. `tile` is the day on a small calendar page (`DateTiles`). `xl` and
    * `strip` are the landing page's prices, `-long` the same for prices such as $127.50; `card` and `receipt` are
    * the figures on its example cards.
    */
@@ -69,43 +67,5 @@ export function PriceValue({ cents, shownCents = cents, size }: PriceValueProps)
       </span>
       <span>{shown.slice(1)}</span>
     </StatValue>
-  );
-}
-
-type StatTileProps = {
-  label: string;
-  value: ReactNode;
-  /** Smaller, muted text after the value, e.g. "of 30". */
-  unit?: ReactNode;
-  /**
-   * Text under the value, e.g. "Cash, 5 Nov 2026". Several lines go in an array: each is its own
-   * paragraph, so screen readers don't run them together. Empty lines are left out.
-   */
-  sub?: ReactNode | readonly ReactNode[];
-};
-
-/** A labelled figure in a card. Reads in order: label, value, unit, sub. */
-export function StatTile({ label, value, unit, sub }: StatTileProps) {
-  const subLines = (isLineList(sub) ? sub : [sub]).filter((line) => !isEmptyNode(line));
-  return (
-    <Card size="tile">
-      <CardContent className="flex flex-col gap-2">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="wrap-anywhere">
-          <StatValue>{value}</StatValue>
-          {unit ? (
-            <>
-              {" "}
-              <span className="display-figure ml-0.5 text-lg text-muted-foreground sm:text-xl">{unit}</span>
-            </>
-          ) : null}
-        </p>
-        {subLines.map((line, index) => (
-          <p key={index} className="text-sm text-muted-foreground wrap-anywhere">
-            {line}
-          </p>
-        ))}
-      </CardContent>
-    </Card>
   );
 }

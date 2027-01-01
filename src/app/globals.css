@@ -76,8 +76,9 @@
 }
 
 /*
- * The sizes of the admin area (`data-compact` on `admin-area.tsx`), written into the shared components so every other
- * page keeps its own: `compact` anywhere in it, `compact-row` for the buttons and fields of a list row or a filter form.
+ * The sizes of the admin area and the member's own pages (`data-compact` on `admin-area.tsx` and `PageContainer`), written
+ * into the shared components so every other page keeps its own: `compact` anywhere in it, `compact-row` for the buttons and
+ * fields of a list row or a filter form. What is only for the admin area goes by `in-data-admin-area:`.
  * Heights of controls add `pointer-fine:`, so touch keeps its larger ones. Dialogs and menus are portals, outside it.
  */
 @custom-variant compact (&:where([data-compact], [data-compact] *));
@@ -409,6 +410,13 @@
     --pass-cold-3: #ffffff;
     --pass-end: #ffffff;
     --pass-muted: #52525b;
+    --pass-ice: #075985;
+  }
+
+  /* What is folded on the screen is open on paper. */
+  [data-slot="fold"]::details-content {
+    display: block;
+    content-visibility: visible;
   }
 
   /*
@@ -476,7 +484,7 @@
  */
 @utility mask-pass-lanes {
   mask-image:
-    linear-gradient(to right, transparent 42%, #000 78%), linear-gradient(to bottom, #000 48%, rgb(0 0 0 / 0.28) 74%);
+    linear-gradient(to right, transparent 42%, #000 78%), linear-gradient(to bottom, #000 32%, rgb(0 0 0 / 0.2) 54%);
   mask-composite: intersect;
 }
 
