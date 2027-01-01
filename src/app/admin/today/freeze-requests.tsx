@@ -40,14 +40,15 @@ function RequestPerson({ freeze, timeZone }: { freeze: PendingFreeze; timeZone: 
 export async function FreezeRequests({ searchParams }: { searchParams: PageProps<"/admin/today">["searchParams"] }) {
   const showAll = (await searchParams).freezes === "all";
   const allHref = listHref(ADMIN_HOME, { freezes: "all" });
-  await requirePageUser(showAll ? allHref : ADMIN_HOME, "ADMIN");
+  const address = showAll ? allHref : ADMIN_HOME;
+  await requirePageUser(address, "ADMIN");
   const queue = await loadOrNull("[today] freeze requests unavailable", () =>
     listPendingFreezes(showAll ? {} : { limit: TODAY_LIST_LIMIT }),
   );
   const more = queue && !showAll && queue.total > queue.freezes.length;
 
   return (
-    <ActionResultsProvider>
+    <ActionResultsProvider address={address}>
       <TodaySection
         title={FREEZES_TITLE}
         count={queue?.total ? `${queue.total} waiting` : undefined}

@@ -93,10 +93,11 @@ function Filters({ filters, plans, counts }: ScopeProps & { counts: Awaited<Retu
 /** What the page shows, loaded once for `MembershipsList` and `MembershipsPages`, after the admin check. */
 export async function loadMembershipsList(searchParams: SearchParams) {
   const raw = await searchParams;
-  await requirePageUser(listHref(PATH, singleParams(raw, ["q", "status", "planId", "source"]), parseListPage(raw.page)), "ADMIN");
+  const address = listHref(PATH, singleParams(raw, ["q", "status", "planId", "source"]), parseListPage(raw.page));
+  await requirePageUser(address, "ADMIN");
   const { counts, page, pageCount, filters, ...rest } = await listMemberships(raw);
   const hrefFor = (target: number) => listHref(PATH, listParams(filters), target);
-  return { ...rest, counts, filters, pages: { page, pageCount, pageSize: LIST_PAGE_SIZE, total: counts[filters.status], hrefFor } };
+  return { ...rest, address, counts, filters, pages: { page, pageCount, pageSize: LIST_PAGE_SIZE, total: counts[filters.status], hrefFor } };
 }
 
 type ListProps = { list: ReturnType<typeof loadMembershipsList> };
@@ -147,12 +148,12 @@ function FoundBy({ row, query }: { row: Row; query: string }) {
 
 /** The memberships by how they stand, the running ones in groups by when they end, with paging that keeps the filters. */
 export async function MembershipsList({ list }: ListProps) {
-  const { groups, counts, pages, filters, plans, timeZone, now } = await list;
+  const { address, groups, counts, pages, filters, plans, timeZone, now } = await list;
   const { query } = filters;
   const { total } = pages;
 
   return (
-    <ActionResultsProvider>
+    <ActionResultsProvider address={address}>
       <PageParts>
         <ListToolbar
           search={

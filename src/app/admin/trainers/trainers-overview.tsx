@@ -37,7 +37,8 @@ const PATH = "/admin/trainers";
 /** The trainers and the invites, or those a search finds: trainers by name or email, invites by the email they went to. */
 export async function TrainersOverview({ searchParams }: { searchParams: PageProps<"/admin/trainers">["searchParams"] }) {
   const { q } = singleParams(await searchParams, ["q"]);
-  await requirePageUser(listHref(PATH, { q }), "ADMIN");
+  const address = listHref(PATH, { q });
+  await requirePageUser(address, "ADMIN");
   const query = parseListSearch(q);
   const [trainers, invites, settings] = await Promise.all([
     listTrainers({ q }),
@@ -90,7 +91,7 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
       </section>
 
       <section>
-        <InviteActionsProvider>
+        <InviteActionsProvider address={address}>
           <SectionHeader title="Invites" count={waiting > 0 ? `${waiting} waiting` : undefined} />
           <InviteResults />
           {query && invites.length === 0 ? (

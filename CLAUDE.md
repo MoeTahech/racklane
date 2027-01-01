@@ -736,7 +736,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   keyed on the route's `bfcacheId`, so back/forward, `refresh()` and a `<Suspense>` re-hide keep
   a result not yet cleared, and a result that settled while the route was hidden still shows).
   Once cleared, a result stays cleared on later visits, Back included, except on the history entry
-  where it was first shown. Fields and field errors stay. A new component that keeps a result in
+  where it was first shown. Fields and field errors stay. That hook doesn't see a filter, a search or another page of the same
+  list, so an admin list passes its `address` (built from the raw search params, page included) to its provider: the result goes when
+  the list shows other rows (`useLeftAddress` in `left-address.ts`). A new component that keeps a result in
   state does the same. It calls `useRouter()`, which throws outside the App Router, so tests that
   render one mock `next/navigation` with `withTestRouter` from `tests/support/navigation.ts`.
 - Authorization is enforced on the server, never only in the UI.

@@ -16,6 +16,7 @@ import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
+import { useLeftAddress } from "@/lib/forms/left-address";
 import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -88,13 +89,16 @@ async function runInviteAction(_previous: InviteResult, target: InviteTarget): P
 /**
  * Owns the row actions' state above the table, so results and the focus target survive the
  * refresh that removes a row's actions (e.g. after withdrawing). A result already shown before the
- * user left is gone when they come back with a link (`useStaleAfterNavigation`).
+ * user left is gone when they come back with a link (`useStaleAfterNavigation`), and when the list goes to another
+ * `address` (`useLeftAddress`).
  */
-export function InviteActionsProvider({ children }: { children: ReactNode }) {
+export function InviteActionsProvider({ address, children }: { address?: string; children: ReactNode }) {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [result, dispatch] = useActionState(runInviteAction, IDLE);
   const [pending, setPending] = useOptimistic<InviteTarget | null>(null);
-  const shownResult = useStaleAfterNavigation(result) ? IDLE : result;
+  const stale = useStaleAfterNavigation(result);
+  const left = useLeftAddress(result, address);
+  const shownResult = stale || left ? IDLE : result;
 
   function run(target: InviteTarget) {
     startTransition(() => {

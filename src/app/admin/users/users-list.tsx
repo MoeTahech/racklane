@@ -29,11 +29,12 @@ const FILTERS = ["all", ...ROLES.toReversed()] as const;
 /** What the page shows, loaded once for `UsersList` and `UsersPages`, after the admin check. */
 export async function loadUsersList(searchParams: SearchParams) {
   const raw = await searchParams;
-  const admin = await requirePageUser(listHref(PATH, singleParams(raw, ["q", "role"]), parseListPage(raw.page)), "ADMIN");
+  const address = listHref(PATH, singleParams(raw, ["q", "role"]), parseListPage(raw.page));
+  const admin = await requirePageUser(address, "ADMIN");
   const { counts, page, pageCount, query, role, ...rest } = await listUsers(raw);
   const hrefFor = (target: number) => listHref(PATH, { q: query, role }, target);
   const pages = { page, pageCount, pageSize: USERS_PAGE_SIZE, total: counts[role ?? "all"], hrefFor };
-  return { ...rest, adminId: admin.id, counts, query, role, pages };
+  return { ...rest, address, adminId: admin.id, counts, query, role, pages };
 }
 
 type ListProps = { list: ReturnType<typeof loadUsersList> };
@@ -44,7 +45,7 @@ export async function UsersPages({ list }: ListProps) {
 
 /** Everyone who can sign in: search, filters by role with their counts, a menu per row, and paging. */
 export async function UsersList({ list }: ListProps) {
-  const { users, adminId, counts, pages, query, role, timeZone } = await list;
+  const { address, users, adminId, counts, pages, query, role, timeZone } = await list;
   const { total } = pages;
 
   const chips = FILTERS.map((id) => ({
@@ -56,7 +57,7 @@ export async function UsersList({ list }: ListProps) {
   }));
 
   return (
-    <ActionResultsProvider>
+    <ActionResultsProvider address={address}>
       <PageParts>
         <ListToolbar
           search={<SearchForm label="Search users" path={PATH} query={query} keep={{ role }} found={foundText(total, "person", "people")} />}
