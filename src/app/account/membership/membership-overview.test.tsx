@@ -317,7 +317,7 @@ describe("MembershipOverview freezes", () => {
   it("shows the owner's freeze days left, and the days still waiting for approval", () => {
     const root = render({ freezeDays: { left: 23, cap: 30, pendingDays: 7 }, freezes: [PENDING] });
     const paragraphs = findAll(sidePanel(root)!, byTag("p")).map(textOf);
-    expect(paragraphs).toEqual(expect.arrayContaining(["23 of 30 freeze days left", "7 days waiting for approval"]));
+    expect(paragraphs).toEqual(expect.arrayContaining(["23 of 30 freeze days left (per 12 months)", "7 days waiting for approval"]));
     expect(textOf(render({ freezeDays: { left: 23, cap: 30, pendingDays: 0 } }))).not.toContain("waiting for approval");
     expect(textOf(render(partnerSeat))).not.toContain("freeze days left");
   });
@@ -405,7 +405,7 @@ describe("MembershipOverview freezes", () => {
 });
 
 describe("FreezeRequestForm", () => {
-  function renderForm(daysLeft = 30, capDays = 30, primary = false) {
+  function renderForm(primary = false) {
     return renderMarkup(
       <ActionResultsProvider>
         <FreezeRequestForm
@@ -413,8 +413,6 @@ describe("FreezeRequestForm", () => {
           earliestStart="2026-12-04"
           earliestLabel="4 Dec 2026"
           maxDays={30}
-          daysLeft={daysLeft}
-          capDays={capDays}
           primary={primary}
           onCancel={() => {}}
         />
@@ -449,7 +447,7 @@ describe("FreezeRequestForm", () => {
     const submit = (root: MarkupElement) => find(root, (el) => el.tag === "button" && textOf(el) === "Request freeze");
     const cancel = (root: MarkupElement) => find(root, (el) => el.tag === "button" && textOf(el) === "Cancel");
     expect(classesOf(submit(renderForm()))).not.toContain("bg-primary");
-    const primary = renderForm(30, 30, true);
+    const primary = renderForm(true);
     expect(classesOf(submit(primary))).toContain("bg-primary");
     expect(classesOf(cancel(primary))).not.toContain("bg-primary");
   });
@@ -480,10 +478,19 @@ describe("FreezeRequestForm", () => {
     expect(form?.attrs.noValidate).toBeDefined();
   });
 
-  it("tells the owner how many freeze days are left, with 30 days as the limit for one freeze", () => {
-    const text = textOf(renderForm(60, 60));
-    expect(text).toContain("60 of 60 freeze days left (per 12 months)");
+  it("says how long one freeze can be and that the gym approves it, and leaves the days left to the panel above it", () => {
+    const text = textOf(renderForm());
     expect(text).toContain("Whole days, up to 30.");
+    expect(text).toContain("The gym approves a freeze before it starts.");
+    expect(text).not.toContain("freeze days left");
+  });
+
+  it("puts the two dates side by side by the panel's width, never by the window's", () => {
+    const dates = find(renderForm(), byAttr("name", "firstDay"))!.parent!.parent!;
+    expect(find(dates, byAttr("name", "lastDay"))).toBeDefined();
+    const columns = classesOf(dates).filter((name) => name.includes("grid-cols-"));
+    expect(columns.length).toBeGreaterThan(0);
+    expect(columns.filter((name) => !name.includes("/side-panel:"))).toEqual([]);
   });
 });
 

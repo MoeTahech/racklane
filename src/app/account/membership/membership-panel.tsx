@@ -62,7 +62,7 @@ function FreezeDaysLeft({ freezeDays: { left, cap, pendingDays } }: { freezeDays
         <span className="font-semibold text-foreground">
           {left} of {cap}
         </span>{" "}
-        freeze days left
+        freeze days left (per 12 months)
       </p>
       {pendingDays > 0 ? <SmallText>{pluralDays(pendingDays)} waiting for approval</SmallText> : null}
     </div>
@@ -115,8 +115,6 @@ function FreezePart({ membership, timeZone, now, primary, groups, startsAgain }:
           earliestStart={isoDate(zonedParts(request.earliestStart, timeZone))}
           earliestLabel={formatDay(request.earliestStart, timeZone)}
           maxDays={MAX_FREEZE_DAYS}
-          daysLeft={request.daysLeft}
-          capDays={request.capDays}
         />
       ) : null}
     </SidePanelPart>

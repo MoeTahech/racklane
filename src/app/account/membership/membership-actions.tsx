@@ -229,19 +229,17 @@ type FreezeRequestFields = {
   /** `earliestStart` for reading. */
   earliestLabel: string;
   maxDays: number;
-  daysLeft: number;
-  capDays: number;
 };
 
 /**
- * "Request a freeze" opening the request form in place. While open the trigger turns outline and
- * the form's submit carries the fill (when this is the page's primary action), and the form's own
- * Cancel sits beside its submit. While a request is being sent the panel can't be closed: closing
- * would not stop the request, so it would look dropped and still be created.
+ * "Request a freeze" opening the request form in its place. While open the form's submit carries the
+ * fill (when this is the page's primary action), and the form's own Cancel sits beside it. While a
+ * request is being sent the panel can't be closed: closing would not stop the request, so it would
+ * look dropped and still be created.
  */
 export function FreezeRequestDisclosure({ primary, ...fields }: FreezeRequestFields & { primary: boolean }) {
   return (
-    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline">
+    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"}>
       {({ close, setBusy }) => <FreezeRequestForm {...fields} primary={primary} onCancel={close} onPendingChange={setBusy} />}
     </Disclosure>
   );
@@ -252,8 +250,6 @@ export function FreezeRequestForm({
   earliestStart,
   earliestLabel,
   maxDays,
-  daysLeft,
-  capDays,
   primary,
   onCancel,
   onPendingChange,
@@ -274,7 +270,8 @@ export function FreezeRequestForm({
   return (
     <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
       <input type="hidden" name="membershipId" value={membershipId} />
-      <div className="grid gap-3 @md/side-panel:grid-cols-2">
+      {/* A mouse's small text needs less room than a finger's, so a laptop's panel has it and a phone's hasn't. */}
+      <div className="grid gap-3 @md/side-panel:grid-cols-2 pointer-fine:@min-[23rem]/side-panel:grid-cols-2">
         <InputField
           id={`freeze-first-${membershipId}`}
           name="firstDay"
@@ -314,9 +311,7 @@ export function FreezeRequestForm({
           </NativeSelectOption>
         ))}
       </SelectField>
-      <p className="text-sm text-muted-foreground">
-        {daysLeft} of {capDays} freeze days left (per 12 months). The gym approves a freeze before it starts.
-      </p>
+      <p className="text-sm text-muted-foreground">The gym approves a freeze before it starts.</p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton pending={pending} variant={primary ? "default" : "outline"}>
           {pending ? "Requesting…" : "Request freeze"}

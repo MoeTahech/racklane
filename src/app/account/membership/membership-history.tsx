@@ -1,8 +1,10 @@
 import { DataTable } from "@/components/data-table";
+import { Fold } from "@/components/fold";
 import { LinkedSection } from "@/components/linked-section";
 import { SectionHeader } from "@/components/page-header";
 import { ReceiptLink } from "@/components/receipt-link";
 import { MembershipStatusBadge, PaymentStatusBadge, paymentStatusLabel } from "@/components/status-badge";
+import { countText } from "@/lib/found-text";
 import { formatDay, pastPeriodText, paymentCoversText, receiptLinkContext } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
@@ -81,11 +83,18 @@ export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPa
   );
 }
 
-export function PastMemberships({ memberships, timeZone, now }: { memberships: readonly PastMembership[]; timeZone: string; now: Date }) {
+type PastMembershipsProps = {
+  memberships: readonly PastMembership[];
+  /** For somebody without a membership now, who has nothing newer to read. */
+  startsOpen: boolean;
+  timeZone: string;
+  now: Date;
+};
+
+export function PastMemberships({ memberships, startsOpen, timeZone, now }: PastMembershipsProps) {
   if (memberships.length === 0) return null;
   return (
-    <section>
-      <SectionHeader title="Past memberships" />
+    <Fold title="Past memberships" note={countText(memberships.length, "membership", "memberships")} startsOpen={startsOpen}>
       <DataTable
         label="Your past memberships"
         look="rows"
@@ -113,6 +122,6 @@ export function PastMemberships({ memberships, timeZone, now }: { memberships: r
           },
         ]}
       />
-    </section>
+    </Fold>
   );
 }

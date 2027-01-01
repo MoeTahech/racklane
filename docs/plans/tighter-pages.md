@@ -350,3 +350,12 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
   large text 5.2:1, at eight widths.
 - **Account's "Confirmed"** comes from its own small read (`isMyEmailConfirmed`), since the session's user doesn't have it. The two-factor row is also there for anyone who still has it on, as its card was.
 - **Account lists the gym membership before packs,** in place of the newest first.
+
+After the owner looked at it:
+
+- **The freeze form is shorter:** it opens in the button's place, and says neither the button nor the days left twice. The dates stand side by side where the panel has the room: from 23rem with a mouse, whose
+  text is smaller, and from 28rem with a finger, so phones stack them. At 1280x602 the open panel is 431 px high, 499 with a line for a pack below it.
+- **At 883 px the dates stay stacked.** The panel is 313 px wide there, and half of it is too narrow for a date with its calendar button.
+- **An open form with nothing filled in closes when the member leaves the page.** A date typed halfway counts as filled in, although its value is still empty.
+- **Past memberships is folded like the others,** with "2 memberships" beside it. It starts open only for somebody without any membership now. A Class Pack counts as one, so its owner finds it folded.
+- **A list inside a fold is a lighter panel without an edge,** like what the other two folds hold.

@@ -332,6 +332,9 @@ in Windows High Contrast.
   open, and the result shows in `ActionResults` as today.
 - Open state survives Activity hiding. That matches the guide's "panels the user set up" case and
   CLAUDE.md's rule that forms keep state.
+- Changed in `tighter-pages.md` (PR 5, after the owner's review): the trigger is hidden while the
+  panel is open, so `openVariant` is gone, and a panel with nothing filled in closes when the member
+  leaves the page.
 
 ### Primary action
 `primaryMemberAction(view)` in `display.ts` returns one of:

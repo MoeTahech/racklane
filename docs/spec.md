@@ -262,7 +262,7 @@ the freeze cap is set per plan.
   member page says in one line that the plan doesn't include freezes. A monthly member
   who wants a break doesn't renew. Only recurring `BASE` plans may have a value above 0
   (database constraint).
-- **Days left.** The freeze form shows the freeze days left, counted for a freeze ending
+- **Days left.** The page shows the freeze days left above the freeze form, counted for a freeze ending
   on the earliest allowed start day. That is a lower bound: a later freeze may have more
   days left, never fewer, and the server checks the exact dates. When it is 0 the form is
   hidden and the page says the plan's freeze days for the last 12 months are used up.
@@ -376,7 +376,7 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     approval, an approved one says where the end date moved. While one runs, the card says "On a
     break" and the day the membership starts again. The owner can withdraw or cancel one until it
     starts. "Request a freeze" opens the request form in
-    place; it asks for a reason category and shows the freeze days left. On a plan without
+    place; it asks for the dates and a reason category, below the freeze days left. On a plan without
     freezes, or with no days left, a one-line explanation replaces it. Only the owner sees
     the reason category. During the partner cooldown the invite form is replaced by the date
     from which a partner can be invited. The page fills one button as its main action: the freeze
@@ -392,7 +392,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     while the member holds no current base membership. With no current membership at all,
     the page tells them to start a trial (if one is offered) or visit the front desk.
   - Payments (date, plan, amount and refunded amount, method, status, period covered) and
-    past memberships (status, including "Left", end date, period). A partner who left or was
+    past memberships (status, including "Left", end date, period), folded unless the member has no
+    membership now. A partner who left or was
     removed sees "Left", the day they left and the days they were on it, whatever happens to
     the membership afterwards. Members never see
     who recorded a payment, its reference or note, or void and refund reasons.
