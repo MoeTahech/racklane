@@ -213,7 +213,16 @@ describe("MembershipContent order", () => {
   it("has what can be done first, then the payments, the folded sections and the earlier memberships", () => {
     const root = render([{ ...BASE, freezes: [freeze] }]);
     expect(headings(root)).toEqual(["Need a break?", "Payments", "Change plan", "Past freezes", "Past memberships"]);
-    expect(findAll(root, byTag("details")).map((fold) => fold.attrs.open)).toEqual([undefined, undefined]);
+    expect(findAll(root, byTag("details")).map((fold) => "open" in fold.attrs)).toEqual([false, false, false]);
+  });
+
+  it("opens the past memberships by itself only for somebody without a membership now", () => {
+    const folds = (current: MyMembership[]) =>
+      findAll(render(current), byTag("details")).map((fold) => [textOf(find(fold, byTag("h2"))!), "open" in fold.attrs]);
+    const pack: MyMembership = { ...BASE, plan: { ...PLAN, name: "Class Pack", type: "ADDON" }, freezeRequest: null, freezeDays: null };
+    expect(folds([])).toEqual([["Past memberships", true]]);
+    expect(folds([pack])).toEqual([["Past memberships", false]]);
+    expect(folds([BASE])).toContainEqual(["Past memberships", false]);
   });
 
   it("offers joining in place of changing the plan without a membership", () => {

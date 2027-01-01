@@ -43,7 +43,9 @@ function wideOnlyClass(wideOnly: DataTableColumn<unknown>["wideOnly"]): string |
 
 export type DataTableLook = "cards" | "rows";
 
-const PANEL = "overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 ring-border";
+// In a `Fold` it is a lighter panel, like what the other folds hold: a card with an edge there would draw the fold's twice.
+const PANEL =
+  "overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 ring-border in-data-[slot=fold]:bg-panel in-data-[slot=fold]:ring-0";
 const PANEL_FROM_2XL =
   "@2xl/data-table:overflow-hidden @2xl/data-table:rounded-2xl @2xl/data-table:bg-card @2xl/data-table:text-card-foreground @2xl/data-table:ring-1 @2xl/data-table:ring-border";
 

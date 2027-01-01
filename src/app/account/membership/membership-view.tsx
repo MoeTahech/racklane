@@ -97,13 +97,11 @@ export function MembershipContent({
         />
         {base ? null : <JoinAtFrontDesk plans={plans} />}
         <PaymentHistory payments={payments} timeZone={timeZone} />
-        {base ? (
-          <div className="flex flex-col gap-3 empty:hidden">
-            <ChangePlan plans={changePlanOptions(plans, current)} yourPlanId={base.plan.id} />
-            <PastFreezes freezes={groups.past} timeZone={timeZone} now={now} />
-          </div>
-        ) : null}
-        <PastMemberships memberships={past} timeZone={timeZone} now={now} />
+        <div className="flex flex-col gap-3 empty:hidden">
+          {base ? <ChangePlan plans={changePlanOptions(plans, current)} yourPlanId={base.plan.id} /> : null}
+          <PastFreezes freezes={groups.past} timeZone={timeZone} now={now} />
+          <PastMemberships memberships={past} startsOpen={current.length === 0} timeZone={timeZone} now={now} />
+        </div>
       </div>
     </ActionResultsProvider>
   );

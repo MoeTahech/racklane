@@ -16,6 +16,15 @@ describe("Fold", () => {
     expect(textOf(details!)).toContain("Inside");
   });
 
+  it("can start open", () => {
+    const open = renderMarkup(
+      <Fold title="Past memberships" note="1 membership" startsOpen>
+        <p>Inside</p>
+      </Fold>,
+    );
+    expect(find(open, byTag("details"))!.attrs).toHaveProperty("open");
+  });
+
   it("has its title as a heading directly in the summary, then the note", () => {
     const summary = find(root, byTag("summary"))!;
     expect(find(summary, byTag("h2"))?.parent).toBe(summary);

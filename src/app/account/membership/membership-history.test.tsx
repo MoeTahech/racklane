@@ -87,20 +87,35 @@ describe("PaymentHistory rows", () => {
 });
 
 describe("PastMemberships", () => {
+  const memberships: PastMembership[] = [
+    { id: "left", planName: "Couples", status: "LEFT", joinedAt: PAID, endedAt: new Date("2026-11-20T08:00:00.000Z") },
+    {
+      id: "expired",
+      planName: "Basic",
+      status: "EXPIRED",
+      endedAt: new Date("2026-11-01T20:00:00.000Z"),
+      currentPeriodStart: new Date("2026-10-01T08:00:00.000Z"),
+      currentPeriodEnd: new Date("2026-11-01T20:00:00.000Z"),
+      endsAtClosing: false,
+    },
+  ];
+  const render = (rows: PastMembership[], startsOpen = false) =>
+    renderMarkup(<PastMemberships memberships={rows} startsOpen={startsOpen} timeZone={TZ} now={new Date("2026-12-02T08:00:00.000Z")} />);
+
+  it("is folded, with its title and how many there are in the summary", () => {
+    const root = render(memberships);
+    expect(find(root, byTag("details"))!.attrs).not.toHaveProperty("open");
+    expect(textOf(find(root, byTag("summary"))!)).toBe("Past memberships2 memberships");
+    expect(textOf(find(render(memberships.slice(1)), byTag("summary"))!)).toBe("Past memberships1 membership");
+    expect(find(render(memberships, true), byTag("details"))!.attrs).toHaveProperty("open");
+  });
+
+  it("isn't there without any", () => {
+    expect(textOf(render([]))).toBe("");
+  });
+
   it("shows a former partner's stay as Left, and an ended membership with its period", () => {
-    const memberships: PastMembership[] = [
-      { id: "left", planName: "Couples", status: "LEFT", joinedAt: PAID, endedAt: new Date("2026-11-20T08:00:00.000Z") },
-      {
-        id: "expired",
-        planName: "Basic",
-        status: "EXPIRED",
-        endedAt: new Date("2026-11-01T20:00:00.000Z"),
-        currentPeriodStart: new Date("2026-10-01T08:00:00.000Z"),
-        currentPeriodEnd: new Date("2026-11-01T20:00:00.000Z"),
-        endsAtClosing: false,
-      },
-    ];
-    const root = renderMarkup(<PastMemberships memberships={memberships} timeZone={TZ} now={new Date("2026-12-02T08:00:00.000Z")} />);
+    const root = render(memberships);
     const rows = findAll(root, byTag("tr")).slice(1);
     expect(rows.map((row) => findAll(row, byTag("p")).map(textOf))).toEqual([
       ["Couples", "2 to 20 Nov 2026"],

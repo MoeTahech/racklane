@@ -317,8 +317,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
 - Membership pages: member `/account/membership` (`membership-overview.tsx` puts `period-card.tsx`, or that there is no membership, beside
   `membership-panel.tsx`: one `SidePanel` with a freeze part ("Need a break?", "On a break" while frozen, else "Freezes"), a partner part and a
   line per add-on and trial, each only when it has something to say, and no panel at all when `hasPanel` is false; `FreezeRequestDisclosure` in
-  `membership-actions.tsx` opens the freeze form in the panel. Below: the payments, then Change plan and Past freezes folded (`Fold`), then past
-  memberships. Without a base membership the plans stand open under "Join at the front desk"). `/account` is `MembershipRows` and `SecurityRows`.
+  `membership-actions.tsx` opens the freeze form in the panel, in the button's place; the days left are said once, above it. Below: the payments, then Change
+  plan, Past freezes and Past memberships folded (`Fold`), the last one open from the start for somebody without any membership now. Without a base membership the plans stand open under "Join at the front desk"). `/account` is `MembershipRows` and `SecurityRows`.
   Admin: `/admin/today`
   (`ADMIN_HOME`, the start; the only list of freeze requests, `?freezes=all` for all of them), `/admin/members[/[userId]]`,
   `/admin/memberships[/[id]]`, `/admin/payments`.
@@ -634,12 +634,12 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   which axe can't check over a picture: after changing either, or the lanes, measure again, over at least 10 seconds of motion and with the still picture), `StatValue` (a figure; `stat-value.tsx`), `ProgressBar` (ARIA progressbar, text always shown beside it,
   transparent borders for forced colours; `tone` `over` is grey, `ice` blue; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
   `SidePanel` with `SidePanelPart`, `SidePanelLines` and `SidePanelLine` (one card of things to do beside the page's main one), `Fold` (a section that
-  starts closed: native `<details>`, so it opens before the script has loaded; its `note` says what is inside, and on paper it is open), `PlanGroups` (the front
+  starts closed: native `<details>`, so it opens before the script has loaded; its `note` says what is inside, `startsOpen` opens it, and on paper it is open), `PlanGroups` (the front
   desk's plans from `planGroups`), `DateTiles` (two calendar pages, for the eye only), `LinkedSection` (a streamed `<section>` that a link with `#id` from another page
   scrolls to), `LinkRows`/`LinkRow` (rows of different things, a whole row as the link), `ProfileHeader`, `StatusPanel` (muted inset panel: the receipt's notice) and
-  `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
-  `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
-  the trigger and `close` while the panel's action is in flight; `openVariant`; `data-expanded` while open; known gap: without JavaScript the freeze form can't be opened); plus
+  `Disclosure` (trigger with `aria-expanded` that opens a panel in its own place, so it is hidden while the panel is open, and focuses its first field;
+  Cancel brings it back with the focus. `children` may be a function getting `close` to place its own Cancel and `setBusy`, which stops
+  `close` while the panel's action is in flight; a panel with nothing filled in (`isFilledIn`) closes when the user leaves the route; `data-expanded` while open; known gap: without JavaScript the freeze form can't be opened); plus
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
   fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role
@@ -736,7 +736,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `tests/ui/reset-when-hidden-forms.test.ts` lists each form and the file that renders it, and
   fails on a client component under `src/app/(auth)`, `src/app/invite` or
   `src/app/account/two-factor` that holds state or renders a `<form>`, `<input>` or `InputField`
-  and isn't listed. Other forms keep their state across navigations;
+  and isn't listed. Other forms keep their state across navigations (an untouched one in a `Disclosure` closes);
   their result messages don't: `useMembershipForm`, `ActionResultsProvider`, the trainer invite forms and the admin role form hide a result that was on screen before the
   user came back with a link (`useStaleAfterNavigation` in `src/lib/forms/stale-after-navigation.ts`,
   keyed on the route's `bfcacheId`, so back/forward, `refresh()` and a `<Suspense>` re-hide keep

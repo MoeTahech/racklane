@@ -1,21 +1,21 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { isFilledIn } from "@/lib/forms/filled-in";
 
+const FIELDS = "input, select, textarea";
 const FIRST_FIELD = "input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)";
-
-type ButtonVariant = ComponentProps<typeof Button>["variant"];
 
 /**
  * What a render-prop panel gets: `close` collapses it and returns focus to the trigger, like Cancel;
- * `setBusy(true)` disables the trigger and makes `close` do nothing until `setBusy(false)`, so a
- * panel whose action is in flight can't be dismissed as if it had been dropped.
+ * `setBusy(true)` makes `close` do nothing until `setBusy(false)`, so a panel whose action is in
+ * flight can't be dismissed as if it had been dropped.
  */
 export type DisclosurePanel = { close: () => void; setBusy: (busy: boolean) => void };
 
 type DisclosureProps = Pick<ComponentProps<typeof Button>, "variant" | "size"> & {
-  /** The trigger's text. */
+  /** The trigger's text, and the panel's name for screen readers. */
   label: string;
   /**
    * The panel's content. As a function it receives `close` and places its own Cancel (e.g. beside a
@@ -24,8 +24,6 @@ type DisclosureProps = Pick<ComponentProps<typeof Button>, "variant" | "size"> &
   children: ReactNode | ((panel: DisclosurePanel) => ReactNode);
   cancelLabel?: string;
   defaultOpen?: boolean;
-  /** The trigger's variant while the panel is open; `variant` when not given. */
-  openVariant?: ButtonVariant;
 };
 
 function RenderPanel({ render, ...panel }: DisclosurePanel & { render: (panel: DisclosurePanel) => ReactNode }) {
@@ -33,65 +31,65 @@ function RenderPanel({ render, ...panel }: DisclosurePanel & { render: (panel: D
 }
 
 /**
- * A button that reveals a panel in place. Opening from the trigger moves focus to the first field;
- * the trigger (while open) and Cancel both collapse the panel, discard its children and keep focus
- * on the trigger, except while a render-prop panel is busy (`setBusy`). The state is plain React state, so it survives Activity hiding like any other
- * form on the page.
+ * A button that opens a panel in its own place. Opening moves focus to the first field and hides the button; Cancel
+ * discards the panel's children and brings the button back with the focus on it, except while a render-prop panel is
+ * busy (`setBusy`). A route the user leaves stays mounted in a hidden `<Activity>`: a panel with nothing filled in closes
+ * then, while one with something in it is kept as it is, like any other form on the page.
  */
-export function Disclosure({
-  label,
-  children,
-  cancelLabel = "Cancel",
-  defaultOpen = false,
-  variant = "outline",
-  openVariant,
-  size,
-}: DisclosureProps) {
+export function Disclosure({ label, children, cancelLabel = "Cancel", defaultOpen = false, variant = "outline", size }: DisclosureProps) {
   const panelId = useId();
   const [open, setOpen] = useState(defaultOpen);
-  const [busy, setBusy] = useState(false);
+  const busy = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const focusFirstField = useRef(false);
+  /** Where the focus goes once the change is on the screen: neither can take it while it is hidden. */
+  const focusNext = useRef<"field" | "trigger" | null>(null);
 
   useEffect(() => {
-    if (!open || !focusFirstField.current) return;
-    focusFirstField.current = false;
-    panelRef.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+    const target = focusNext.current;
+    focusNext.current = null;
+    if (target === "field") panelRef.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+    else if (target === "trigger") triggerRef.current?.focus();
   }, [open]);
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    return () => {
+      if (!panel || busy.current) return;
+      if (!isFilledIn(panel.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(FIELDS))) setOpen(false);
+    };
+  }, []);
+
+  const setBusy = useCallback((value: boolean) => {
+    busy.current = value;
+  }, []);
+
   function close() {
-    if (busy) return;
-    focusFirstField.current = false;
+    if (busy.current) return;
+    focusNext.current = "trigger";
     setOpen(false);
-    triggerRef.current?.focus();
   }
 
-  function toggle() {
-    if (open) {
-      close();
-      return;
-    }
-    focusFirstField.current = true;
+  function show() {
+    focusNext.current = "field";
     setOpen(true);
   }
 
   return (
-    <div data-slot="disclosure" data-expanded={open || undefined} className="flex flex-col gap-3">
+    <div data-slot="disclosure" data-expanded={open || undefined}>
       <Button
         ref={triggerRef}
         type="button"
-        variant={open ? (openVariant ?? variant) : variant}
+        variant={variant}
         size={size}
         aria-expanded={open}
         aria-controls={panelId}
-        disabled={busy}
-        onClick={toggle}
-        className="self-start"
+        hidden={open}
+        onClick={show}
       >
         {label}
       </Button>
-      <div ref={panelRef} id={panelId} hidden={!open}>
+      <div ref={panelRef} id={panelId} role="group" aria-label={label} hidden={!open}>
         {open ? (
           typeof children === "function" ? (
             <RenderPanel render={children} close={close} setBusy={setBusy} />

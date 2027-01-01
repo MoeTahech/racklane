@@ -5,6 +5,7 @@ type FoldProps = {
   title: string;
   /** What is inside, in a few words, so it needn't be opened to know. Beside the title, below it on phones. */
   note: string;
+  startsOpen?: boolean;
   children: ReactNode;
 };
 
@@ -12,10 +13,11 @@ type FoldProps = {
  * A section that starts closed, for what is read rarely. Native `<details>`, so it opens before the page's script has
  * loaded and keeps its state through a refresh. On paper it is open (`globals.css`).
  */
-export function Fold({ title, note, children }: FoldProps) {
+export function Fold({ title, note, startsOpen = false, children }: FoldProps) {
   return (
     <details
       data-slot="fold"
+      open={startsOpen || undefined}
       className="group/fold rounded-2xl border border-transparent bg-card text-[0.9375rem] text-card-foreground ring-1 ring-border"
     >
       {/* The heading is a direct child: a `<summary>` allows no other element around it. */}

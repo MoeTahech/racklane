@@ -68,12 +68,14 @@ describe("Disclosure", () => {
     expect(findAll(panel, byTag("button")).map(textOf)).toEqual(["Request freeze", "Back"]);
   });
 
-  it("switches the trigger to the open variant only while open", () => {
-    expect(classesOf(render({ variant: "default", openVariant: "outline" }).trigger)).toContain("bg-primary");
-    const open = render({ variant: "default", openVariant: "outline", defaultOpen: true }).trigger;
-    expect(classesOf(open)).not.toContain("bg-primary");
-    expect(classesOf(open)).toContain("border-border-strong");
-    expect(classesOf(render({ variant: "default", defaultOpen: true }).trigger)).toContain("bg-primary");
+  it("shows either the trigger or the panel, never both, and names the panel after the trigger", () => {
+    const shown = (defaultOpen: boolean) => {
+      const { trigger, panel } = render({ defaultOpen });
+      return [trigger, panel!].map((element) => !("hidden" in element.attrs));
+    };
+    expect(shown(false)).toEqual([true, false]);
+    expect(shown(true)).toEqual([false, true]);
+    expect(render().panel!.attrs).toMatchObject({ role: "group", "aria-label": "Request a freeze" });
   });
 
   it("points the trigger at a panel id that exists exactly once", () => {
