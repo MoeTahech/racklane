@@ -220,9 +220,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     (`openingStatus`, `openingHoursLines`) are pure and client-safe.
   - `HeaderLook` (`src/components/layout/header-look.tsx`) renders a marker in the header only on `/`; `globals.css`
     styles the header by it, so other pages keep their markup.
-  - `src/components/lanes/` holds the light lanes: `frame-loop.ts` is the page's only continuous `requestAnimationFrame` loop: new motion subscribes with `onFrames`.
-    What moves by itself passes `continuous: true`, so `PauseButton` stops it (WCAG 2.2.2).
+  - Its light lanes, motion and pause button come from `src/components/lanes/` (next point).
   - `LandingGlow` wraps the panels and the plans; never give it `overflow-hidden`, which would stop the plan card from sticking on phones.
+- Light lanes (`src/components/lanes/`), on `/` and on the membership card (`CardLanes`); no other page has motion that runs by itself.
+  - `frame-loop.ts` is a page's only continuous `requestAnimationFrame` loop: new motion subscribes with `onFrames`. What moves by itself passes `continuous: true`, so
+    `PauseButton` stops it (WCAG 2.2.2; `look` says where it stands). The pause holds for both pages until a reload.
+  - `lanes.ts` has the settings per `LanesShape` and the tokens per `LanesPalette`. The card's shape is `calm`: it follows no pointer and doesn't run faster while the page scrolls (`Motion.calmTime`).
+    Its speed is one number, `CARD_PACE`, in px a second at every size of the card; `createClock` turns it into the time a canvas draws.
+  - Motion that replaces something still asks `useMotionAllowed()`: false before the script runs and with reduced motion, so the card keeps its still picture then. The pause button's place on the
+    card is kept by CSS (`motion-safe:`), so nothing moves when it arrives.
 - Business logic goes in `src/lib/services/`; route handlers stay thin.
 - Audit rows: `audit(tx, entry)` from `src/lib/services/audit.ts`, always with the
   transaction of the change.
@@ -623,9 +629,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `RowMenu` opens (the "…" button of a row, on `ui/dropdown-menu.tsx`): it takes `open`, `onOpenChange` and the `opener` that gets the focus back (`UserActions` on the Users page);
   `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `count`, words made with `countText` ("5 people") in a `CountChip`, and `waiting`, which makes it orange because the admin has to act; `PageHeader` takes `note` (a fact beside the title, e.g. the date), puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name) and `eyebrow` (inside the h1); `Card` sizes `sm` and
   `lg` (more room, 24 px title: member pages); membership and account page
-  pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
+  pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, moving lanes as decoration.
   Text on it is `foreground`, `pass-muted` or `pass-ice`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
-  which axe can't check over a picture: measure again after changing either), `StatValue` (a figure; `stat-value.tsx`), `ProgressBar` (ARIA progressbar, text always shown beside it,
+  which axe can't check over a picture: after changing either, or the lanes, measure again, over at least 10 seconds of motion and with the still picture), `StatValue` (a figure; `stat-value.tsx`), `ProgressBar` (ARIA progressbar, text always shown beside it,
   transparent borders for forced colours; `tone` `over` is grey, `ice` blue; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
   `SidePanel` with `SidePanelPart`, `SidePanelLines` and `SidePanelLine` (one card of things to do beside the page's main one), `Fold` (a section that
   starts closed: native `<details>`, so it opens before the script has loaded; its `note` says what is inside, and on paper it is open), `PlanGroups` (the front

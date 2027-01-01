@@ -21,6 +21,8 @@ const buttonStyles = cva(
           "text-header-foreground hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10",
         "landing-outline":
           "border-landing-foreground/55 bg-header/45 text-landing-foreground hover:bg-landing-foreground hover:text-landing",
+        // On the membership card's lanes. White around it in focus, since the lanes can be as orange as the ring.
+        pass: "bg-header/72 text-foreground hover:bg-header focus-visible:outline-foreground",
         link: "h-auto px-0 text-link underline underline-offset-4 hover:text-link-hover",
       },
       size: {
@@ -31,6 +33,8 @@ const buttonStyles = cva(
         xl: "h-13.5 gap-2.5 px-5 text-[17px] max-[25rem]:px-4 md:px-6.5 [&_svg:not([class*='size-'])]:size-4.5 pointer-coarse:h-13.5",
         icon: "size-10 pointer-coarse:size-11 compact-row:pointer-fine:size-8.5",
         "icon-sm": "size-8 pointer-coarse:size-10",
+        // For one that gives a finger more room itself.
+        "icon-xs": "size-7.5 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: {

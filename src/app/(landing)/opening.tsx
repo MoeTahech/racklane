@@ -164,7 +164,7 @@ export function Opening() {
           </Suspense>
         </div>
       </LandingContainer>
-      <PauseButton />
+      <PauseButton look="landing" />
     </div>
   );
 }

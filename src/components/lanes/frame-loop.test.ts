@@ -94,6 +94,25 @@ describe("onFrames", () => {
     expect(browser.waiting()).toBe(1);
   });
 
+  it("runs the lanes faster while the page scrolls, but not the calm ones", () => {
+    const lanes = box();
+    const { draw } = subscribe(lanes, { continuous: true });
+    browser.show(lanes);
+    const passed = () => {
+      const before = draw.mock.lastCall![0];
+      browser.run(30);
+      const after = draw.mock.lastCall![0];
+      return [after.time - before.time, after.calmTime - before.calmTime];
+    };
+    browser.run(1);
+    const [resting, calmResting] = passed();
+    expect(resting).toBeCloseTo(calmResting);
+    browser.page.scrollY = 3000;
+    const [scrolling, calmScrolling] = passed();
+    expect(scrolling).toBeGreaterThan(2 * resting);
+    expect(calmScrolling).toBeCloseTo(calmResting);
+  });
+
   it("runs one loop for everything on screen, until the last one leaves", () => {
     const [lanes, card] = [box(), box()];
     const first = subscribe(lanes, { continuous: true });
@@ -248,15 +267,17 @@ describe("onFrames", () => {
       browser.show(lanes);
       browser.show(card);
       browser.run(100);
-      const stoppedAt = draw.mock.lastCall![0].time;
+      const { time: stoppedAt, calmTime: calmStoppedAt } = draw.mock.lastCall![0];
       setPaused(true);
       browser.emit("window:pointermove", mouse);
       browser.run(300);
       setPaused(false);
       browser.run(1);
-      const wentOnAt = draw.mock.lastCall![0].time;
+      const { time: wentOnAt, calmTime: calmWentOnAt } = draw.mock.lastCall![0];
       expect(wentOnAt).toBeGreaterThan(stoppedAt);
       expect(wentOnAt - stoppedAt).toBeLessThan(0.1);
+      expect(calmWentOnAt).toBeGreaterThan(calmStoppedAt);
+      expect(calmWentOnAt - calmStoppedAt).toBeLessThan(0.1);
       expect(browser.waiting()).toBe(1);
     });
 

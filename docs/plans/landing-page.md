@@ -128,7 +128,7 @@ New panel: title at least 4.98:1, text at least 7.50:1 (390, 768, 870, 1366 and 
 
 | # | Decision |
 |---|---|
-| 34 | **Pause button** (`pause-button.tsx`) for the lanes: they start by themselves and don't end, so WCAG 2.2.2 asks for a way to stop them, and reduced motion alone isn't one. One `Button` in the opening and one in the ending share the state in `frame-loop.ts`, which lasts until a reload. The name changes ("Pause background motion", "Play background motion"), so there is no `aria-pressed`. |
+| 34 | **Pause button** (`pause-button.tsx`) for the lanes: they start by themselves and don't end, so WCAG 2.2.2 asks for a way to stop them, and reduced motion alone isn't one. One `Button` in the opening and one in the ending share the state in `frame-loop.ts`, which lasts until a reload. The name changes ("Pause background motion", "Play background motion"), so there is no `aria-pressed`. Since PR 6 of `tighter-pages.md` the membership card has the same button and shares that state. |
 | 35 | **Forced colours:** `DisplayTitle` has a line height of 1.2 there, because the background Windows draws behind each line of the headline covered the sentence below it. **Print:** the `pinned` variants apply only `@media not print`, so the story prints as the plain list. |
 
 - **Paused,** both canvases show the frame of the moment it was pressed, also after scrolling away, a resize, or leaving

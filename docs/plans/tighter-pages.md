@@ -350,3 +350,17 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
   large text 5.2:1, at eight widths.
 - **Account's "Confirmed"** comes from its own small read (`isMyEmailConfirmed`), since the session's user doesn't have it. The two-factor row is also there for anyone who still has it on, as its card was.
 - **Account lists the gym membership before packs,** in place of the newest first.
+
+### PR 6
+
+- **The card's lanes keep their own pace.** On the landing page the lanes run faster while the page scrolls and follow the mouse. On the card they do neither: the loop also counts the seconds
+  without the faster part (`calmTime`).
+- **They are about as fast as the landing page's at rest,** not slower as point 2 says: the owner found them too slow. Measured on the screen the landing page's streaks do 85 to 115 px a second on average,
+  depending on the window, and the card's did 30 to 36. Now they do 95 at every size of the card, from one number (`CARD_PACE`). When the card changes its size only the speed is worked out again, so no streak jumps.
+- **One pause for both pages.** Somebody who pauses the lanes on `/` finds them paused on the card, and the other way round, until a reload. The button has the same names.
+- **The button's place is kept by CSS** before the script runs, so the status label doesn't move when it arrives. With reduced motion, in forced colours and on paper there is no place
+  either, and the label stands at the edge.
+- **The button is 30 px on phones too,** as pictured; a finger hits 44 px. On a 320 px phone a name such as "Zeina Haddad" then takes two lines.
+- **Its focus ring is white,** not orange, because the lanes around it are as orange as the ring.
+- **The mask from PR 5 stays,** also for the moving lanes, so they fade towards the bottom right more than in the pictures. Lowest contrast while they move at their final speed, over 13 seconds: orange 6.9:1, blue 7.3:1
+  at the four sizes, and 6.8:1 and 5.7:1 at 768 px. The still picture keeps its numbers from PR 5.

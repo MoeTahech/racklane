@@ -56,7 +56,7 @@ export function Ending() {
           </Suspense>
         </Entrance>
       </LandingContainer>
-      <PauseButton />
+      <PauseButton look="landing" />
     </section>
   );
 }

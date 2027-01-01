@@ -127,7 +127,8 @@
  * `status-*` label asks for a look, a grey one is fine or over, and `-sign` colours the sign in front.
  * `panel` is the raised panel the payment methods' boxes lie on. A `method-*` colour belongs to its method, whatever it
  * kept; they stay apart with colour blindness, and a name always stands beside them.
- * `pass-*` is the membership card (`PassCard`): its gradient, warm or cold, and what is on it.
+ * `pass-*` is the membership card (`PassCard`): its gradient, warm or cold, its moving lanes (light, lighter, deep and white,
+ * beside `primary` or `pass-ice`), and what is on it.
  * `landing-*` is for the landing page only. `landing-photo` is the lightest grey allowed behind small
  * text on a photo, `landing-title-photo` behind large titles.
  */
@@ -207,6 +208,14 @@
   --pass-end: #161618;
   --pass-muted: #d9d9de;
   --pass-ice: #7dd3fc;
+  --pass-warm-lane-1: #ff8c42;
+  --pass-warm-lane-2: #ffb878;
+  --pass-warm-lane-3: #e84018;
+  --pass-warm-lane-4: #ffffff;
+  --pass-cold-lane-1: #38bdf8;
+  --pass-cold-lane-2: #bae6fd;
+  --pass-cold-lane-3: #0ea5e9;
+  --pass-cold-lane-4: #ffffff;
 
   --landing: #111113;
   --landing-foreground: #ffffff;

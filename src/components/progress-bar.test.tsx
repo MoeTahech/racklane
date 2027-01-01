@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { byAttr, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, classesOf, find, renderMarkup, textOf } from "../../tests/support/markup";
 import { ProgressBar } from "./progress-bar";
 
 function bar(props: Partial<Parameters<typeof ProgressBar>[0]> = {}) {

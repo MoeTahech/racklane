@@ -60,6 +60,14 @@ describe("focus indicator", () => {
     expect(classes.filter((name) => /^focus-visible:(ring|border-ring)/.test(name))).toEqual([]);
   });
 
+  it("is the same but white on the membership card, whose lanes are as orange as the ring", () => {
+    const classes = buttonVariants({ variant: "pass" }).split(/\s+/);
+    expect(classes).toEqual(
+      expect.arrayContaining(["border", "focus-visible:outline-2", "focus-visible:outline-solid", "focus-visible:outline-offset-2", "focus-visible:outline-foreground"]),
+    );
+    expect(classes).not.toContain("focus-visible:outline-ring");
+  });
+
   it("restores the outline style that the base outline-none clears", () => {
     expect(buttonClasses("default")).toEqual(expect.arrayContaining(["outline-none", "focus-visible:outline-solid"]));
   });

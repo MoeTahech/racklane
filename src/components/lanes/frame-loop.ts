@@ -4,6 +4,8 @@ import { MOTION_QUERY } from "@/lib/motion";
 export type Motion = {
   /** Seconds the lanes have run. They run faster while the page scrolls. */
   time: number;
+  /** The same seconds without that, for lanes that stay calm. */
+  calmTime: number;
   /** The eased scroll position, and how far the page is ahead of it, in px. */
   scrollY: number;
   scrollAhead: number;
@@ -15,7 +17,7 @@ export type Motion = {
 };
 
 /** The one frame that is drawn with reduced motion, paused or not. */
-export const STILL: Motion = { time: 6, scrollY: 0, scrollAhead: 0, pointerX: 0, pointerY: 0, strength: 0 };
+export const STILL: Motion = { time: 6, calmTime: 6, scrollY: 0, scrollAhead: 0, pointerX: 0, pointerY: 0, strength: 0 };
 
 type Subscriber = {
   draw: (motion: Motion) => void;
@@ -50,7 +52,7 @@ export const isPaused = (): boolean => held !== null;
 /** Stops what moves by itself, on the frame it shows, or lets it go on from there. The rest still follows the visitor. */
 export function setPaused(paused: boolean) {
   if (paused === isPaused()) return;
-  if (held) motion = { ...motion, time: held.time };
+  if (held) motion = { ...motion, time: held.time, calmTime: held.calmTime };
   held = paused ? motion : null;
   wake();
   pauseListeners.forEach((listener) => listener());
@@ -83,6 +85,7 @@ function frame(now: number) {
   speed += (Math.min(6, Math.abs(distance) / 90) - speed) * 0.12;
   motion = {
     time: motion.time + seconds * (1 + speed),
+    calmTime: motion.calmTime + seconds,
     scrollY,
     scrollAhead: window.scrollY - scrollY,
     pointerX: motion.pointerX + (pointer.x - motion.pointerX) * 0.08,

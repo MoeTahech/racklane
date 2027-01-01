@@ -3,35 +3,25 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { onFrames, type Motion } from "./frame-loop";
-import {
-  createLanes,
-  drawLanes,
-  GLOW_TOKENS,
-  hexToRgb,
-  LINE_TOKEN,
-  STREAK_TOKENS,
-  type LaneColors,
-  type LanesShape,
-} from "./lanes";
+import { createClock, createLanes, drawLanes, hexToRgb, LANE_TOKENS, type LaneColors, type LanesPalette, type LanesShape } from "./lanes";
 
 /** Sharper than this costs frames and doesn't show on moving light. */
 const MAX_PIXEL_RATIO = 1.5;
 
-function readColors(element: Element): LaneColors {
+function readColors(element: Element, palette: LanesPalette): LaneColors {
   const style = getComputedStyle(element);
   const color = (token: string) => hexToRgb(style.getPropertyValue(token));
-  return {
-    streaks: STREAK_TOKENS.map(color),
-    line: color(LINE_TOKEN),
-    glows: [color(GLOW_TOKENS[0]), color(GLOW_TOKENS[1]), color(GLOW_TOKENS[2])],
-  };
+  const { streaks, line, glows } = LANE_TOKENS[palette];
+  return { streaks: streaks.map(color), line: color(line), glows: glows.map(color) };
 }
 
+type LightLanesProps = { shape: LanesShape; palette?: LanesPalette; className?: string };
+
 /**
- * The moving light lanes. Decoration only: empty until the script runs, then it fades in. The loop stops
- * while they are off screen, the tab is hidden or the route is left; reduced motion gets one still frame.
+ * The moving light lanes. Decoration only: empty until the script runs, then it fades in and carries `data-drawn`. The loop
+ * stops while they are off screen, the tab is hidden or the route is left; reduced motion gets one still frame.
  */
-export function LightLanes({ shape, className }: { shape: LanesShape; className?: string }) {
+export function LightLanes({ shape, palette = "landing", className }: LightLanesProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -39,16 +29,19 @@ export function LightLanes({ shape, className }: { shape: LanesShape; className?
     const context = element?.getContext("2d");
     if (!element || !context) return;
     const lanes = createLanes(shape);
-    const colors = readColors(element);
+    const colors = readColors(element, palette);
+    const clock = createClock(shape, lanes);
+    clock.resize({ width: element.clientWidth, height: element.clientHeight });
     let last: Motion | null = null;
 
     function draw(motion: Motion) {
       last = motion;
       const [width, height] = [element!.clientWidth, element!.clientHeight];
       if (width === 0 || height === 0) return;
-      const { time, pointerX, pointerY } = motion;
-      drawLanes(context!, shape, lanes, colors, { width, height, time, pointerX, pointerY });
+      const { pointerX, pointerY } = motion;
+      drawLanes(context!, shape, lanes, colors, { width, height, time: clock.at(motion), pointerX, pointerY });
       element!.style.opacity = "1";
+      element!.dataset.drawn = "";
     }
 
     // Setting the size clears the canvas, so the last frame is drawn again at once.
@@ -57,6 +50,7 @@ export function LightLanes({ shape, className }: { shape: LanesShape; className?
       element.width = Math.round(element.clientWidth * ratio);
       element.height = Math.round(element.clientHeight * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      clock.resize({ width: element.clientWidth, height: element.clientHeight });
       if (last) draw(last);
     });
     size.observe(element);
@@ -68,8 +62,9 @@ export function LightLanes({ shape, className }: { shape: LanesShape; className?
       element.width = 0;
       element.height = 0;
       element.style.opacity = "";
+      delete element.dataset.drawn;
     };
-  }, [shape]);
+  }, [shape, palette]);
 
   return (
     <canvas
