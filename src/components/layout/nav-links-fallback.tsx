@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { NAV_ICONS, navLinkVariants, type NavItem, type NavLinkVariant } from "./nav";
+import { NAV_ICONS, navFillClass, navLinkVariants, type NavItem, type NavLinkVariant } from "./nav";
 
 /**
  * A nav link's content: its decorative icon when asked for, its label, then its badge if any. In the admin menu the
@@ -20,6 +20,7 @@ export function NavLinkContent({
   const Icon = NAV_ICONS[item.icon];
   return (
     <>
+      {variant === "pill" ? <span aria-hidden data-sliding-fill className={navFillClass} /> : null}
       {withIcon ? <Icon aria-hidden className="size-5 shrink-0" /> : null}
       {variant === "sidebar" ? <span className="menu-icons:sr-only">{item.label}</span> : item.label}
       {badge}

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { byAttr, find, renderMarkup } from "../../../tests/support/markup";
-import { HEADER_LOOK_SCRIPT, HeaderLook, headerLook } from "./header-look";
+import { HEADER_LOOK_SCRIPT, HeaderLook, headerLook, PageHeaderLook } from "./header-look";
 
 const state = vi.hoisted(() => ({ pathname: "/" }));
 
@@ -72,9 +72,15 @@ describe("HEADER_LOOK_SCRIPT", () => {
 });
 
 describe("HeaderLook", () => {
+  const markerOn = (pathname: string) => {
+    state.pathname = pathname;
+    return find(renderMarkup(<HeaderLook />), byAttr("data-header-look"))!;
+  };
+
   it("marks the header at the top of the landing page", () => {
-    const marker = find(renderMarkup(<HeaderLook />), byAttr("data-header-look"))!;
+    const marker = markerOn("/");
     expect(marker.attrs).toMatchObject({ "data-header-look": "top", hidden: "" });
+    expect(marker.attrs).toHaveProperty("data-home");
     expect(marker.attrs).not.toHaveProperty("data-fixed");
   });
 
@@ -82,8 +88,15 @@ describe("HeaderLook", () => {
     expect(renderToStaticMarkup(<HeaderLook />).length).toBeLessThan(480);
   });
 
-  it.each(["/sign-in", "/account", "/admin/members", "/invite/trainer/abc"])("renders nothing on %s", (pathname) => {
-    state.pathname = pathname;
-    expect(renderToStaticMarkup(<HeaderLook />)).toBe("");
+  it.each(["/sign-in", "/account", "/admin/members", "/invite/trainer/abc"])("isn't the landing page's on %s", (pathname) => {
+    const marker = markerOn(pathname);
+    expect(marker.attrs).toMatchObject({ "data-header-look": "top", hidden: "" });
+    expect(marker.attrs).not.toHaveProperty("data-home");
+    expect(marker.attrs).not.toHaveProperty("data-fixed");
+  });
+
+  it("is the same before the path is known, which the landing page's always is", () => {
+    state.pathname = "/receipts/abc";
+    expect(renderToStaticMarkup(<PageHeaderLook />)).toBe(renderToStaticMarkup(<HeaderLook />));
   });
 });

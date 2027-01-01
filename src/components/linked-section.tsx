@@ -27,7 +27,7 @@ export function LinkedSection({ id, children }: LinkedSectionProps) {
   }, [id, bfcacheId]);
 
   return (
-    <section ref={ref} id={id} className="scroll-mt-4">
+    <section ref={ref} id={id} className="scroll-mt-2">
       {children}
     </section>
   );

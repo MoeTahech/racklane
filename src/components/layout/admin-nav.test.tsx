@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
+import { byAttr, byTag, classesOf, elements, find, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
 import { AdminNav } from "./admin-nav";
 
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -50,6 +50,13 @@ describe("AdminNav", () => {
     for (const link of findAll(nav, byTag("a"))) expect(classesOf(find(link, byTag("span")))).toEqual(["menu-icons:sr-only"]);
     expect(tooltips(nav)).toEqual(NAMES.map((name) => [name, "false"]));
     expect(tooltips(render("full").nav)).toEqual(NAMES.map((name) => [name, "true"]));
+  });
+
+  it("floats: the panel and its button stay 12 px from the window's top, without a line down the page", () => {
+    const [button, panel] = elements(render().nav);
+    for (const part of [button, panel]) expect(classesOf(part)).toEqual(expect.arrayContaining(["sticky", "top-3"]));
+    expect(classesOf(panel)).toEqual(expect.arrayContaining(["border", "max-h-[calc(100dvh-1.5rem)]"]));
+    expect(classesOf(render().nav).some((name) => name.startsWith("border"))).toBe(false);
   });
 
   it("isn't printed", () => {

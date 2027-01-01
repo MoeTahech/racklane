@@ -92,7 +92,7 @@ describe("SiteHeader signed in on the landing page", () => {
     expect(links.map(({ href }) => href)).toEqual(["/", "/account/membership", "/account"]);
     const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
     expect(find(header, byAttr("aria-label", "Open menu"))).toBeDefined();
-    expect(find(header, byAttr("data-header-look"))).toBeDefined();
+    expect(find(header, byAttr("data-home"))).toBeDefined();
   });
 });
 

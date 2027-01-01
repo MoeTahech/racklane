@@ -1,8 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
-import { motionAllowed } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { useSlidingFill } from "./use-sliding-fill";
 
 export type SegmentOption<T extends string | number> = {
   value: T;
@@ -31,34 +30,6 @@ type SegmentedControlProps<T extends string | number> = {
 };
 
 /**
- * Slides the highlight from the old option to the new one. Each option has its own, and CSS alone shows the
- * checked one's, so the control also works before the script runs. A second choice on the way starts from
- * where the highlight is.
- */
-function useSlidingFill(index: number, slides: boolean) {
-  const track = useRef<HTMLDivElement>(null);
-  const last = useRef(index);
-
-  useLayoutEffect(() => {
-    const from = last.current;
-    last.current = index;
-    if (from === index || !slides || !motionAllowed()) return;
-    const fills = track.current?.querySelectorAll<HTMLElement>("[data-slot=segment-fill]");
-    const [before, now] = [fills?.[from], fills?.[index]];
-    if (!before || !now) return;
-    const start = before.getBoundingClientRect().left;
-    for (const fill of fills!) fill.getAnimations().forEach((animation) => animation.cancel());
-    const distance = start - now.getBoundingClientRect().left;
-    now.animate([{ transform: `translateX(${distance}px)` }, { transform: "none" }], {
-      duration: 500,
-      easing: "cubic-bezier(.2,.8,.2,1)",
-    });
-  }, [index, slides]);
-
-  return track;
-}
-
-/**
  * One choice out of a few, on the landing page's dark surface. Native radios in a fieldset, so arrow
  * keys, the legend and disabled options work as the browser does them; each radio covers its whole
  * segment. `globals.css` gives the checked and disabled segments system colours in forced colours.
@@ -73,7 +44,7 @@ export function SegmentedControl<T extends string | number>({
   className,
 }: SegmentedControlProps<T>) {
   const index = options.findIndex((option) => option.value === value);
-  const track = useSlidingFill(index, slides);
+  const track = useSlidingFill<HTMLDivElement>(index, slides);
   return (
     <fieldset className={cn("min-w-0", className)}>
       <legend className={LEGEND}>{legend}</legend>
@@ -113,6 +84,7 @@ export function SegmentedControl<T extends string | number>({
             <span
               aria-hidden
               data-slot="segment-fill"
+              data-sliding-fill
               className="invisible absolute inset-0 -z-10 rounded-full bg-landing-foreground peer-checked:visible"
             />
           </label>

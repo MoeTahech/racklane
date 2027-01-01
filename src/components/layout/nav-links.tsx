@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useSlidingFill } from "@/components/use-sliding-fill";
 import { isNavItemActive, navLinkVariants, type NavBadges, type NavItem, type NavLinkVariant } from "./nav";
 import { NavLinkContent, NavLinkItem } from "./nav-links-fallback";
 
@@ -55,4 +56,18 @@ export function NavLinks({
       </NavLinkItem>
     );
   });
+}
+
+/**
+ * The header's links. The white pill slides from the old page's link to the new one's. On a page without its own link here,
+ * such as Account, there is none.
+ */
+export function HeaderNavLinks({ items }: { items: readonly NavItem[] }) {
+  const pathname = usePathname();
+  const track = useSlidingFill<HTMLDivElement>(items.findIndex((item) => isNavItemActive(item, pathname)));
+  return (
+    <div ref={track} className="flex items-center gap-1">
+      <NavLinks items={items} variant="pill" />
+    </div>
+  );
 }

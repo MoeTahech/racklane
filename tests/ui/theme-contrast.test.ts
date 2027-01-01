@@ -47,6 +47,8 @@ const PAIRS: [string, string, number][] = [
   ["info", "info-subtle", TEXT],
   ["header-foreground", "header", TEXT],
   ["header-muted", "header", TEXT],
+  // The current page's link in the header, on its white pill.
+  ["header", "header-foreground", TEXT],
   ["header-active", "header", TEXT],
   ["primary", "header", TEXT],
   ...["good", "ice", "problem", "waiting", "over", "refunded"].map(

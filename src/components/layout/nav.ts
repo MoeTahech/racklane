@@ -129,7 +129,8 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
 export const navLinkVariants = cva("flex items-center font-medium transition-colors", {
   variants: {
     variant: {
-      pill: "h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted hover:bg-header-foreground/10 hover:text-header-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
+      // White where the page is, so orange stays for what can be done on the page. The fill is its own element (`navFillClass`).
+      pill: "group/nav-pill relative h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted not-aria-[current=page]:hover:bg-header-foreground/10 not-aria-[current=page]:hover:text-header-foreground aria-[current=page]:text-header aria-[current=page]:duration-300",
       // The landing page's bar, signed out: white, because it can lie over the photo.
       bar: "h-11 rounded-full border border-transparent px-3 text-[15px] whitespace-nowrap text-header-foreground hover:bg-header-foreground/10",
       // Shrunk to icons (`menu-icons`), the badge sits on the icon.
@@ -143,6 +144,13 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
     },
   },
 });
+
+/**
+ * A header pill's white fill, shown on the current link: under the words of all the links, which it crosses on its way
+ * (`useSlidingFill`). Forced colours fill the link itself (`globals.css`).
+ */
+export const navFillClass =
+  "invisible absolute -inset-px -z-10 rounded-full bg-header-foreground group-aria-[current=page]/nav-pill:visible forced-colors:hidden";
 
 export type NavLinkVariant = NonNullable<Parameters<typeof navLinkVariants>[0]>["variant"];
 
@@ -169,7 +177,7 @@ export const menuTriggerClass =
  * wider than the padding, so it covers nothing of the page.
  */
 export const menuFoldClass =
-  "mt-3 -mr-3.5 flex size-6.75 shrink-0 items-center justify-center rounded-full border border-border-strong bg-accent text-accent-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground pointer-coarse:mt-1.5 pointer-coarse:-mr-4.5 pointer-coarse:size-9";
+  "mt-3.25 -mr-3.5 flex size-6.75 shrink-0 items-center justify-center rounded-full border border-border-strong bg-accent text-accent-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground pointer-coarse:mt-1.5 pointer-coarse:-mr-4.5 pointer-coarse:size-9";
 
 /** The header capsule holding the initials avatar: the account link (from `md`). */
 export const accountPillClass =

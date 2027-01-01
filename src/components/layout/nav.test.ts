@@ -110,15 +110,15 @@ describe("navLinkVariants", () => {
   const classes = (variant: NavLinkVariant) => navLinkVariants({ variant }).split(/\s+/);
 
   it.each(["pill", "sheet"] as const)("%s is a pill with a transparent border for forced colours", (variant) => {
-    expect(classes(variant)).toEqual(
-      expect.arrayContaining([
-        "rounded-full",
-        "border",
-        "border-transparent",
-        "aria-[current=page]:bg-primary",
-        "aria-[current=page]:text-primary-foreground",
-      ]),
+    expect(classes(variant)).toEqual(expect.arrayContaining(["rounded-full", "border", "border-transparent"]));
+  });
+
+  it("sheet fills the current page's link with orange, the header leaves orange to what can be done", () => {
+    expect(classes("sheet")).toEqual(
+      expect.arrayContaining(["aria-[current=page]:bg-primary", "aria-[current=page]:text-primary-foreground"]),
     );
+    expect(classes("pill")).toContain("aria-[current=page]:text-header");
+    expect(classes("pill").some((name) => name.includes("primary"))).toBe(false);
   });
 
   it("sheet marks the current page by weight as well as fill", () => {

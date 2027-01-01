@@ -432,7 +432,7 @@
    * The header where it is a plain bar, so not over the photo of `/` and of `AthletePage`: its links are controls and
    * stay on the screen, and the logo, whose dumbbell is white, turns dark with the header's own tokens.
    */
-  body:not(:has(> header > [data-header-look], main[data-athlete]:not([style*="display: none"]))) > header {
+  body:not(:has(> header > [data-home], main[data-athlete]:not([style*="display: none"]))) > header {
     --header: #ffffff;
     --header-foreground: #111113;
     --header-muted: #52525b;
@@ -582,10 +582,10 @@
 
 /*
  * The header on the landing page: a bar over the photo, filled and then smaller once the page scrolls. The marker
- * comes from `header-look.tsx`, only on `/`, and lives in the root layout, so no hidden route can hold it.
+ * comes from `header-look.tsx`, with `data-home` only on `/`, and lives in the root layout, so no hidden route can hold it.
  * The styles are here, not in the header's classes, so every other page keeps its markup.
  */
-header:has(> [data-header-look]) {
+header:has(> [data-home]) {
   position: absolute;
   inset: 0 0 auto;
   z-index: 20;
@@ -623,6 +623,99 @@ header:has(> [data-header-look]) {
       background-color 0.5s,
       border-color 0.5s,
       box-shadow 0.5s;
+  }
+}
+
+/*
+ * The same bar on every other page but those with the athlete's photo. It has its own place above the page, so it covers
+ * nothing at the top, and it is see-through there. On paper the header keeps its own classes.
+ */
+@media not print {
+  body:not(:has(> header > [data-home], main[data-athlete]:not([style*="display: none"]))) > header {
+    /* Puts the see-through bar's logo in line with the page's content. 65rem: the page's width and a scrollbar. */
+    --logo-inset: clamp(9px, calc((100vw - 65rem) / 2 + 9px), 18px);
+    position: relative;
+    z-index: 30;
+    padding: 8px 6px 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+
+    & > div {
+      max-width: calc(62rem + 38px);
+      height: 54px;
+      padding: 6px 7px;
+      border: 1px solid transparent;
+      border-radius: 28px;
+      pointer-events: auto;
+    }
+
+    /* A margin, not the bar's padding: the links stay in the middle of the window, whatever the bar's ends line up with. */
+    & > div > :first-child {
+      margin-left: calc(var(--logo-inset) - 7px);
+    }
+
+    & a[href="/account"] {
+      background-color: color-mix(in srgb, var(--header) 50%, transparent);
+
+      &:hover,
+      &[aria-current="page"] {
+        background-color: color-mix(in srgb, var(--header-foreground) 10%, var(--header));
+      }
+    }
+
+    &:has(> [data-live]) > div {
+      transition:
+        max-width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+        background-color 0.5s,
+        border-color 0.5s,
+        box-shadow 0.5s;
+    }
+  }
+
+  /* Above the admin area it is as wide as the area and scrolls away with the page, so it never covers a list. */
+  body:has(> [data-admin-area]:not([style*="display: none"])):not(:has(> header > [data-home])) > header {
+    & > div {
+      max-width: var(--container-admin);
+    }
+
+    @media (width >= 48rem) {
+      padding-inline: 0;
+
+      & > div {
+        --logo-inset: -1px;
+        padding-inline: 27px;
+      }
+    }
+  }
+
+  /* Elsewhere it stays on screen, except in a low window. Filled once something can be behind it. */
+  @media (height >= 500px) {
+    html:has(> body > header > [data-fixed]):not(
+        :has(
+          > body > header > [data-home],
+          > body > [data-admin-area]:not([style*="display: none"]),
+          main[data-athlete]:not([style*="display: none"])
+        )
+      ) {
+      /* What gets focus or is linked to stops below the bar, which ends at 62 px. */
+      scroll-padding-top: 4.5rem;
+
+      & > body > header {
+        position: sticky;
+        top: 0;
+
+        &:not(:has(> [data-header-look="top"])) > div {
+          border-color: var(--border);
+          background: var(--header);
+          box-shadow: 0 14px 40px -12px color-mix(in srgb, var(--background) 65%, transparent);
+        }
+
+        &:has(> [data-header-look="scrolled"]) > div {
+          max-width: 740px;
+        }
+      }
+    }
   }
 }
 

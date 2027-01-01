@@ -30,8 +30,8 @@ function useWideWindow(): boolean | null {
 }
 
 /**
- * The admin menu beside the page, from `md` up: a labelled list for each group. The round button on its edge shrinks it
- * to icons, each with its name for screen readers and in a tooltip, and keeps that in a cookie (`stored`). Without a
+ * The admin menu beside the page, from `md` up: a floating panel with a labelled list for each group, which stays 12 px from
+ * the window's top while the page scrolls. The round button on its edge shrinks it to icons, each with its name for screen readers and in a tooltip, and keeps that in a cookie (`stored`). Without a
  * choice the window's width decides, in CSS alone (`menu-icons`), so the first paint is right either way.
  */
 export function AdminNav({ stored = null, badges }: { stored?: AdminMenuChoice | null; badges?: NavBadges }) {
@@ -50,16 +50,16 @@ export function AdminNav({ stored = null, badges }: { stored?: AdminMenuChoice |
     <nav
       aria-label="Admin"
       data-menu={choice ?? "auto"}
-      className="hidden w-47.5 border-r border-border transition-[width] duration-200 menu-icons:w-15 md:block print:hidden"
+      className="box-content hidden w-47.5 pt-2.5 pb-6 pl-4 transition-[width] duration-200 menu-icons:w-15 md:block print:hidden"
     >
-      {/* No height of its own, so the lists start beside the button; it lies on the menu's edge, clear of the page. */}
-      <div className="sticky top-0 z-10 flex h-0 items-start justify-end">
+      {/* No height of its own, so the lists start beside the button; it lies on the panel's edge, clear of the page. */}
+      <div className="sticky top-3 z-10 flex h-0 items-start justify-end">
         <button type="button" aria-label="Full menu" aria-expanded={full ?? undefined} onClick={toggle} className={menuFoldClass}>
           <ChevronRightIcon aria-hidden strokeWidth={2.6} className="size-4 rotate-180 menu-icons:rotate-0" />
         </button>
       </div>
       {/* Focused links stop below the button when a low window scrolls the menu. */}
-      <div className="sticky top-0 flex max-h-dvh scroll-pt-11 flex-col gap-3 overflow-x-hidden overflow-y-auto px-2.5 py-4 menu-icons:gap-2.5">
+      <div className="sticky top-3 flex max-h-[calc(100dvh-1.5rem)] scroll-pt-11 flex-col gap-3 overflow-x-hidden overflow-y-auto rounded-[22px] border border-border bg-card/82 px-2.5 py-3 menu-icons:gap-2.5">
         {ADMIN_NAV_GROUPS.map(({ id, label, items }, index) => (
           <div key={id}>
             <p

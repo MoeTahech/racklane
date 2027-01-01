@@ -27,15 +27,23 @@ export function headerLook(scrollY: number): HeaderLookName {
 export const HEADER_LOOK_SCRIPT = `{const m=document.currentScript.previousElementSibling,f=()=>{m.dataset.headerLook=scrollY>${SHRINK_AFTER}?"scrolled":scrollY>${FILL_AFTER}?"filled":"top";if(m.isConnected&&!("live"in m.dataset))requestAnimationFrame(f)};m.dataset.fixed="";f()}`;
 
 /**
- * Gives the header its landing look, only on `/`: `globals.css` styles a header that holds this marker, so
- * other pages keep their markup and classes. Without JavaScript the bar stays at the top of the page;
- * `data-fixed` keeps it on screen. `usePathname` suspends under dynamic params, so render inside `<Suspense>`.
+ * Tells `globals.css` how far the page is scrolled, and with `data-home` that this is the landing page, whose bar lies over
+ * the photo. The styles are there, by page: the landing page's bar, the other pages' bar, which stays on screen, and the admin
+ * area's and the photo pages', which scroll away. Without JavaScript the bar stays at the top of the page; `data-fixed` keeps
+ * it on screen. `usePathname` suspends under dynamic params, so render inside `<Suspense>` with `PageHeaderLook`, which is
+ * right for each of those pages.
  */
 export function HeaderLook() {
-  return usePathname() === HOME_HREF ? <Marker /> : null;
+  // Two markers, so the landing page's bar never animates from or to another page's.
+  return usePathname() === HOME_HREF ? <Marker key="home" home /> : <Marker key="page" />;
 }
 
-function Marker() {
+/** The marker of every page but the landing page. */
+export function PageHeaderLook() {
+  return <Marker />;
+}
+
+function Marker({ home = false }: { home?: boolean }) {
   const marker = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
@@ -65,7 +73,7 @@ function Marker() {
 
   return (
     <>
-      <span ref={marker} hidden data-header-look="top" suppressHydrationWarning />
+      <span ref={marker} hidden data-header-look="top" data-home={home ? "" : undefined} suppressHydrationWarning />
       {/* Runs only from the server's HTML. As plain text on the client, where React would warn about it. */}
       <script
         type={typeof window === "undefined" ? "text/javascript" : "text/plain"}

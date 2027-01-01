@@ -3,8 +3,10 @@ import type { SessionUser } from "@/lib/auth/guards";
 import {
   byAttr,
   byTag,
+  classesOf,
   elements,
   find,
+  findAll,
   renderMarkup,
   renderServerMarkup,
   type MarkupElement,
@@ -57,8 +59,8 @@ function outline(node: MarkupElement, depth = 0): string {
 const headerOf = (page: MarkupElement) => find(page, byTag("header"))!;
 
 /**
- * The snapshots were recorded before the landing page got its own look, which only `/` may show. A change
- * to the header itself changes them; a change to the landing page's look must not.
+ * A change to the header itself changes the snapshots; a change to the landing page's look must not. The classes are those of
+ * the bar on paper; `globals.css` has its look on screen.
  */
 describe("SiteHeader away from the landing page", () => {
   it("keeps the static shell as it was", () => {
@@ -83,11 +85,26 @@ describe("SiteHeader away from the landing page", () => {
     expect(outline(headerOf(await renderServerMarkup(<SiteHeader />)))).toMatchSnapshot();
   });
 
-  it.each(["/sign-in", "/account", "/admin/members"])("has no landing look on %s", async (pathname) => {
+  it.each(["/sign-in", "/account", "/admin/members"])("has the marker of the other pages' bar on %s, never the landing page's", async (pathname) => {
     state.pathname = pathname;
     const header = headerOf(await renderServerMarkup(<SiteHeader />));
-    expect(find(header, byAttr("data-header-look"))).toBeUndefined();
-    expect(find(header, byTag("script"))).toBeUndefined();
-    expect(elements(header)).toHaveLength(1);
+    expect(find(header, byAttr("data-header-look"))).toBeDefined();
+    expect(find(header, byAttr("data-home"))).toBeUndefined();
+    expect(elements(header).map(({ tag }) => tag)).toEqual(["span", "script", "div"]);
+  });
+
+  it("gives each link its own white fill, which only the current one shows", async () => {
+    state.pathname = "/admin/members";
+    state.user = user("ADMIN");
+    const nav = find(headerOf(await renderServerMarkup(<SiteHeader />)), byAttr("aria-label", "Main"))!;
+    const fills = findAll(nav, byAttr("data-sliding-fill"));
+    expect(fills).toHaveLength(findAll(nav, byTag("a")).length);
+    for (const fill of fills) {
+      expect(fill.attrs["aria-hidden"]).toBe("true");
+      expect(classesOf(fill)).toEqual(
+        expect.arrayContaining(["invisible", "-z-10", "bg-header-foreground", "group-aria-[current=page]/nav-pill:visible", "forced-colors:hidden"]),
+      );
+    }
+    expect(classesOf(nav)).toContain("isolate");
   });
 });

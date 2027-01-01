@@ -27,7 +27,7 @@ export async function AdminArea({ children }: { children: ReactNode }) {
       className="mx-auto flex w-full max-w-admin flex-1 flex-col not-print:md:grid not-print:md:grid-cols-[auto_minmax(0,1fr)]"
     >
       <AdminNav stored={menu} badges={badges} />
-      <div className="min-w-0 flex-1 px-4 pt-4.5 pb-8 md:px-7 md:pb-12 print:p-0">{children}</div>
+      <div className="min-w-0 flex-1 px-4 pt-3 pb-8 md:px-7 md:pt-2.5 md:pb-12 print:p-0">{children}</div>
       <AdminTabBar badges={badges} />
     </div>
   );
