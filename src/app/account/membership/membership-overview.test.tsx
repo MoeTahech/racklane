@@ -4,7 +4,7 @@ import { groupFreezes, type PrimaryMemberAction } from "@/lib/memberships-ui/dis
 import type { MyFreeze, MyMembership, PlanSummary } from "@/lib/services/memberships/queries";
 import { startOfZonedDay } from "@/lib/time";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf, type MarkupElement } from "../../../../tests/support/markup";
-import { FreezeRequestForm } from "./membership-actions";
+import { FreezePreviewLine, FreezeRequestForm } from "./membership-actions";
 import { MembershipOverview } from "./membership-overview";
 import type { TrialOffer } from "./membership-panel";
 
@@ -412,7 +412,9 @@ describe("FreezeRequestForm", () => {
           membershipId={MEMBERSHIP_ID}
           earliestStart="2026-12-04"
           earliestLabel="4 Dec 2026"
+          membershipLastDay={{ year: 2026, month: 12, day: 27 }}
           maxDays={30}
+          daysLeft={22}
           primary={primary}
           onCancel={() => {}}
         />
@@ -480,9 +482,19 @@ describe("FreezeRequestForm", () => {
 
   it("says how long one freeze can be and that the gym approves it, and leaves the days left to the panel above it", () => {
     const text = textOf(renderForm());
-    expect(text).toContain("Whole days, up to 30.");
+    expect(text).toContain("Up to 30 days, both days included.");
     expect(text).toContain("The gym approves a freeze before it starts.");
     expect(text).not.toContain("freeze days left");
+  });
+
+  it("describes the last day by one line under both dates, which screen readers hear when it changes", () => {
+    const root = renderForm();
+    const [line, ...others] = findAll(find(root, byTag("form"))!, byAttr("role", "status"));
+    expect(others).toEqual([]);
+    expect(textOf(line)).toBe("Up to 30 days, both days included.");
+    expect(find(root, byAttr("name", "lastDay"))?.attrs["aria-describedby"]).toBe(line.attrs.id);
+    expect(find(line.parent!, byAttr("name", "firstDay"))).toBeDefined();
+    expect(find(line.parent!, byAttr("name", "lastDay"))).toBeDefined();
   });
 
   it("puts the two dates side by side by the panel's width, never by the window's", () => {
@@ -491,6 +503,46 @@ describe("FreezeRequestForm", () => {
     const columns = classesOf(dates).filter((name) => name.includes("grid-cols-"));
     expect(columns.length).toBeGreaterThan(0);
     expect(columns.filter((name) => !name.includes("/side-panel:"))).toEqual([]);
+  });
+});
+
+describe("FreezePreviewLine", () => {
+  function line(lastDay: number, { daysLeft = 30, membershipLastDay = { year: 2027, month: 2, day: 16 } } = {}) {
+    const root = renderMarkup(
+      <FreezePreviewLine
+        id="preview"
+        firstDay={{ year: 2027, month: 1, day: 5 }}
+        lastDay={{ year: 2027, month: 1, day: lastDay }}
+        earliestStart={{ year: 2027, month: 1, day: 3 }}
+        membershipLastDay={membershipLastDay}
+        maxDays={30}
+        daysLeft={daysLeft}
+      />,
+    );
+    return { text: textOf(root), bold: findAll(root, (el) => classesOf(el).includes("font-semibold")).map(textOf) };
+  }
+
+  it("names the days and the new end date in bold, and the old one after it", () => {
+    expect(line(12)).toEqual({
+      text: "8 days. If the gym approves, your membership ends 24 Feb 2027, not 16 Feb.",
+      bold: ["8 days.", "24 Feb 2027"],
+    });
+    expect(line(5).text).toBe("1 day. If the gym approves, your membership ends 17 Feb 2027, not 16 Feb.");
+  });
+
+  it("gives the old end date its year when the freeze moves it into the next one", () => {
+    expect(line(12, { membershipLastDay: { year: 2027, month: 12, day: 27 } }).text).toBe(
+      "8 days. If the gym approves, your membership ends 4 Jan 2028, not 27 Dec 2027.",
+    );
+  });
+
+  it("says how many days are left, and no end date, for more days than that", () => {
+    expect(line(29, { daysLeft: 22 })).toEqual({ text: "25 days. You have 22 freeze days left.", bold: ["25 days."] });
+    expect(line(6, { daysLeft: 1 }).text).toBe("2 days. You have 1 freeze day left.");
+  });
+
+  it("goes back to the rule while the dates can't be right", () => {
+    expect(line(4)).toEqual({ text: "Up to 30 days, both days included.", bold: [] });
   });
 });
 

@@ -16,7 +16,7 @@ import {
 } from "@/lib/memberships-ui/display";
 import { TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import type { FreezeDays, MyFreeze, MyMembership } from "@/lib/services/memberships/queries";
-import { isUsedUp } from "@/lib/services/memberships/rules";
+import { isUsedUp, periodLastDay } from "@/lib/services/memberships/rules";
 import { MAX_FREEZE_DAYS } from "@/lib/services/memberships/schemas";
 import type { TrialEligibility } from "@/lib/services/memberships/trials";
 import { formatLocal, isoDate, zonedParts } from "@/lib/time";
@@ -114,7 +114,9 @@ function FreezePart({ membership, timeZone, now, primary, groups, startsAgain }:
           membershipId={membership.id}
           earliestStart={isoDate(zonedParts(request.earliestStart, timeZone))}
           earliestLabel={formatDay(request.earliestStart, timeZone)}
+          membershipLastDay={periodLastDay(membership.currentPeriodEnd, timeZone)}
           maxDays={MAX_FREEZE_DAYS}
+          daysLeft={request.daysLeft}
         />
       ) : null}
     </SidePanelPart>

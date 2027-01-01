@@ -20,6 +20,9 @@ type FieldProps = {
   optional?: boolean;
 };
 
+/** The id of a text elsewhere in the form that describes the control too, read after its error and hint. */
+type DescribedBy = { describedBy?: string };
+
 /**
  * Label, control, hint and error with the ids and ARIA wiring between them. The hint stays while
  * an error shows (it often says how to fix it); the control is described by the error first.
@@ -30,8 +33,9 @@ export function FormField({
   hint,
   error,
   optional,
+  describedBy,
   children,
-}: FieldProps & { children: (control: FieldControlProps) => ReactNode }) {
+}: FieldProps & DescribedBy & { children: (control: FieldControlProps) => ReactNode }) {
   const errorId = error ? `${id}-error` : undefined;
   const hintId = hint ? `${id}-hint` : undefined;
   return (
@@ -48,7 +52,7 @@ export function FormField({
       {children({
         id,
         "aria-invalid": error ? true : undefined,
-        "aria-describedby": [errorId, hintId].filter(Boolean).join(" ") || undefined,
+        "aria-describedby": [errorId, hintId, describedBy].filter(Boolean).join(" ") || undefined,
       })}
       {hintId ? <FieldDescription id={hintId}>{hint}</FieldDescription> : null}
       {errorId ? (
@@ -60,9 +64,17 @@ export function FormField({
   );
 }
 
-export function InputField({ id, label, hint, error, optional, ...input }: FieldProps & Omit<ComponentProps<typeof Input>, "id">) {
+export function InputField({
+  id,
+  label,
+  hint,
+  error,
+  optional,
+  describedBy,
+  ...input
+}: FieldProps & DescribedBy & Omit<ComponentProps<typeof Input>, "id">) {
   return (
-    <FormField id={id} label={label} hint={hint} error={error} optional={optional}>
+    <FormField id={id} label={label} hint={hint} error={error} optional={optional} describedBy={describedBy}>
       {(control) => <Input {...input} {...control} />}
     </FormField>
   );

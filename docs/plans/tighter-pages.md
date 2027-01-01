@@ -353,9 +353,14 @@ Profile photo (`users.image` exists; needs storage, checks and a delete button),
 
 After the owner looked at it:
 
-- **The freeze form is shorter:** it opens in the button's place, and says neither the button nor the days left twice. The dates stand side by side where the panel has the room: from 23rem with a mouse, whose
-  text is smaller, and from 28rem with a finger, so phones stack them. At 1280x602 the open panel is 431 px high, 499 with a line for a pack below it.
-- **At 883 px the dates stay stacked.** The panel is 313 px wide there, and half of it is too narrow for a date with its calendar button.
+- **The freeze form is shorter:** it opens in the button's place, and says neither the button nor the days left twice. The dates stand side by side where the panel has the room: from 22.75rem with a mouse, whose
+  text is smaller from 768 px up, and from 28rem otherwise, so phones stack them. A full date with its calendar button needs 154 px, which a panel of 362 px gives.
+- **At 883 px the dates stay stacked.** The panel is 313 px wide there, and half of it is too narrow for a date with its calendar button. At 1024 px it is 367 px wide, so they stand side by side.
+- **A line under the dates says what the freeze does,** in place of "Included. Whole days, up to 30.": "8 days. If the gym approves, your membership ends 24 Feb 2027, not 16 Feb." It is a preview
+  (`freezePreview`, tested against `shiftPeriodEnd`); the server still decides. It names no new end for dates the server would refuse, also a first day that is too soon or after the membership's last
+  day, nor for more days than the panel says are left. That number is a lower bound, so the server can still accept a later freeze the line calls too long.
+- **The line keeps the room of its longest text,** so nothing jumps: two lines, and three where the panel is narrower than 22rem (883 px and small phones), since the sentence wraps twice there.
+  At 1280x602 the open panel is 462 px high, 530 with a line for a pack below it.
 - **An open form with nothing filled in closes when the member leaves the page.** A date typed halfway counts as filled in, although its value is still empty.
 - **Past memberships is folded like the others,** with "2 memberships" beside it. It starts open only for somebody without any membership now. A Class Pack counts as one, so its owner finds it folded.
 - **A list inside a fold is a lighter panel without an edge,** like what the other two folds hold.
