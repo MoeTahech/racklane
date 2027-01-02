@@ -4,6 +4,7 @@
 import { useId, type Key, type ReactNode } from "react";
 import { CountChip } from "@/components/count-chip";
 import { MoreRows } from "@/components/more-rows";
+import { RowLinks } from "@/components/row-links";
 import { cn } from "@/lib/utils";
 
 type StackedPlace = "end" | "hidden";
@@ -76,6 +77,8 @@ export type DataTableGroup<T> = {
 type DataTableProps<T> = {
   /** Keeps the column names for screen readers only, for a list of people and their buttons. */
   headless?: boolean;
+  /** A mouse click anywhere in a row opens the page of its `PersonCell`. Only for rows that lead to one page. */
+  rowLinks?: boolean;
   label: string;
   rowKey: (row: T) => Key;
   columns: readonly DataTableColumn<T>[];
@@ -97,8 +100,19 @@ export type ShortenedRows = { count: number; more: string };
  * record with a label above each value, or `rows`, one panel with a compact row per record, for the lists whose
  * growing column says it all on a phone. Explicit roles keep table semantics while stacked, where the display changes.
  */
-export function DataTable<T>({ label, rows, groups, rowKey, columns, look = "cards", headless = false, shortened }: DataTableProps<T>) {
+export function DataTable<T>({
+  label,
+  rows,
+  groups,
+  rowKey,
+  columns,
+  look = "cards",
+  headless = false,
+  rowLinks = false,
+  shortened,
+}: DataTableProps<T>) {
   const id = useId();
+  const Panel = rowLinks ? RowLinks : "div";
   const titleId = (group: DataTableGroup<T>) => `${id}-${group.id}`;
   const shownRows = shortened?.count ?? Infinity;
   const bodyRows = (items: readonly T[]) =>
@@ -106,7 +120,7 @@ export function DataTable<T>({ label, rows, groups, rowKey, columns, look = "car
       <tr
         key={rowKey(row)}
         role="row"
-        className={cn(ROW_LOOK[look], ROW, index >= shownRows && MORE_ROW)}
+        className={cn(ROW_LOOK[look], ROW, rowLinks && "cursor-pointer", index >= shownRows && MORE_ROW)}
         {...(index === shownRows ? { "data-first-more": "", tabIndex: -1 } : undefined)}
       >
         {columns.map((column) => (
@@ -157,9 +171,9 @@ export function DataTable<T>({ label, rows, groups, rowKey, columns, look = "car
 
   return (
     <div className="@container/data-table">
-      <div className={look === "rows" ? PANEL : PANEL_FROM_2XL}>
+      <Panel className={look === "rows" ? PANEL : PANEL_FROM_2XL}>
         {shortened ? <MoreRows more={shortened.more}>{table}</MoreRows> : table}
-      </div>
+      </Panel>
     </div>
   );
 }

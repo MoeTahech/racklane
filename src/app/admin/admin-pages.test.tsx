@@ -728,6 +728,47 @@ describe("admin list filters", () => {
   });
 });
 
+describe("a click anywhere in a row", () => {
+  /** For each row of the table whether the whole row is for the mouse, and where its one link for it leads. */
+  const rowsOf = (root: ReturnType<typeof renderMarkup>, label: string) => {
+    const table = find(root, byAttr("aria-label", label));
+    const rows = findAll(table!, (element) => element.tag === "tr" && findAll(element, byTag("td")).length > 0);
+    return rows.map((row) => [classesOf(row).includes("cursor-pointer"), findAll(row, byAttr("data-row-link")).map((link) => link.attrs.href)]);
+  };
+
+  beforeEach(() => {
+    session.user = userWithRole("ADMIN");
+  });
+
+  it("opens the page its name leads to, on Members, Memberships, Seats and in Today's lists and search", async () => {
+    const soon = await createUser({ name: "Sami Soon" });
+    await createOwnedMembership(soon, await createPlan(), { currentPeriodEnd: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000) });
+    await createFreeze(target.membershipId, target.memberId);
+    const newcomer = await createUser({ name: "Nina New" });
+    const member = (id: string) => [true, [`/admin/members/${id}`]];
+
+    const none = Promise.resolve({});
+    expect(rowsOf(renderMarkup(await MembersList({ searchParams: Promise.resolve({ q: "gina" }) })), "Members")).toEqual([member(target.memberId)]);
+    expect(rowsOf(renderMarkup(await MembershipsList({ searchParams: Promise.resolve({ q: "gina" }) })), "Memberships")).toEqual([
+      [true, [`/admin/memberships/${target.membershipId}`]],
+    ]);
+    expect(rowsOf(renderMarkup(await membershipDetail(target.membershipId)), "Seats")).toEqual([member(target.memberId)]);
+    expect(rowsOf(renderMarkup(await findMember({ q: "gina" })), "Search results")).toEqual([member(target.memberId)]);
+    expect(rowsOf(renderMarkup(await FreezeRequests({ searchParams: none })), "Freeze requests")).toEqual([member(target.memberId)]);
+    expect(rowsOf(renderMarkup(await EndingSoon()), "Memberships ending in the next 7 days")).toEqual([member(soon.id)]);
+    expect(rowsOf(renderMarkup(await NewMembers()), "New members without a membership")).toEqual([member(newcomer.id)]);
+  });
+
+  it("does nothing on Payments, where a payment leads to two pages, and on Users, which has its menu", async () => {
+    const payments = rowsOf(renderMarkup(await PaymentsList({ searchParams: Promise.resolve({}) })), "Payments");
+    const users = rowsOf(renderMarkup(await UsersList({ searchParams: Promise.resolve({}) })), "Users");
+    for (const rows of [payments, users]) {
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every(([forTheMouse]) => forTheMouse === false)).toBe(true);
+    }
+  });
+});
+
 describe("admin trainers", () => {
   it("counts the invites that wait, and says what became of each", async () => {
     const admin = await createUser({ role: "ADMIN", name: "Ada Admin" });

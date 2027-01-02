@@ -181,6 +181,7 @@ export async function MembershipsList({ list }: ListProps) {
               label="Memberships"
               look="rows"
               headless
+              rowLinks
               groups={groups.map(tableGroup)}
               rowKey={(m) => m.id}
               columns={[

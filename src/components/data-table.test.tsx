@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byAttr, byTag, classesOf, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import { DataTable, type DataTableColumn } from "./data-table";
+import { OpenRowLink, PersonCell } from "./person-cell";
 
 type Row = { id: string; email: string; status: string; action: boolean };
 
@@ -166,6 +167,31 @@ describe("DataTable with shortened rows", () => {
     const whole = renderMarkup(<DataTable label="Invites" look="rows" rows={rows} rowKey={(row) => row.id} columns={COLUMNS} shortened={null} />);
     expect(find(whole, byAttr("data-shortened"))).toBeUndefined();
     expect(elements(find(whole, byTag("tbody"))!).some((row) => classesOf(row).includes(HIDDEN))).toBe(false);
+  });
+});
+
+describe("DataTable with row links", () => {
+  const people = (rowLinks: boolean) => {
+    const columns: DataTableColumn<Row>[] = [
+      { id: "person", header: "Person", grow: true, cell: (row) => <PersonCell name={row.email} href={`/people/${row.id}`} /> },
+      { id: "open", header: "Open", hideHeader: true, cell: (row) => <OpenRowLink href={`/people/${row.id}`} /> },
+    ];
+    const root = renderMarkup(<DataTable label="People" look="rows" rowLinks={rowLinks} rows={ROWS} rowKey={(row) => row.id} columns={columns} />);
+    return elements(find(root, byTag("tbody"))!);
+  };
+
+  it("shows a pointer over its rows only", () => {
+    expect(people(true).every((row) => classesOf(row).includes("cursor-pointer"))).toBe(true);
+    expect(people(false).some((row) => classesOf(row).includes("cursor-pointer"))).toBe(false);
+  });
+
+  it("keeps one link per row for the keyboard and screen readers, the one a click follows", () => {
+    for (const row of people(true)) {
+      const reachable = findAll(row, byTag("a")).filter(({ attrs }) => attrs.tabindex !== "-1" && !("aria-hidden" in attrs));
+      expect(reachable).toHaveLength(1);
+      expect(findAll(row, byAttr("data-row-link"))).toEqual(reachable);
+      expect([row.attrs.tabindex, row.attrs.role]).toEqual([undefined, "row"]);
+    }
   });
 });
 

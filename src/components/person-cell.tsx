@@ -8,7 +8,7 @@ type PersonCellProps = {
   name: string;
   /** The name to take the initials from, when `name` has more than the name. */
   initialsOf?: string;
-  /** Where the name leads. On phones the whole row does. */
+  /** Where the name leads. On phones the whole row does, and with the mouse too in a table with `rowLinks`. */
   href?: string;
   /** Hidden text after the name, where a list can have the same person twice (starts with a comma). */
   linkContext?: string;
@@ -47,6 +47,8 @@ export function PersonCell({ name, initialsOf = name, href, linkContext, detail,
           {href ? (
             <Link
               href={href}
+              // Where a click in the row leads, in a table with `rowLinks`.
+              data-row-link=""
               // The row is the positioned box only while the table is stacked (`DataTable`).
               className="underline-offset-4 after:absolute after:inset-0 hover:underline @2xl/data-table:after:hidden"
             >

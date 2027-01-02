@@ -66,6 +66,7 @@ export function TodayRows<T extends { id: string }>({
       label={label}
       look="rows"
       headless
+      rowLinks
       rows={rows}
       rowKey={(row) => row.id}
       columns={[

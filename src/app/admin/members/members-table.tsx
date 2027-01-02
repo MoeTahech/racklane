@@ -25,6 +25,7 @@ export function MembersTable({ label, members, query, timeZone, now }: MembersTa
     <DataTable
       label={label}
       look="rows"
+      rowLinks
       rows={members}
       rowKey={(member) => member.id}
       columns={[

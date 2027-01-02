@@ -630,7 +630,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
   grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`, or from 46rem with `"46rem"`; `headless` keeps the header row for screen readers only;
   `groups` in place of `rows` gives each group its own `<tbody>` under a title, which is its row header and an `<h2>`; `stacked` may be a function of the row; `shortened` shows only the first rows, with a button at the panel's end for the rest: every row is in the
-  HTML and on paper, and the client part `MoreRows` only holds the open state, so the table stays a server component), `RowButtons` (a row's
+  HTML and on paper, and the client part `MoreRows` only holds the open state, so the table stays a server component; `rowLinks`, only where a row leads to one
+  page, lets a mouse click anywhere in a row open the page of its `PersonCell` (Members, Memberships, Seats, Today's lists and search; not Payments or Users). The
+  client part `RowLinks` listens on the document, so the keyboard and screen readers notice nothing of it and keep the one link; `src/lib/row-click.ts` says which
+  clicks count: none on a link, a control or a menu, none that ends a text selection, and Ctrl or Cmd opens a new tab), `RowButtons` (a row's
   buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, left out below 360 px, linked name, a
   second line, `phoneDetail` for phones, `narrowDetail` for a table without its `wideOnly` columns, `highlight` for the searched text, which also keeps a matching email on
   phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),

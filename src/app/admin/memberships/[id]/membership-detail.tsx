@@ -82,6 +82,7 @@ function Seats({ detail }: { detail: MembershipDetail }) {
         label="Seats"
         look="rows"
         headless
+        rowLinks
         rows={seats}
         rowKey={(seat) => seat.id}
         columns={[
