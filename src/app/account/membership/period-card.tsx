@@ -6,6 +6,7 @@ import { MembershipStatusBadge } from "@/components/status-badge";
 import type { PeriodProgress } from "@/lib/memberships-ui/display";
 import type { MyMembership } from "@/lib/services/memberships/queries";
 import { isUsedUp } from "@/lib/services/memberships/rules";
+import { DaysCount } from "./days-count";
 
 type RunningPeriod = Extract<PeriodProgress, { kind: "period" }>;
 type PassPeriod = Extract<PeriodProgress, { kind: "pass" }>;
@@ -22,7 +23,7 @@ function DaysLeft({ progress, frozen }: { progress: RunningPeriod; frozen: boole
   return (
     <span className="flex items-end gap-3">
       <StatValue size="pass" tone={tone}>
-        {progress.daysLeft}
+        <DaysCount days={progress.daysLeft} />
       </StatValue>{" "}
       <StatValue size="pass-unit" className="grid">
         <span>{progress.daysLeft === 1 ? "day" : "days"}</span> <span>left</span>

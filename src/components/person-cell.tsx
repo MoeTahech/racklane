@@ -86,7 +86,7 @@ export function OpenRowLink({ href }: { href: string }) {
       prefetch={false}
       className="flex size-8.5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground pointer-coarse:size-11 print:hidden"
     >
-      <ChevronRightIcon className="size-5" />
+      <ChevronRightIcon className="size-5 transition-transform duration-300 motion-safe:group-hover/row:translate-x-1" />
     </Link>
   );
 }

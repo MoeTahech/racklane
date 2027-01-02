@@ -24,6 +24,8 @@ const PAIRS: [string, string, number][] = [
   ["background", "foreground", TEXT],
   ["primary-foreground", "primary", TEXT],
   ["primary-foreground", "primary-hover", TEXT],
+  // A hovered orange button, filled from where the mouse came in.
+  ["primary-foreground", "primary-lit", TEXT],
   ["link", "background", TEXT],
   ["link", "muted", TEXT],
   ["link", "card", TEXT],

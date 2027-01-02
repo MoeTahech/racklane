@@ -24,7 +24,7 @@ type LinkRowProps = {
 
 export function LinkRow({ icon: Icon, title, detail, href, end }: LinkRowProps) {
   return (
-    <li className="relative flex min-h-16 items-center gap-3.5 border-t px-4 py-2.25 first:border-t-0 has-[a[data-slot=row-link]]:hover:bg-accent/50">
+    <li className="group/link-row relative flex min-h-16 items-center gap-3.5 border-t px-4 py-2.25 first:border-t-0 has-[a[data-slot=row-link]]:hover:bg-accent/50">
       <span
         aria-hidden
         className="flex size-9.5 shrink-0 items-center justify-center rounded-[0.6875rem] border border-transparent bg-accent text-accent-foreground max-[360px]:hidden"
@@ -49,7 +49,12 @@ export function LinkRow({ icon: Icon, title, detail, href, end }: LinkRowProps) 
         {detail ? <p className="text-sm text-muted-foreground">{detail}</p> : null}
       </div>
       {end ? <div className="shrink-0 text-sm text-muted-foreground">{end}</div> : null}
-      {href ? <ChevronRightIcon aria-hidden className="size-4.5 shrink-0 text-muted-foreground print:hidden" /> : null}
+      {href ? (
+        <ChevronRightIcon
+          aria-hidden
+          className="size-4.5 shrink-0 text-muted-foreground transition-transform duration-300 motion-safe:group-hover/link-row:translate-x-1 print:hidden"
+        />
+      ) : null}
     </li>
   );
 }

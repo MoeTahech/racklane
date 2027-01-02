@@ -37,6 +37,7 @@ export function MembershipOverview({ memberName, hadMembership, timeZone, now, p
   return (
     <div
       data-slot="membership-overview"
+      data-rises
       className={cn("grid gap-4", main && panel && "md:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] md:has-data-expanded:items-start")}
     >
       {main}

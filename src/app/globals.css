@@ -103,6 +103,9 @@
 /* Something in the body beside a visible admin area: the glow at the top of the page. */
 @custom-variant above-admin (body:has(> [data-admin-area]:not([style*="display: none"])) > &, body:has(> [data-admin-area]:not([style*="display: none"])) > * > &);
 
+/* Every page but `/` and those with the athlete's photo, which keep their own buttons and panels. */
+@custom-variant plain-page (body:not(:has(> header > [data-home], main[data-athlete]:not([style*="display: none"]))) &);
+
 /*
  * The landing page's membership story while it is pinned (`story-steps.tsx`): the section and
  * everything in it, and what is inside a step other than the shown one. Print gets the plain list.
@@ -150,6 +153,7 @@
   --primary: #ff6b2c;
   --primary-foreground: #0b0b0c;
   --primary-hover: #ff8a57;
+  --primary-lit: #ffd2ba;
   --secondary: #111113;
   --secondary-foreground: #ffffff;
   --muted: #111113;
@@ -535,9 +539,47 @@
 }
 
 /*
- * The landing page's large buttons: on hover a circle grows from where the mouse came in (`landing-motion.tsx` sets
- * `--x` and `--y`), else from the middle. It is wide enough to cover the button from any corner, and takes the
- * place of the variant's own hover background. `--hover-fill` changes its colour.
+ * A panel whose edge lights up near the mouse (`PointerEffects` sets `--light-x` and `--light-y`). One inside another stays dark,
+ * so there is never a second line.
+ */
+@utility lit-edge {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: radial-gradient(
+      260px circle at var(--light-x, 50%) var(--light-y, 0),
+      color-mix(in srgb, var(--primary-hover) 95%, transparent),
+      color-mix(in srgb, var(--glow-1) 25%, transparent) 45%,
+      transparent 75%
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    opacity: 0;
+    transition: opacity 0.35s;
+    pointer-events: none;
+  }
+
+  @media (hover: hover) and (forced-colors: none) {
+    &:hover::after {
+      opacity: 1;
+    }
+  }
+
+  :is([data-slot="card"], [data-slot="fold"]) &::after {
+    display: none;
+  }
+}
+
+/*
+ * The landing page's large buttons and every other page's orange ones: on hover a circle grows from where the mouse came in
+ * (`PointerEffects` sets `--x` and `--y`), else from the middle. It is wide enough to cover the button from any corner, and
+ * takes the place of the variant's own hover background. `--hover-fill` changes its colour.
  */
 @utility hover-fill {
   position: relative;
@@ -784,6 +826,59 @@ body:has(> [data-admin-area]:not([style*="display: none"])) > header > div {
 html:has([data-slot="admin-tab-bar"]) {
   @media (width < 48rem) and (height >= 500px) {
     scroll-padding-bottom: 5.5rem;
+  }
+}
+
+/* `hover-fill` positions a button; this one is fixed. */
+[data-slot="skip-link"] {
+  position: fixed;
+}
+
+/*
+ * The parts of a page rise in when it opens: the children of every `data-rises`, one shortly after the other, from
+ * `--rise-from` on. The title isn't one, so it is there at once. What holds such parts itself stays still, and so does a
+ * skeleton, whose content rises when it arrives. `Main` ends it (`openPage`), so nothing rises again after a search or an
+ * action. Without `forwards`: a finished part must not keep a stacking context. The admin area's parts are quicker.
+ */
+@media screen and (prefers-reduced-motion: no-preference) {
+  main:not([data-settled]) [data-rises] > :not([data-slot="skeleton"], [data-rises], :has([data-rises])) {
+    animation: rise-in var(--rise-time, 0.6s) cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc((var(--rise-from, 0) + var(--rise-place, 0)) * var(--rise-step, 55ms));
+  }
+
+  [data-rises] {
+    & > * {
+      --rise-place: 0;
+    }
+
+    & > :nth-child(2) {
+      --rise-place: 1;
+    }
+
+    & > :nth-child(3) {
+      --rise-place: 2;
+    }
+
+    & > :nth-child(4) {
+      --rise-place: 3;
+    }
+
+    & > :nth-child(n + 5) {
+      --rise-place: 4;
+    }
+  }
+
+  [data-admin-area] {
+    --rise-by: 6px;
+    --rise-time: 0.25s;
+    --rise-step: 15ms;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--rise-by, 18px);
   }
 }
 

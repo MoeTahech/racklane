@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Main } from "@/components/main";
 import { PageHeader } from "@/components/page-header";
-import { PageColumns, PageSections } from "@/components/page-parts";
+import { PageColumns, PageSections, StreamedSection } from "@/components/page-parts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ENDING_TITLE, EndingSoon } from "./ending-soon";
 import { FindMember, isSearching } from "./find-member";
@@ -24,21 +24,21 @@ async function TodayLists({ searchParams }: { searchParams: SearchParams }) {
       wideAside
       aside={
         <>
-          <Suspense fallback={<TodaySectionFallback title={TAKEN_TITLE} />}>
+          <StreamedSection fallback={<TodaySectionFallback title={TAKEN_TITLE} />}>
             <TakenToday />
-          </Suspense>
-          <Suspense fallback={<TodaySectionFallback title={NEW_MEMBERS_TITLE} />}>
+          </StreamedSection>
+          <StreamedSection fallback={<TodaySectionFallback title={NEW_MEMBERS_TITLE} />}>
             <NewMembers />
-          </Suspense>
+          </StreamedSection>
         </>
       }
     >
-      <Suspense fallback={<TodaySectionFallback title={FREEZES_TITLE} />}>
+      <StreamedSection fallback={<TodaySectionFallback title={FREEZES_TITLE} />}>
         <FreezeRequests searchParams={searchParams} />
-      </Suspense>
-      <Suspense fallback={<TodaySectionFallback title={ENDING_TITLE} />}>
+      </StreamedSection>
+      <StreamedSection fallback={<TodaySectionFallback title={ENDING_TITLE} />}>
         <EndingSoon />
-      </Suspense>
+      </StreamedSection>
     </PageColumns>
   );
 }

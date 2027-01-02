@@ -21,16 +21,17 @@ type PassCardProps = {
 
 /**
  * The membership card: the mark and the member's name, the status, and what the card says about the period. Light lanes move
- * on the right (`CardLanes`), with a button that stops them. The name keeps to the left, where there are none. Forced
- * colours and paper have no lanes and no fill.
+ * on the right (`CardLanes`), with a button that stops them. The name keeps to the left, where there are none. The card turns
+ * a little towards the mouse (`PointerEffects`). Forced colours and paper have no lanes and no fill.
  */
 export function PassCard({ tone = "warm", name, badge, children }: PassCardProps) {
   return (
     <div
       data-slot="pass-card"
       data-tone={tone}
+      data-tilts
       className={cn(
-        "relative isolate grid min-h-62.5 content-between gap-3.5 overflow-hidden rounded-3xl border border-transparent bg-origin-border px-4.5 py-4 text-foreground ring-1 md:min-h-65.5 md:px-5.5 md:py-4.5 forced-colors:bg-none",
+        "plain-page:lit-edge relative isolate grid min-h-62.5 content-between gap-3.5 overflow-hidden rounded-3xl border border-transparent bg-origin-border px-4.5 py-4 text-foreground ring-1 transition-transform duration-250 ease-out md:min-h-65.5 md:px-5.5 md:py-4.5 forced-colors:bg-none",
         TONES[tone],
       )}
     >

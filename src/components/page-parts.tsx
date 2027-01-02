@@ -1,14 +1,34 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /** The parts of an admin list page, one below the other: search and filters, the list, the page links. */
 export function PageParts({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-3.5">{children}</div>;
+  return (
+    <div data-rises className="flex flex-col gap-3.5">
+      {children}
+    </div>
+  );
 }
 
 /** An admin page's sections, one below the other. */
 export function PageSections({ children }: { children: ReactNode }) {
-  return <div className="flex min-w-0 flex-col gap-4.5">{children}</div>;
+  return (
+    <div data-rises className="flex min-w-0 flex-col gap-4.5">
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A section in its own `<Suspense>` whose fallback looks like it: this is the part that rises in, so it does so once, whenever
+ * the rows arrive. A section that turns out to have nothing takes no room.
+ */
+export function StreamedSection({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
+  return (
+    <div className="empty:hidden">
+      <Suspense fallback={fallback}>{children}</Suspense>
+    </div>
+  );
 }
 
 /** Sections with a narrow column beside them in a wide window, below them in a narrower one. */

@@ -102,7 +102,7 @@ function MethodBox({ totals, currency, chosen, href, twoColumns }: { totals: Met
 export function PaymentsPanel({ totals, title, lineFor, note, chosen = null, hrefFor, more, twoColumns = false }: PaymentsPanelProps) {
   const several = totals.length > 1;
   return (
-    <div className="@container/payments-panel rounded-2xl border border-transparent bg-panel p-1.25 pt-3 print:border-border">
+    <div className="@container/payments-panel plain-page:lit-edge rounded-2xl border border-transparent bg-panel p-1.25 pt-3 print:border-border">
       {title ? <p className="px-2.5 text-[0.9375rem] font-semibold">{title}</p> : null}
       <div className="flex flex-col gap-4">
         {totals.map((entry) => {

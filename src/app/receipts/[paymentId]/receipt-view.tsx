@@ -49,12 +49,14 @@ export async function ReceiptView({ params }: { params: PageProps<"/receipts/[pa
           </>
         }
       />
-      {notice ? <StatusPanel badge={<PaymentStatusBadge status={receipt.status} />} title={notice} /> : null}
-      <Card size="lg">
-        <CardContent>
-          <DetailList items={receiptItems(receipt)} />
-        </CardContent>
-      </Card>
+      <div data-rises className="flex flex-col gap-6">
+        {notice ? <StatusPanel badge={<PaymentStatusBadge status={receipt.status} />} title={notice} /> : null}
+        <Card size="lg">
+          <CardContent>
+            <DetailList items={receiptItems(receipt)} />
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

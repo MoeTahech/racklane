@@ -1,33 +1,31 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useLinkVisit } from "@/lib/link-visit";
 
-type LinkedSectionProps = { id: string; children: ReactNode };
-
-const noChanges = () => () => {};
+type LinkedSectionProps = {
+  id: string;
+  /** Its place among the page's parts that rise in. */
+  riseFrom?: number;
+  children: ReactNode;
+};
 
 /**
  * A `<section>` that links point at (`…#payments`) inside a part of the page that streams in. A navigation with such a link
  * is over before the section is there, so nothing would scroll to it: it does that itself, once per visit, when it appears.
- * A visit is the route's `bfcacheId`: Back returns to a known one and keeps the place the user left. On a page load the
- * browser scrolls.
+ * Back keeps the place the user left. On a page load the browser scrolls. What is in it rises in, not the section, whose
+ * place on the page is what the link scrolls to.
  */
-export function LinkedSection({ id, children }: LinkedSectionProps) {
-  const { bfcacheId } = useRouter();
+export function LinkedSection({ id, riseFrom = 0, children }: LinkedSectionProps) {
   const ref = useRef<HTMLElement>(null);
-  const hydrating = useSyncExternalStore(noChanges, () => false, () => true);
-  const [loadedWith] = useState(hydrating ? bfcacheId : null);
-  const visits = useRef(new Set([loadedWith]));
+  const isLinkVisit = useLinkVisit();
 
   useEffect(() => {
-    if (visits.current.has(bfcacheId)) return;
-    visits.current.add(bfcacheId);
-    if (window.location.hash === `#${id}`) ref.current?.scrollIntoView();
-  }, [id, bfcacheId]);
+    if (isLinkVisit() && window.location.hash === `#${id}`) ref.current?.scrollIntoView();
+  }, [id, isLinkVisit]);
 
   return (
-    <section ref={ref} id={id} className="scroll-mt-2">
+    <section ref={ref} id={id} data-rises style={{ "--rise-from": riseFrom } as React.CSSProperties} className="scroll-mt-2">
       {children}
     </section>
   );

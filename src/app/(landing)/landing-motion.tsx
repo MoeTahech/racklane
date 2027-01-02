@@ -164,30 +164,12 @@ export function Entrance({ className, children }: BoxProps) {
   );
 }
 
-/** Tells a `hover-fill` button where the mouse came in or went out. One listener for all of them. */
-function placeHoverFill(event: PointerEvent) {
-  const button = event.target instanceof Element ? event.target.closest<HTMLElement>(".hover-fill") : null;
-  if (!button || (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) return;
-  const { left, top } = button.getBoundingClientRect();
-  button.style.setProperty("--x", `${event.clientX - left}px`);
-  button.style.setProperty("--y", `${event.clientY - top}px`);
-}
-
 /**
- * What belongs to the whole landing page while it is open: the buttons' hover fill, and smooth scrolling to its
- * sections. The attribute tells Next to turn that off for route changes, and `globals.css` turns it off with
- * reduced motion.
+ * What belongs to the whole landing page while it is open: smooth scrolling to its sections. The attribute tells Next to
+ * turn that off for route changes, and `globals.css` turns it off with reduced motion. Its buttons' hover fill is every
+ * page's (`PointerEffects`).
  */
 export function PageMotion() {
-  useEffect(() => {
-    document.addEventListener("pointerover", placeHoverFill);
-    document.addEventListener("pointerout", placeHoverFill);
-    return () => {
-      document.removeEventListener("pointerover", placeHoverFill);
-      document.removeEventListener("pointerout", placeHoverFill);
-    };
-  }, []);
-
   useEffect(() => {
     const root = document.documentElement;
     const cancel = afterScrollRestore(() => {

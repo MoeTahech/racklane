@@ -7,7 +7,9 @@ const buttonStyles = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        // Filled from where the mouse comes in. `/` and the photo pages keep the plain change of colour.
+        default:
+          "bg-primary text-primary-foreground hover:bg-primary-hover plain-page:hover-fill plain-page:[--hover-fill:var(--primary-lit)] plain-page:hover:bg-primary",
         outline:
           "border-border-strong bg-transparent hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         // The quiet button, for an action that a list repeats on every row.

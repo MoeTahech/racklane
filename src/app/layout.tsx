@@ -3,6 +3,7 @@ import { Barlow_Condensed, Geist, Geist_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SkipLink } from "@/components/layout/skip-link";
 import { PageGlow } from "@/components/page-glow";
+import { PointerEffects } from "@/components/pointer-effects";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import { env } from "@/lib/env";
 import "./globals.css";
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <PageGlow />
         <SiteHeader />
         {children}
+        <PointerEffects />
       </body>
     </html>
   );

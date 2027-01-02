@@ -83,7 +83,7 @@ export function MembershipContent({
     <ActionResultsProvider>
       {base ? <PageHeader eyebrow="Your membership" title={base.plan.name} /> : <PageHeader title="Membership" />}
       <ActionResults />
-      <div className="flex flex-col gap-5">
+      <div data-rises className="flex flex-col gap-5">
         <MembershipOverview
           base={base}
           groups={groups}
@@ -97,7 +97,7 @@ export function MembershipContent({
         />
         {base ? null : <JoinAtFrontDesk plans={plans} />}
         <PaymentHistory payments={payments} timeZone={timeZone} />
-        <div className="flex flex-col gap-3 empty:hidden">
+        <div data-rises className="flex flex-col gap-3 [--rise-from:4] empty:hidden">
           {base ? <ChangePlan plans={changePlanOptions(plans, current)} yourPlanId={base.plan.id} /> : null}
           <PastFreezes freezes={groups.past} timeZone={timeZone} now={now} />
           <PastMemberships memberships={past} startsOpen={current.length === 0} timeZone={timeZone} now={now} />

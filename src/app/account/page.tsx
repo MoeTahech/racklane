@@ -53,18 +53,20 @@ export default function AccountPage() {
         <Suspense fallback={<ProfileSkeleton />}>
           <Profile />
         </Suspense>
-        <section>
-          <SectionHeader title="Membership" />
-          <Suspense fallback={<Skeleton className="h-32 rounded-2xl" />}>
-            <Membership />
-          </Suspense>
-        </section>
-        <section>
-          <SectionHeader title="Sign-in and security" />
-          <Suspense fallback={<Skeleton className="h-32 rounded-2xl" />}>
-            <Security />
-          </Suspense>
-        </section>
+        <div data-rises className="flex flex-col gap-4.5">
+          <section>
+            <SectionHeader title="Membership" />
+            <Suspense fallback={<Skeleton className="h-32 rounded-2xl" />}>
+              <Membership />
+            </Suspense>
+          </section>
+          <section>
+            <SectionHeader title="Sign-in and security" />
+            <Suspense fallback={<Skeleton className="h-32 rounded-2xl" />}>
+              <Security />
+            </Suspense>
+          </section>
+        </div>
       </div>
     </PageContainer>
   );

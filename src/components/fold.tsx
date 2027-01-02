@@ -18,7 +18,7 @@ export function Fold({ title, note, startsOpen = false, children }: FoldProps) {
     <details
       data-slot="fold"
       open={startsOpen || undefined}
-      className="group/fold rounded-2xl border border-transparent bg-card text-[0.9375rem] text-card-foreground ring-1 ring-border"
+      className="group/fold plain-page:lit-edge rounded-2xl border border-transparent bg-card text-[0.9375rem] text-card-foreground ring-1 ring-border"
     >
       {/* The heading is a direct child: a `<summary>` allows no other element around it. */}
       <summary className="grid min-h-13 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 rounded-2xl px-4 py-2 outline-none group-open/fold:rounded-b-none hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:grid-cols-[auto_minmax(0,1fr)_auto] [&::-webkit-details-marker]:hidden">

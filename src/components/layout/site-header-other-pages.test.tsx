@@ -33,11 +33,14 @@ afterEach(() => {
 const user = (role: SessionUser["role"]) =>
   sessionUser({ id: "u1", name: "Sami Khan", email: "sami@example.test", ...accessOf(role) });
 
-/** Without what matches only inside `[data-compact]` or `[data-admin-area]`: the header is never in either. */
+/**
+ * Without what matches only inside `[data-compact]` or `[data-admin-area]`, since the header is never in either, and what
+ * the landing page and the photo pages don't have.
+ */
 const withoutCompact = (classes: string) =>
   classes
     .split(" ")
-    .filter((name) => !/^(compact(-row)?|in-data-admin-area):/.test(name))
+    .filter((name) => !/^(compact(-row)?|in-data-admin-area|plain-page):/.test(name))
     .join(" ");
 
 /**

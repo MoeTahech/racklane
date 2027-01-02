@@ -45,13 +45,13 @@ export type DataTableLook = "cards" | "rows";
 
 // In a `Fold` it is a lighter panel, like what the other folds hold: a card with an edge there would draw the fold's twice.
 const PANEL =
-  "overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 ring-border in-data-[slot=fold]:bg-panel in-data-[slot=fold]:ring-0";
+  "plain-page:lit-edge overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 ring-border in-data-[slot=fold]:bg-panel in-data-[slot=fold]:ring-0";
 const PANEL_FROM_2XL =
   "@2xl/data-table:overflow-hidden @2xl/data-table:rounded-2xl @2xl/data-table:bg-card @2xl/data-table:text-card-foreground @2xl/data-table:ring-1 @2xl/data-table:ring-border";
 
 // On paper a row stays whole: it goes to the next page rather than being cut in two.
 const ROW =
-  "break-inside-avoid @2xl/data-table:table-row @2xl/data-table:border-b @2xl/data-table:p-0 @2xl/data-table:transition-colors @2xl/data-table:last:border-b-0 @2xl/data-table:hover:bg-accent/50";
+  "group/row break-inside-avoid @2xl/data-table:table-row @2xl/data-table:border-b @2xl/data-table:p-0 @2xl/data-table:transition-colors @2xl/data-table:last:border-b-0 @2xl/data-table:hover:bg-accent/50";
 const ROW_LOOK: Record<DataTableLook, string> = {
   cards:
     "flex flex-col gap-3 rounded-2xl bg-card p-4 text-card-foreground ring-1 ring-border @2xl/data-table:rounded-none @2xl/data-table:bg-transparent @2xl/data-table:ring-0",

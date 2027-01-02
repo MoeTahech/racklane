@@ -53,7 +53,7 @@ function AmountCell({ payment, timeZone }: CellProps) {
 export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPayment[]; timeZone: string }) {
   if (payments.length === 0) return null;
   return (
-    <LinkedSection id="payments">
+    <LinkedSection id="payments" riseFrom={2}>
       <SectionHeader title="Payments" />
       <DataTable
         label="Your payments"
