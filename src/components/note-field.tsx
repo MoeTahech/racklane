@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ComponentProps } from "react";
+import { PlusIcon } from "lucide-react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { OptionalMark, TextareaField } from "./form-field";
@@ -8,7 +9,7 @@ import { OptionalMark, TextareaField } from "./form-field";
 type NoteFieldProps = Omit<ComponentProps<typeof TextareaField>, "label" | "optional" | "ref">;
 
 /**
- * An optional note behind a quiet "Add a note (optional)" button: pressing it puts the field in the button's place and
+ * An optional note behind an "Add a note (optional)" button that looks like a link: pressing it puts the field in the button's place and
  * focuses it, and an error on the note opens it too. It stays open from then on. The closed field is in the form, empty.
  */
 export function NoteField({ error, ...textarea }: NoteFieldProps) {
@@ -27,7 +28,8 @@ export function NoteField({ error, ...textarea }: NoteFieldProps) {
   return (
     <>
       {open ? null : (
-        <Button type="button" variant="secondary" className="self-start" onClick={show}>
+        <Button type="button" variant="quiet-link" className="self-start" onClick={show}>
+          <PlusIcon />
           <span>
             Add a note <OptionalMark />
           </span>

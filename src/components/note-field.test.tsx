@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byAttr, byTag, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import { NoteField } from "./note-field";
 
 const render = (error?: string) =>
@@ -18,6 +18,15 @@ describe("NoteField", () => {
     const textarea = find(root, byAttr("name", "note"))!;
     expect(textOf(textarea)).toBe("");
     expect(find(root, (element) => "hidden" in element.attrs && find(element, byTag("textarea")) !== undefined)).toBeDefined();
+  });
+
+  it("looks like a link with a plus in front, underlined only under the mouse", () => {
+    const button = find(render(), byTag("button"))!;
+    const classes = classesOf(button);
+    expect(classes).toEqual(expect.arrayContaining(["text-link", "font-semibold", "text-[0.9375rem]", "px-0", "hover:underline"]));
+    expect(classes).not.toContain("underline");
+    expect(classes.filter((name) => name.startsWith("bg-") && name !== "bg-clip-padding")).toEqual([]);
+    expect(find(button, byTag("svg"))?.attrs["aria-hidden"]).toBe("true");
   });
 
   it("mutes (optional) in the button as in a field's label", () => {

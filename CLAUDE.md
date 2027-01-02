@@ -584,8 +584,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   heading),
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
   `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label (`OptionalMark`, for anything else that says it); `InputField`'s `describedBy` is the id of a text elsewhere that describes the field too),
-  `NoteField` (an optional note behind an "Add a note (optional)" button, which it replaces and focuses; an error opens it; closed, the empty field
-  still submits), `ChoiceField` (one of a few, as native radios that look like tiles, 42 px high with a mouse and 48 px otherwise; each as wide as its words or wider, wrapping), `SubmitButton`, `FormAlert` (form-level messages),
+  `NoteField` (an optional note behind an "Add a note (optional)" button (`Button` `quiet-link`: link
+  colour, underlined only on hover, no side padding), which it replaces and focuses; an error opens it; closed, the empty field still submits), `ChoiceField` (one of a few, as native radios that look like tiles, 42 px high with a mouse and 48 px otherwise; each as wide as its words or wider, wrapping), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
   nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`,

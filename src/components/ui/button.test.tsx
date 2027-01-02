@@ -11,6 +11,7 @@ const VARIANTS = [
   "header",
   "landing-outline",
   "link",
+  "quiet-link",
 ] as const;
 
 function buttonClasses(variant: (typeof VARIANTS)[number]): string[] {

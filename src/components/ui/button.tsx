@@ -26,6 +26,8 @@ const buttonStyles = cva(
         // On the membership card's lanes. White around it in focus, since the lanes can be as orange as the ring.
         pass: "bg-header/72 text-foreground hover:bg-header focus-visible:outline-foreground",
         link: "h-auto px-0 text-link underline underline-offset-4 hover:text-link-hover",
+        // A link among a form's fields, flush with their edge. It keeps the button's height, for a finger.
+        "quiet-link": "text-link underline-offset-4 hover:text-link-hover hover:underline",
       },
       size: {
         default:
@@ -39,6 +41,8 @@ const buttonStyles = cva(
         "icon-xs": "size-7.5 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
+    // After the sizes, whose padding and text size these replace.
+    compoundVariants: [{ variant: "quiet-link", class: "px-0 text-[0.9375rem]" }],
     defaultVariants: {
       variant: "default",
       size: "default",
