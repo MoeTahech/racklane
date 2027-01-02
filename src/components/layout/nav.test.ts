@@ -10,6 +10,7 @@ import {
   isNavItemActive,
   MAIN_NAV,
   NAV_ICONS,
+  navFillClass,
   navItemsFor,
   navLinkVariants,
   sheetItemsFor,
@@ -119,6 +120,11 @@ describe("navLinkVariants", () => {
     );
     expect(classes("pill")).toContain("aria-[current=page]:text-header");
     expect(classes("pill").some((name) => name.includes("primary"))).toBe(false);
+  });
+
+  it("prints the current page's link as dark text without its fill, which printers leave out", () => {
+    expect(classes("pill")).toContain("print:aria-[current=page]:text-header-foreground");
+    expect(navFillClass.split(" ")).toContain("print:hidden");
   });
 
   it("sheet marks the current page by weight as well as fill", () => {

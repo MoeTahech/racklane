@@ -130,7 +130,7 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
   variants: {
     variant: {
       // White where the page is, so orange stays for what can be done on the page. The fill is its own element (`navFillClass`).
-      pill: "group/nav-pill relative h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted not-aria-[current=page]:hover:bg-header-foreground/10 not-aria-[current=page]:hover:text-header-foreground aria-[current=page]:text-header aria-[current=page]:duration-300",
+      pill: "group/nav-pill relative h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted not-aria-[current=page]:hover:bg-header-foreground/10 not-aria-[current=page]:hover:text-header-foreground aria-[current=page]:text-header aria-[current=page]:duration-300 print:aria-[current=page]:text-header-foreground",
       // The landing page's bar, signed out: white, because it can lie over the photo.
       bar: "h-11 rounded-full border border-transparent px-3 text-[15px] whitespace-nowrap text-header-foreground hover:bg-header-foreground/10",
       // Shrunk to icons (`menu-icons`), the badge sits on the icon.
@@ -147,10 +147,10 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
 
 /**
  * A header pill's white fill, shown on the current link: under the words of all the links, which it crosses on its way
- * (`useSlidingFill`). Forced colours fill the link itself (`globals.css`).
+ * (`useSlidingFill`). Forced colours fill the link itself (`globals.css`). None on paper, where the word is dark like the others.
  */
 export const navFillClass =
-  "invisible absolute -inset-px -z-10 rounded-full bg-header-foreground group-aria-[current=page]/nav-pill:visible forced-colors:hidden";
+  "invisible absolute -inset-px -z-10 rounded-full bg-header-foreground group-aria-[current=page]/nav-pill:visible forced-colors:hidden print:hidden";
 
 export type NavLinkVariant = NonNullable<Parameters<typeof navLinkVariants>[0]>["variant"];
 
