@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { ActionResultsProvider } from "@/components/action-results";
 import { groupFreezes, type PrimaryMemberAction } from "@/lib/memberships-ui/display";
+import { freezePreview } from "@/lib/memberships-ui/freeze-preview";
 import type { MyFreeze, MyMembership, PlanSummary } from "@/lib/services/memberships/queries";
 import { startOfZonedDay } from "@/lib/time";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf, type MarkupElement } from "../../../../tests/support/markup";
-import { FreezePreviewLine, FreezeRequestForm } from "./membership-actions";
+import { FreezeDaysHint, FreezeEndDates, FreezeRequestForm } from "./membership-actions";
 import { MembershipOverview } from "./membership-overview";
 import type { TrialOffer } from "./membership-panel";
 
@@ -341,10 +342,11 @@ describe("MembershipOverview freezes", () => {
     expect(textOf(render({ freezeRequest: { state: "not_on_plan" } }))).not.toContain(intro);
   });
 
-  it("offers Request a freeze as a collapsed disclosure, filled only as the primary action", () => {
+  it("offers Request a freeze as a button that opens a dialog, filled only as the primary action", () => {
     const trigger = (root: MarkupElement) => find(root, (el) => el.tag === "button" && textOf(el) === "Request a freeze");
     const outline = trigger(render({ freezeRequest: AVAILABLE }));
-    expect(outline?.attrs["aria-expanded"]).toBe("false");
+    expect(outline?.attrs).toMatchObject({ "aria-haspopup": "dialog", "aria-expanded": "false" });
+    expect(find(render({ freezeRequest: AVAILABLE }), byTag("form"))).toBeUndefined();
     expect(classesOf(outline)).not.toContain("bg-primary");
     expect(classesOf(trigger(render({ freezeRequest: AVAILABLE }, { primary: "request_freeze" })))).toContain("bg-primary");
   });
@@ -405,24 +407,19 @@ describe("MembershipOverview freezes", () => {
 });
 
 describe("FreezeRequestForm", () => {
-  function renderForm(primary = false) {
-    return renderMarkup(
-      <ActionResultsProvider>
-        <FreezeRequestForm
-          membershipId={MEMBERSHIP_ID}
-          earliestStart="2026-12-04"
-          earliestLabel="4 Dec 2026"
-          membershipLastDay={{ year: 2026, month: 12, day: 27 }}
-          maxDays={30}
-          daysLeft={22}
-          primary={primary}
-          onCancel={() => {}}
-        />
-      </ActionResultsProvider>,
+  const renderForm = () =>
+    renderMarkup(
+      <FreezeRequestForm
+        membershipId={MEMBERSHIP_ID}
+        earliestStart="2026-12-04"
+        earliestLabel="4 Dec 2026"
+        membershipLastDay={{ year: 2026, month: 12, day: 27 }}
+        maxDays={30}
+        daysLeft={22}
+      />,
     );
-  }
 
-  it("asks for the first and last day from the earliest start", () => {
+  it("asks for the first and last day from the earliest start, side by side from sm", () => {
     const root = renderForm();
     const first = find(root, byAttr("name", "firstDay"));
     const last = find(root, byAttr("name", "lastDay"));
@@ -430,120 +427,100 @@ describe("FreezeRequestForm", () => {
     expect(last?.attrs.type).toBe("date");
     expect(first?.attrs.min).toBe("2026-12-04");
     expect(textOf(root)).toContain("Earliest: 4 Dec 2026");
+    const dates = first!.parent!.parent!;
+    expect(find(dates, byAttr("name", "lastDay"))).toBeDefined();
+    expect(classesOf(dates).filter((name) => name.includes("grid-cols-"))).toEqual(["sm:grid-cols-2"]);
   });
 
-  it("makes its Cancel a plain button, so it never submits the filled-in request", () => {
-    const form = find(renderForm(), byTag("form"))!;
-    const cancel = find(form, (el) => el.tag === "button" && textOf(el) === "Cancel");
-    expect(cancel?.attrs.type).toBe("button");
-    expect(findAll(form, (el) => el.tag === "button" && el.attrs.type === "submit").map(textOf)).toEqual(["Request freeze"]);
-  });
-
-  it("puts its Cancel after the submit in one wrapping row", () => {
-    const buttons = findAll(find(renderForm(), byTag("form"))!, byTag("button"));
-    expect(buttons.map(textOf)).toEqual(["Request freeze", "Cancel"]);
-    expect(buttons[0].parent).toBe(buttons[1].parent);
-    expect(classesOf(buttons[0].parent ?? undefined)).toEqual(expect.arrayContaining(["flex", "flex-wrap"]));
-  });
-
-  it("fills the submit only as the primary action, never the Cancel", () => {
-    const submit = (root: MarkupElement) => find(root, (el) => el.tag === "button" && textOf(el) === "Request freeze");
-    const cancel = (root: MarkupElement) => find(root, (el) => el.tag === "button" && textOf(el) === "Cancel");
-    expect(classesOf(submit(renderForm()))).not.toContain("bg-primary");
-    const primary = renderForm(true);
-    expect(classesOf(submit(primary))).toContain("bg-primary");
-    expect(classesOf(cancel(primary))).not.toContain("bg-primary");
-  });
-
-  it("asks for a required reason from the four categories, with none chosen yet", () => {
-    const root = renderForm();
-    const select = find(root, byAttr("name", "category"));
-    expect(select?.tag).toBe("select");
-    expect(select?.attrs.required).toBeDefined();
-    const label = find(root, (el) => el.tag === "label" && el.attrs.for === select?.attrs.id);
-    expect(label && textOf(label)).toBe("Reason");
-
-    const options = findAll(select!, byTag("option"));
-    expect(options.map((option) => [option.attrs.value, textOf(option)])).toEqual([
-      ["", "Choose a reason"],
-      ["TRAVEL", "Travel"],
-      ["INJURY_OR_ILLNESS", "Injury or illness"],
-      ["WORK", "Work"],
-      ["OTHER", "Other"],
+  it("asks for a required reason as a tile per category, with none chosen yet", () => {
+    const group = find(renderForm(), byAttr("role", "radiogroup"))!;
+    expect(textOf(find(group, byTag("legend"))!)).toBe("Reason");
+    expect(group.attrs["aria-required"]).toBe("true");
+    const radios = findAll(group, byAttr("name", "category"));
+    expect(radios.map((radio) => [radio.attrs.type, radio.attrs.value, textOf(radio.parent!)])).toEqual([
+      ["radio", "TRAVEL", "Travel"],
+      ["radio", "INJURY_OR_ILLNESS", "Injury or illness"],
+      ["radio", "WORK", "Work"],
+      ["radio", "OTHER", "Other"],
     ]);
-    expect(options[0].attrs.disabled).toBeDefined();
-    expect(options[0].attrs.selected).toBeDefined();
+    expect(radios.filter((radio) => "checked" in radio.attrs)).toEqual([]);
+  });
+
+  it("keeps its one button in the footer, with who approves the freeze under it", () => {
+    const form = find(renderForm(), byTag("form"))!;
+    const footer = find(form, byAttr("data-slot", "form-footer"))!;
+    expect(findAll(form, byTag("button")).map(textOf)).toEqual(["Request freeze"]);
+    expect(classesOf(find(footer, byTag("button")))).toContain("bg-primary");
+    expect(textOf(footer)).toBe("Request freezeThe front desk approves it before it starts.");
   });
 
   it("submits by script, so a refused request keeps the dates", () => {
     const form = find(renderForm(), byTag("form"));
     expect(form?.attrs.action).toBeUndefined();
+    expect(form?.attrs.method).toBe("post");
     expect(form?.attrs.noValidate).toBeDefined();
   });
 
-  it("says how long one freeze can be and that the gym approves it, and leaves the days left to the panel above it", () => {
-    const text = textOf(renderForm());
-    expect(text).toContain("Up to 30 days, both days included.");
-    expect(text).toContain("The gym approves a freeze before it starts.");
-    expect(text).not.toContain("freeze days left");
-  });
-
-  it("describes the last day by one line under both dates, which screen readers hear when it changes", () => {
+  it("says under the last day how long a freeze can be, in the one line screen readers hear when it changes", () => {
     const root = renderForm();
-    const [line, ...others] = findAll(find(root, byTag("form"))!, byAttr("role", "status"));
+    const [line, ...others] = findAll(find(root, byAttr("data-slot", "form-fields"))!, byAttr("role", "status"));
     expect(others).toEqual([]);
     expect(textOf(line)).toBe("Up to 30 days, both days included.");
-    expect(find(root, byAttr("name", "lastDay"))?.attrs["aria-describedby"]).toBe(line.attrs.id);
-    expect(find(line.parent!, byAttr("name", "firstDay"))).toBeDefined();
-    expect(find(line.parent!, byAttr("name", "lastDay"))).toBeDefined();
+    const hintId = find(root, byAttr("name", "lastDay"))?.attrs["aria-describedby"] as string;
+    expect(find(find(root, byAttr("id", hintId))!, byAttr("role", "status"))).toBeDefined();
   });
 
-  it("puts the two dates side by side by the panel's width, never by the window's", () => {
-    const dates = find(renderForm(), byAttr("name", "firstDay"))!.parent!.parent!;
-    expect(find(dates, byAttr("name", "lastDay"))).toBeDefined();
-    const columns = classesOf(dates).filter((name) => name.includes("grid-cols-"));
-    expect(columns.length).toBeGreaterThan(0);
-    expect(columns.filter((name) => !name.includes("/side-panel:"))).toEqual([]);
+  it("shows the end date now and, until the days are chosen, none after the freeze", () => {
+    const box = find(renderForm(), byTag("dl"))!;
+    expect(findAll(box, byTag("dt")).map(textOf)).toEqual(["Ends now", "Ends after the freeze"]);
+    expect(findAll(box, byTag("dd")).map(textOf)).toEqual(["27 Dec 2026", "Choose your days"]);
   });
 });
 
-describe("FreezePreviewLine", () => {
-  function line(lastDay: number, { daysLeft = 30, membershipLastDay = { year: 2027, month: 2, day: 16 } } = {}) {
-    const root = renderMarkup(
-      <FreezePreviewLine
-        id="preview"
-        firstDay={{ year: 2027, month: 1, day: 5 }}
-        lastDay={{ year: 2027, month: 1, day: lastDay }}
-        earliestStart={{ year: 2027, month: 1, day: 3 }}
-        membershipLastDay={membershipLastDay}
-        maxDays={30}
-        daysLeft={daysLeft}
-      />,
-    );
-    return { text: textOf(root), bold: findAll(root, (el) => classesOf(el).includes("font-semibold")).map(textOf) };
+describe("the freeze form's chosen dates", () => {
+  function chosen(lastDay: number, { daysLeft = 30, membershipLastDay = { year: 2027, month: 2, day: 16 } } = {}) {
+    const preview = freezePreview({
+      firstDay: { year: 2027, month: 1, day: 5 },
+      lastDay: { year: 2027, month: 1, day: lastDay },
+      earliestStart: { year: 2027, month: 1, day: 3 },
+      membershipLastDay,
+      maxDays: 30,
+      daysLeft,
+    });
+    const line = renderMarkup(<FreezeDaysHint preview={preview} maxDays={30} daysLeft={daysLeft} />);
+    const box = renderMarkup(<FreezeEndDates membershipLastDay={membershipLastDay} preview={preview} />);
+    return {
+      line: textOf(line),
+      bold: findAll(line, (el) => classesOf(el).includes("font-semibold")).map(textOf),
+      ends: findAll(box, byTag("dd")).map(textOf),
+    };
   }
 
-  it("names the days and the new end date in bold, and the old one after it", () => {
-    expect(line(12)).toEqual({
-      text: "8 days. If the gym approves, your membership ends 24 Feb 2027, not 16 Feb.",
-      bold: ["8 days.", "24 Feb 2027"],
+  it("names the days and those left under the last day, and both end dates with their year in the box", () => {
+    expect(chosen(12)).toEqual({
+      line: "8 days, you have 30 left. Ends after the freeze: 24 Feb 2027.",
+      bold: ["8 days"],
+      ends: ["16 Feb 2027", "24 Feb 2027"],
     });
-    expect(line(5).text).toBe("1 day. If the gym approves, your membership ends 17 Feb 2027, not 16 Feb.");
+    expect(chosen(5).line).toBe("1 day, you have 30 left. Ends after the freeze: 17 Feb 2027.");
+    expect(chosen(12, { membershipLastDay: { year: 2027, month: 12, day: 27 } }).ends).toEqual(["27 Dec 2027", "4 Jan 2028"]);
   });
 
-  it("gives the old end date its year when the freeze moves it into the next one", () => {
-    expect(line(12, { membershipLastDay: { year: 2027, month: 12, day: 27 } }).text).toBe(
-      "8 days. If the gym approves, your membership ends 4 Jan 2028, not 27 Dec 2027.",
-    );
-  });
-
-  it("says how many days are left, and no end date, for more days than that", () => {
-    expect(line(29, { daysLeft: 22 })).toEqual({ text: "25 days. You have 22 freeze days left.", bold: ["25 days."] });
-    expect(line(6, { daysLeft: 1 }).text).toBe("2 days. You have 1 freeze day left.");
+  it("says how many days are left, and no new end date, for more days than that", () => {
+    expect(chosen(29, { daysLeft: 22 })).toEqual({
+      line: "25 days. You have 22 freeze days left.",
+      bold: ["25 days."],
+      ends: ["16 Feb 2027", "Choose your days"],
+    });
+    expect(chosen(6, { daysLeft: 1 }).line).toBe("2 days. You have 1 freeze day left.");
   });
 
   it("goes back to the rule while the dates can't be right", () => {
-    expect(line(4)).toEqual({ text: "Up to 30 days, both days included.", bold: [] });
+    expect(chosen(4)).toEqual({
+      line: "Up to 30 days, both days included.",
+      bold: [],
+      ends: ["16 Feb 2027", "Choose your days"],
+    });
   });
 });
 

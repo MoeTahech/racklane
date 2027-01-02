@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { periodEndOn, periodLastDay, shiftPeriodEnd, type GymClock } from "@/lib/services/memberships/rules";
 import { MAX_FREEZE_DAYS } from "@/lib/services/memberships/schemas";
 import { addDaysToDate, type LocalDate } from "@/lib/time";
-import { dayAfterAnother, freezePreview, type FreezePreviewInput } from "./freeze-preview";
+import { freezePreview, type FreezePreviewInput } from "./freeze-preview";
 
 const day = (year: number, month: number, date: number): LocalDate => ({ year, month, day: date });
 
@@ -87,12 +87,5 @@ describe("freezePreview", () => {
         }
       },
     );
-  });
-});
-
-describe("dayAfterAnother", () => {
-  it("names the year only when it differs", () => {
-    expect(dayAfterAnother(day(2027, 2, 16), day(2027, 2, 24))).toBe("16 Feb");
-    expect(dayAfterAnother(day(2026, 12, 27), day(2027, 1, 4))).toBe("27 Dec 2026");
   });
 });

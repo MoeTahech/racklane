@@ -20,9 +20,6 @@ type FieldProps = {
   optional?: boolean;
 };
 
-/** The id of a text elsewhere in the form that describes the control too, read after its error and hint. */
-type DescribedBy = { describedBy?: string };
-
 /** "(optional)" after a name, e.g. in a field's label. */
 export function OptionalMark() {
   return <span className="font-normal text-muted-foreground">(optional)</span>;
@@ -38,9 +35,8 @@ export function FormField({
   hint,
   error,
   optional,
-  describedBy,
   children,
-}: FieldProps & DescribedBy & { children: (control: FieldControlProps) => ReactNode }) {
+}: FieldProps & { children: (control: FieldControlProps) => ReactNode }) {
   const errorId = error ? `${id}-error` : undefined;
   const hintId = hint ? `${id}-hint` : undefined;
   return (
@@ -57,7 +53,7 @@ export function FormField({
       {children({
         id,
         "aria-invalid": error ? true : undefined,
-        "aria-describedby": [errorId, hintId, describedBy].filter(Boolean).join(" ") || undefined,
+        "aria-describedby": [errorId, hintId].filter(Boolean).join(" ") || undefined,
       })}
       {hintId ? <FieldDescription id={hintId}>{hint}</FieldDescription> : null}
       {errorId ? (
@@ -75,11 +71,10 @@ export function InputField({
   hint,
   error,
   optional,
-  describedBy,
   ...input
-}: FieldProps & DescribedBy & Omit<ComponentProps<typeof Input>, "id">) {
+}: FieldProps & Omit<ComponentProps<typeof Input>, "id">) {
   return (
-    <FormField id={id} label={label} hint={hint} error={error} optional={optional} describedBy={describedBy}>
+    <FormField id={id} label={label} hint={hint} error={error} optional={optional}>
       {(control) => <Input {...input} {...control} />}
     </FormField>
   );

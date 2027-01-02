@@ -44,6 +44,15 @@ describe("FormPanel", () => {
     expect(mocks.dialog).toMatchObject({ look: "panel", fallbackFocus: RESULTS });
   });
 
+  it("is a dialog when asked to be", () => {
+    renderMarkup(
+      <FormPanel label="Request" title="Request" look="dialog" wide>
+        {() => <form method="post" />}
+      </FormPanel>,
+    );
+    expect(mocks.dialog).toMatchObject({ look: "dialog", wide: true, fallbackFocus: RESULTS });
+  });
+
   it("can't be closed while the action runs", () => {
     optionsOf().onStart();
     expect(mocks.setBusy.mock.calls).toEqual([[true]]);

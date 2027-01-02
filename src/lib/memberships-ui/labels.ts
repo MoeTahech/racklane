@@ -80,6 +80,9 @@ export const CREDIT_REASON_LABELS: Readonly<Record<CreditReason, string>> = {
   EXPIRY: "Expired",
 };
 
+/** What a freeze does, said in the member's side panel and again in the request dialog. */
+export const FREEZE_INTRO = "Pause your membership. The days are added back at the end.";
+
 export const FREEZE_CATEGORY_LABELS: Readonly<Record<FreezeCategory, string>> = {
   TRAVEL: "Travel",
   INJURY_OR_ILLNESS: "Injury or illness",

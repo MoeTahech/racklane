@@ -4,6 +4,7 @@ import { useRef, useState, type ComponentProps, type ReactElement, type ReactNod
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 
 /**
  * What the form gets: `close` closes the dialog, and moves focus to `focus` instead of what opened it when given (the
@@ -20,6 +21,8 @@ type FormDialogContent = {
   description?: ReactNode;
   /** `panel` slides in from the right and is as high as the window, for a longer form. A phone's screen it fills. */
   look?: "dialog" | "panel";
+  /** A wider `dialog`, for a form with two fields side by side. */
+  wide?: boolean;
   children: (controls: FormDialogControls) => ReactNode;
 };
 
@@ -91,6 +94,7 @@ function FormDialogShell({
   title,
   description,
   look = "dialog",
+  wide,
   children,
   open,
   onOpenChange: setOpen,
@@ -147,7 +151,10 @@ function FormDialogShell({
       {/* A form with a footer (`FootedForm`) takes the height that is left, so its fields are what scrolls. */}
       <DialogContent
         finalFocus={finalFocus}
-        className="[--form-bottom:--spacing(6)] [--form-x:--spacing(6)] has-data-[slot=form-footer]:flex has-data-[slot=form-footer]:flex-col"
+        className={cn(
+          "[--form-bottom:--spacing(6)] [--form-x:--spacing(6)] has-data-[slot=form-footer]:flex has-data-[slot=form-footer]:flex-col",
+          wide && "max-w-120",
+        )}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

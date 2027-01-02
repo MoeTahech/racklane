@@ -1,4 +1,4 @@
-import { addDaysToDate, formatLocalDate, formatLocalDateParts, localDaysBetween, type LocalDate } from "@/lib/time";
+import { addDaysToDate, localDaysBetween, type LocalDate } from "@/lib/time";
 
 export type FreezePreviewInput = {
   /** What the member chose so far; null for an empty or half-typed date. */
@@ -34,11 +34,4 @@ export function freezePreview({ firstDay, lastDay, earliestStart, membershipLast
   if (days < 1 || days > maxDays || !startsInTime) return { kind: "no_dates" };
   if (days > daysLeft) return { kind: "over_days_left", days };
   return { kind: "moves_end", days, newLastDay: addDaysToDate(membershipLastDay, days) };
-}
-
-/** A day named right after `other`, which has its year: "16 Feb", or "27 Dec 2026" when the years differ. */
-export function dayAfterAnother(day: LocalDate, other: LocalDate): string {
-  if (day.year !== other.year) return formatLocalDate(day);
-  const parts = formatLocalDateParts(day);
-  return `${parts.day} ${parts.month}`;
 }

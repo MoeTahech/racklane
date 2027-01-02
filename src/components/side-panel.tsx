@@ -7,7 +7,7 @@ import { Card, CardTitle } from "@/components/ui/card";
  */
 export function SidePanel({ children }: { children: ReactNode }) {
   return (
-    <div data-slot="side-panel" className="@container/side-panel flex">
+    <div data-slot="side-panel" className="flex">
       <Card size="lg" className="w-full gap-0 py-0 text-[0.9375rem] data-[size=lg]:rounded-3xl">
         {children}
       </Card>

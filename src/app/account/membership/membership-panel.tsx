@@ -14,7 +14,7 @@ import {
   type FreezeGroups,
   type PrimaryMemberAction,
 } from "@/lib/memberships-ui/display";
-import { TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
+import { FREEZE_INTRO, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import type { FreezeDays, MyFreeze, MyMembership } from "@/lib/services/memberships/queries";
 import { isUsedUp, periodLastDay } from "@/lib/services/memberships/rules";
 import { MAX_FREEZE_DAYS } from "@/lib/services/memberships/schemas";
@@ -22,7 +22,7 @@ import type { TrialEligibility } from "@/lib/services/memberships/trials";
 import { formatLocal, isoDate, zonedParts } from "@/lib/time";
 import {
   CancelFreezeButton,
-  FreezeRequestDisclosure,
+  FreezeRequestButton,
   InviteForm,
   InviteRowActions,
   LeaveMembershipButton,
@@ -47,7 +47,7 @@ function hasFreezePart(m: MyMembership, { running, open }: FreezeGroups<MyFreeze
 /** What to say about freezes, but for an open one: why the owner can or can't ask for one. */
 function freezeText(m: MyMembership, { running, open }: FreezeGroups<MyFreeze>): string | null {
   const { freezeRequest: request, plan } = m;
-  if (request?.state === "available") return "Pause your membership. The days are added back at the end.";
+  if (request?.state === "available") return FREEZE_INTRO;
   if (request?.state === "not_on_plan") return `${plan.name} doesn't include freezes. Ask at the front desk about plans that do.`;
   if (request?.state === "no_days_left") return `You've used your ${request.capDays} freeze days for the last 12 months.`;
   // The read model reports no request at all when the earliest start is past the period's end.
@@ -94,7 +94,7 @@ function OpenFreeze({ freeze, membership, timeZone, now }: { freeze: MyFreeze; m
 
 type PartProps = { membership: MyMembership; timeZone: string; now: Date; primary: PrimaryMemberAction };
 
-/** Everything about freezes but the past ones: the running one, the request form or why there is none, and an open one. */
+/** Everything about freezes but the past ones: the running one, the button to request one or why there is none, and an open one. */
 function FreezePart({ membership, timeZone, now, primary, groups, startsAgain }: PartProps & { groups: FreezeGroups<MyFreeze>; startsAgain: string | null }) {
   const { freezeRequest: request, freezeDays } = membership;
   const text = freezeText(membership, groups);
@@ -109,15 +109,17 @@ function FreezePart({ membership, timeZone, now, primary, groups, startsAgain }:
         <SmallText>A freeze can&apos;t be cancelled once it has started.</SmallText>
       ) : null}
       {request?.state === "available" ? (
-        <FreezeRequestDisclosure
-          primary={primary === "request_freeze"}
-          membershipId={membership.id}
-          earliestStart={isoDate(zonedParts(request.earliestStart, timeZone))}
-          earliestLabel={formatDay(request.earliestStart, timeZone)}
-          membershipLastDay={periodLastDay(membership.currentPeriodEnd, timeZone)}
-          maxDays={MAX_FREEZE_DAYS}
-          daysLeft={request.daysLeft}
-        />
+        <div>
+          <FreezeRequestButton
+            primary={primary === "request_freeze"}
+            membershipId={membership.id}
+            earliestStart={isoDate(zonedParts(request.earliestStart, timeZone))}
+            earliestLabel={formatDay(request.earliestStart, timeZone)}
+            membershipLastDay={periodLastDay(membership.currentPeriodEnd, timeZone)}
+            maxDays={MAX_FREEZE_DAYS}
+            daysLeft={request.daysLeft}
+          />
+        </div>
       ) : null}
     </SidePanelPart>
   );

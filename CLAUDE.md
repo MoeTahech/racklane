@@ -324,8 +324,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   membership page: never `periodText` for one that may have ended).
 - Membership pages: member `/account/membership` (`membership-overview.tsx` puts `period-card.tsx`, or that there is no membership, beside
   `membership-panel.tsx`: one `SidePanel` with a freeze part ("Need a break?", "On a break" while frozen, else "Freezes"), a partner part and a
-  line per add-on and trial, each only when it has something to say, and no panel at all when `hasPanel` is false; `FreezeRequestDisclosure` in
-  `membership-actions.tsx` opens the freeze form in the panel, in the button's place; the days left are said once, above it. Below: the payments, then Change
+  line per add-on and trial, each only when it has something to say, and no panel at all when `hasPanel` is false; `FreezeRequestButton` in
+  `membership-actions.tsx` opens the freeze form in a dialog, which says under the last day what the chosen dates come to (`FreezeDaysHint`, the form's
+  one live region) and, in a box, the end date now and after the freeze (`FreezeEndDates`). Below: the payments, then Change
   plan, Past freezes and Past memberships folded (`Fold`), the last one open from the start for somebody without any membership now. Without a base membership the plans stand open under "Join at the front desk"). `/account` is `MembershipRows` and `SecurityRows`.
   Admin: `/admin/today`
   (`ADMIN_HOME`, the start; the only list of freeze requests, `?freezes=all` for all of them), `/admin/members[/[userId]]`,
@@ -389,10 +390,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   forms with fields: dispatches the action itself so a failed submit keeps what was typed, resets
   only after success; `onStart`/`onSettled` options hand the pending text and outcome to an
   `ActionResultsProvider`'s `announce`/`report` when the form may unmount on success, as the member
-  freeze-request and invite forms do; they pass `report(outcome, { focus: focusesResults(outcome) })`,
+  invite form does; it passes `report(outcome, { focus: focusesResults(outcome) })`,
   true for any outcome without field errors (a success, or an error after which the refresh may
   have removed the form, e.g. an invite created but not emailed), so focus moves to the results
-  message instead of dropping to `<body>`).
+  message instead of dropping to `<body>`. A form in a dialog or panel gets its options from
+  `FormPanel`).
 - `src/lib/money.ts`: `formatMoney` for pages (`$81`, `$27.50`), `formatReceiptMoney` for the receipt page and email
   (`$81.00`), `parseAmountToCents` (strict decimal, currency-aware),
   `centsToAmountInput`. Forms take currency units. `formatDollars` is for the landing page only.
@@ -583,7 +585,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `focusTitle` on a success view that replaces a form without a page load so focus moves to its
   heading),
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
-  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label (`OptionalMark`, for anything else that says it); `InputField`'s `describedBy` is the id of a text elsewhere that describes the field too),
+  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label (`OptionalMark`, for anything else that says it)),
   `NoteField` (an optional note behind an "Add a note (optional)" button (`Button` `quiet-link`: link
   colour, underlined only on hover, no side padding), which it replaces and focuses; an error opens it; closed, the empty field still submits), `ChoiceField` (one of a few, as native radios that look like tiles, 42 px high with a mouse and 48 px otherwise; each as wide as its words or wider, wrapping), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
@@ -611,7 +613,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `ActionResultsProvider` + `ActionResults` + `useActionResults()` (row actions via `run({ key,
   pendingMessage, action, formData })`; render `<ActionResults />` once above the list and use its
   `resultsRef` as `finalFocus`, since rows and cards move or unmount after an action; forms with
-  fields use `useMembershipForm` instead), `DetailList` (responsive `dl` grid; `look="rows"` for a narrow card),
+  fields use `useMembershipForm` instead), `DetailList` (responsive `dl` grid; `look="rows"` for a narrow card, `look="box"` for a raised panel of
+  pairs whose height doesn't depend on the values),
   `Timeline` (what happened, newest first), `PaymentAmountCell`/`PaymentNotes` (a payment in an admin list),
   `ReceiptLink` (a payment row's "Receipt" link; pass `receiptLinkContext(...)`, with the payer's
   name where a list mixes members),
@@ -634,9 +637,10 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   another navigation or form drops a waiting search, and the next one builds on its address. A word still being composed is searched too (Android
   composes every word), but nothing writes into the field before it is finished, and Enter then only ends it. A list a search found nothing in shows `NoMatches` (the
   sentence and one link); `HighlightedText` marks the matching letters with `<mark>`. Tests that render a `SearchForm` need `withTestRouter`. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
-  `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; known gap: without JavaScript it
-  can't be opened) and `FormPanel` (that panel around a `useMembershipForm` form, inside an `ActionResultsProvider`: hand its options to the
-  hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. The panel has
+  `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; `wide` is a 480 px dialog; known gap:
+  without JavaScript it can't be opened) and `FormPanel` (that panel, or with `look="dialog"` a dialog, around a `useMembershipForm` form,
+  inside an `ActionResultsProvider`: hand its options to the hook. Success closes it and focuses the page's message, an error keeps it open;
+  `ExtendButton`, `RecordPaymentButton` and `FreezeRequestButton` use it. The panel has
   three parts: the title with Close, the fields, and a footer with the submit button, so its form is a `FootedForm`. Tests that need
   the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`). `FootedForm` (`footed-form.tsx`, a direct child of a
   `FormDialog`'s popup, either look: only the fields scroll, and only when they don't fit; in a `short:` window the whole popup scrolls. The footer
@@ -653,10 +657,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `SidePanel` with `SidePanelPart`, `SidePanelLines` and `SidePanelLine` (one card of things to do beside the page's main one), `Fold` (a section that
   starts closed: native `<details>`, so it opens before the script has loaded; its `note` says what is inside, `startsOpen` opens it, and on paper it is open), `PlanGroups` (the front
   desk's plans from `planGroups`), `DateTiles` (two calendar pages, for the eye only), `LinkedSection` (a streamed `<section>` that a link with `#id` from another page
-  scrolls to), `LinkRows`/`LinkRow` (rows of different things, a whole row as the link), `ProfileHeader`, `StatusPanel` (muted inset panel: the receipt's notice) and
-  `Disclosure` (trigger with `aria-expanded` that opens a panel in its own place, so it is hidden while the panel is open, and focuses its first field;
-  Cancel brings it back with the focus. `children` may be a function getting `close` to place its own Cancel and `setBusy`, which stops
-  `close` while the panel's action is in flight; a panel with nothing filled in (`isFilledIn`) closes when the user leaves the route; `data-expanded` while open; known gap: without JavaScript the freeze form can't be opened); plus
+  scrolls to), `LinkRows`/`LinkRow` (rows of different things, a whole row as the link), `ProfileHeader` and `StatusPanel` (muted inset panel: the receipt's notice); plus
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
   fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role
@@ -760,7 +761,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `tests/ui/reset-when-hidden-forms.test.ts` lists each form and the file that renders it, and
   fails on a client component under `src/app/(auth)`, `src/app/invite` or
   `src/app/account/two-factor` that holds state or renders a `<form>`, `<input>` or `InputField`
-  and isn't listed. Other forms keep their state across navigations (an untouched one in a `Disclosure` closes);
+  and isn't listed. Other forms keep their state across navigations (an open dialog or panel comes back open);
   their result messages don't: `useMembershipForm`, `ActionResultsProvider`, the trainer invite forms and the admin role form hide a result that was on screen before the
   user came back with a link (`useStaleAfterNavigation` in `src/lib/forms/stale-after-navigation.ts`,
   keyed on the route's `bfcacheId`, so back/forward, `refresh()` and a `<Suspense>` re-hide keep

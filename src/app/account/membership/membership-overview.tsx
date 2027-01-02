@@ -16,7 +16,7 @@ type MembershipOverviewProps = PanelContent & {
 
 /**
  * The top of the page: the current base membership's card, or that there is none, and beside it what the viewer can do. The
- * two are as high as each other, but the card doesn't grow with an opened form.
+ * two are as high as each other.
  */
 export function MembershipOverview({ memberName, hadMembership, timeZone, now, primary, ...content }: MembershipOverviewProps) {
   const { base, addOns, offers } = content;
@@ -38,7 +38,7 @@ export function MembershipOverview({ memberName, hadMembership, timeZone, now, p
     <div
       data-slot="membership-overview"
       data-rises
-      className={cn("grid gap-4", main && panel && "md:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] md:has-data-expanded:items-start")}
+      className={cn("grid gap-4", main && panel && "md:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]")}
     >
       {main}
       {panel ? (
