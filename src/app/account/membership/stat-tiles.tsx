@@ -1,4 +1,3 @@
-import { CirclePause, CreditCard } from "lucide-react";
 import type { ReactElement } from "react";
 import { StatTile } from "@/components/stat-tile";
 import { formatDay, lastPaymentFor, pluralDays } from "@/lib/memberships-ui/display";
@@ -10,7 +9,6 @@ import { cn } from "@/lib/utils";
 function FreezeDaysTile({ freezeDays }: { freezeDays: FreezeDays }) {
   return (
     <StatTile
-      icon={<CirclePause />}
       label="Freeze days left"
       value={freezeDays.left}
       unit={`of ${freezeDays.cap}`}
@@ -23,7 +21,6 @@ function LastPaymentTile({ payment, timeZone }: { payment: MyPayment; timeZone: 
   const paid = [PAYMENT_METHOD_LABELS[payment.method], payment.paidAt ? formatDay(payment.paidAt, timeZone) : null].filter(Boolean).join(", ");
   return (
     <StatTile
-      icon={<CreditCard />}
       label="Last payment"
       value={formatMoney(payment.amountCents, payment.currency)}
       sub={[paid, payment.amountRefundedCents > 0 ? `Refunded ${formatMoney(payment.amountRefundedCents, payment.currency)}` : null]}
@@ -33,7 +30,8 @@ function LastPaymentTile({ payment, timeZone }: { payment: MyPayment; timeZone: 
 
 /**
  * Freeze days left (owner of a plan with freezes) and the last payment (from the viewer's own
- * payments, so a partner sees neither): side by side from `sm`, stacked below; a lone tile takes the row.
+ * payments, so a partner sees neither): side by side below the period card, stacked beside it from `lg` and on
+ * the narrowest phones; a lone tile takes the row.
  */
 export function StatTiles({ membership, payments, timeZone }: { membership: MyMembership; payments: readonly MyPayment[]; timeZone: string }) {
   const tiles: ReactElement[] = [];
@@ -43,7 +41,7 @@ export function StatTiles({ membership, payments, timeZone }: { membership: MyMe
   if (tiles.length === 0) return null;
 
   return (
-    <div data-slot="stat-tiles" className={cn("grid gap-4", tiles.length > 1 && "sm:grid-cols-2")}>
+    <div data-slot="stat-tiles" className={cn("grid gap-3.5 lg:gap-5", tiles.length > 1 && "min-[22rem]:max-lg:grid-cols-2")}>
       {tiles}
     </div>
   );

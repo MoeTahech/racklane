@@ -102,7 +102,7 @@ describe("receipt page", () => {
       ["Receipt number", paymentId],
       ["Paid by", "Dana Payer"],
       ["Plan", "Basic"],
-      ["Amount", "US$30.00"],
+      ["Amount", "$30.00"],
       ["Method", "Bank transfer"],
       ["Paid on", "2 Dec 2026"],
       ["Covers", "2 Dec 2026 to 2 Jan 2027"],
@@ -201,11 +201,11 @@ describe("receipt page", () => {
 
     const partly = notice(await render(paymentId));
     expect(textOf(find(partly!, byAttr("data-slot", "badge"))!)).toBe("Partly refunded");
-    expect(textOf(partly!)).toContain("US$12.50 of US$30.00 was refunded on 2 Dec 2026.");
+    expect(textOf(partly!)).toContain("$12.50 of $30.00 was refunded on 2 Dec 2026.");
 
     const full = notice(await render(extension));
     expect(textOf(find(full!, byAttr("data-slot", "badge"))!)).toBe("Refunded");
-    expect(textOf(full!)).toContain("The full amount, US$30.00, was refunded on 2 Dec 2026.");
+    expect(textOf(full!)).toContain("The full amount, $30.00, was refunded on 2 Dec 2026.");
   });
 
   it("starts an extension's covered days the day after the previous end, like the email", async () => {

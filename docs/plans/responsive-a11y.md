@@ -1,5 +1,9 @@
 # Plan: Visual direction, membership page refresh, responsive and accessibility pass
 
+> **Superseded in part.** The light colours below, their contrast numbers, the status labels and the
+> rule against `link` on `accent` (decision 3) were replaced by [`app-look.md`](app-look.md): one dark
+> look in `:root`. Fonts, radii, buttons, focus, forced colours and the navigation rules still hold.
+
 Going live, step 6 in `docs/spec.md` ("Responsive and accessibility pass"; the brief calls it step 5,
 milestone 6). Branch `feat/visual-direction`, from `main` at `a46221b`. This file covers three PRs,
 merged in this order:
@@ -229,6 +233,7 @@ No check-in UI (milestone 3): the mockup's orange Check in card and "Show check-
 left out, and the Manage card takes the full width.
 
 ### What the page shows (top to bottom)
+Points 1 to 4 were rebuilt by PR 4 of `app-look.md`; what each part may show and to whom is unchanged.
 1. **Header** (decision 13) with the `MembershipStatusBadge` on the right.
 2. **Period card** (`PeriodCard`) for the current base membership:
    - top row: the big number (`StatTile` value style, `text-link`) "61" with "days left", and
@@ -320,7 +325,9 @@ in Windows High Contrast.
 - `FreezeRequestDisclosure` (in `membership-actions.tsx`) wires it for the freeze form: trigger
   "Request a freeze", `openVariant="outline"`, the form's Cancel from `close`.
 - **Known gap:** without JavaScript the freeze form can't be opened. The trigger is a script-driven
-  button and the panel renders only while open. Accepted for now.
+  button and the panel renders only while open. Accepted for now. The same goes for the admin area's
+  forms in a dialog or a side panel (`FormDialog`, `FormPanel`): Extend, Change or add plan, Start a
+  membership, Change role, Invite a trainer (`docs/plans/app-look.md`, PR 5 and PR 6).
 - After a successful request the form unmounts, because `freezeRequest` turns null while a freeze is
   open, and the result shows in `ActionResults` as today.
 - Open state survives Activity hiding. That matches the guide's "panels the user set up" case and
@@ -498,7 +505,7 @@ Pages and states:
 | 1.4.1 Use of colour | Status badges carry text; progress has text; links distinguishable (underline) |
 | 1.4.3 / 1.4.11 Contrast | Covered by the token test; spot-check anything off-token |
 | Forced colours (Windows High Contrast; supports 1.4.11) | With `forced-colors: active` emulated: the active nav pill, pill buttons (filled, outline, header), the progress bar fill, status badges and focus rings stay visible and distinct (decision 14) |
-| 2.4.11 Focus not obscured | Nothing sticky or fixed today (the Sheet was kept); the admin sidebar is `sticky` but beside the content, not over it |
+| 2.4.11 Focus not obscured | The admin sidebar is `sticky` but beside the content. The admin bar at the bottom of a phone lies over the page while scrolling: `scroll-padding-bottom` in `globals.css` keeps a focused control above it, and it isn't there in windows below 500 px high |
 
 ### Fixes already known (step 3.2, Sonnet)
 - **Skip link:** "Skip to content" as the first element in `<body>`, visible on focus. It targets

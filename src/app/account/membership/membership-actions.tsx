@@ -240,9 +240,14 @@ type FreezeRequestFields = {
  * Cancel sits beside its submit. While a request is being sent the panel can't be closed: closing
  * would not stop the request, so it would look dropped and still be created.
  */
-export function FreezeRequestDisclosure({ primary, actions, ...fields }: FreezeRequestFields & { primary: boolean; actions?: ReactNode }) {
+export function FreezeRequestDisclosure({
+  primary,
+  actions,
+  lead,
+  ...fields
+}: FreezeRequestFields & { primary: boolean; actions?: ReactNode; lead?: ReactNode }) {
   return (
-    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline" actions={actions}>
+    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline" actions={actions} lead={lead}>
       {({ close, setBusy }) => <FreezeRequestForm {...fields} primary={primary} onCancel={close} onPendingChange={setBusy} />}
     </Disclosure>
   );

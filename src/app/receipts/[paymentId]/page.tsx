@@ -13,7 +13,7 @@ function ReceiptSkeleton() {
         <Skeleton className="h-4 w-36" />
         <Skeleton className="h-10 w-48 sm:h-12" />
       </div>
-      <Skeleton className="h-72 rounded-xl" />
+      <Skeleton className="h-80 rounded-2xl" />
     </div>
   );
 }

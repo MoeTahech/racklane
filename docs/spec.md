@@ -154,10 +154,13 @@ Prices are placeholders in USD, editable by the admin; not final.
   accepts; an admin who accepts stays admin. Invites can be revoked or resent.
   Changing someone's role revokes their pending invite, so an unused one can't
   make them a trainer again after a demotion.
-- `/admin/trainers` lists the current trainers above the invite form: every
+- `/admin/users` lists everyone who can sign in: search by name or email, filters by
+  role with counts, and "Change role" for each person, which opens the form in a dialog.
+- `/admin/trainers` lists the team above the invites: every
   user with the trainer role, however they got it (invite or Users page),
-  anonymized accounts left out, sorted by name (case-insensitive), with name
-  and email. Roles are still changed only on the Users page, which it links to.
+  anonymized accounts left out, sorted by name (case-insensitive), with name,
+  email and the day they joined. "Invite a trainer" opens the invite form in a dialog.
+  Each invite says what became of it (link works until, accepted, ran out, withdrawn). Roles are still changed only on the Users page, which it links to.
   A role change there invalidates the trainers page, so its list is current on
   the next visit.
 - The first admin is created with `npm run auth:create-admin`.
@@ -264,7 +267,7 @@ the freeze cap is set per plan.
   hidden and the page says the plan's freeze days for the last 12 months are used up.
 - **Freeze reason category.** A freeze request requires a category: Travel, Injury or
   illness, Work, or Other. There is no free text, so no health details are stored. The
-  owner sees it on their own requests; admins see it in the pending freeze queue and on
+  owner sees it on their own requests; admins see it in the freeze requests on Today and on
   the membership's freezes. A Couples partner never sees it. It is kept out of audit
   details, like notes and reasons.
 - **Change plan hint.** A member who owns a current recurring `BASE` membership (not a Day
@@ -356,27 +359,28 @@ Admins can record payments made outside Stripe.
 ### Membership pages
 Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
 - **Member** (`/account/membership`, phone first):
-  - The current base membership has a period card: the days left, "Day X of Y", a progress bar
-    (with the same information as text) and the start and end dates. A Day Pass or Gym Trial shows
-    "Today" and its closing time instead of a bar. Under the bar a line says when the member is
-    frozen or has an approved freeze coming. A base plan with class credits also shows the credits
-    left.
-  - Two stat tiles follow, side by side from the `sm` breakpoint and stacked below it: freeze days
-    left (the owner of a plan with freezes) and the last payment (the member's own, so a partner
-    never sees the owner's).
+  - The current base membership is a membership card with the member's name and the status: the days
+    left, "Day X of Y", a progress bar (with the same information as text) and the start and end
+    dates. A Day Pass or Gym Trial shows "Today" and its closing time instead of a bar. Under the bar
+    a line names an approved freeze that is coming. While the membership is frozen the card is blue,
+    says how many days are added at the end, and shows the freeze's dates and the new last day. A
+    base plan with class credits also shows the credits left.
+  - Two stat tiles stand beside the card, below it on smaller screens: freeze days left (the owner of
+    a plan with freezes) and the last payment (the member's own, so a partner never sees the owner's).
   - Add-ons (Class Pack, Class Trial) show a compact period card with their credits left.
-  - A Manage card holds what the member can do. On a Couples membership the owner manages the
-    partner (invite, resend, withdraw the invite, remove) and the partner can leave. Everyone on a
-    membership sees its freezes, including the reason of a rejected one. An open freeze (requested,
-    or approved and not over) is a status panel: a requested one says it waits for approval, an
-    approved one says where the end date moved, and one that has started says it is in progress. The
-    owner can withdraw or cancel one until it starts. "Request a freeze" opens the request form in
+  - A partner card and a freeze card hold what the member can do. On a Couples membership the owner
+    manages the partner (invite, resend, withdraw the invite, remove) and the partner can leave.
+    Everyone on a membership sees its freezes, including the reason of a rejected one. An open freeze
+    (requested, or approved and not started) is a status panel: a requested one says it waits for
+    approval, an approved one says where the end date moved. While one runs, the card says "On a
+    break" and the day the membership starts again. The owner can withdraw or cancel one until it
+    starts. "Request a freeze" opens the request form in
     place; it asks for a reason category and shows the freeze days left. On a plan without
     freezes, or with no days left, a one-line explanation replaces it. Only the owner sees
     the reason category. During the partner cooldown the invite form is replaced by the date
     from which a partner can be invited. The page fills one button as its main action: the freeze
-    request, else a free trial, else the partner invite. The Manage card is left out when it would
-    only hold a link to the payment history.
+    request, else a free trial, else the partner invite. Neither card is shown when it would only
+    hold a link to the payment history.
   - "Change plan" (owners of a current recurring base only): the other recurring base plans
     with their prices and the front desk message (see Change plan hint).
   - Free trials: a trial the member can start shows a card and a confirmation dialog (see
@@ -391,27 +395,41 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     removed sees "Left", the day they left and the days they were on it, whatever happens to
     the membership afterwards. Members never see
     who recorded a payment, its reference or note, or void and refund reasons.
+- **Admin Today** (`/admin/today`, where the admin area starts): what the front desk has to do.
+  A search that opens the members list, the pending freeze requests (soonest start first, with
+  each request's reason category; approve, or reject with an optional reason the member sees),
+  front-desk memberships of recurring gym plans that end within 7 days (soonest first, "Extend,
+  $x"), members who joined in the last 14 days and never had a membership (newest first), and what
+  was taken today (kept after refunds, by method, and the latest payments). Each list shows five
+  and says how many there are, with a link to the rest. Each part loads on its own, so one that
+  can't be loaded says so and the others work.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
-  membership. A member's page shows their profile, a record-payment form (only when a
-  payment can be recorded; the switch confirmation described under Replacing an open base
-  appears only when recording would end another membership), an extend card for each
-  membership that can be extended, their memberships, payments (with recorder and
-  reference) and trials used.
-- **Admin Memberships** (`/admin/memberships`): the pending freeze queue (soonest start
-  first, with each request's reason category; approve, or reject with an optional reason
-  the member sees) above every
-  membership, filterable by status, plan, source, and "ending in the next 7 days". A
-  membership's page shows its summary, extend card, seats, invites, payments with their
-  full history and the void or refund each still accepts, freezes with their reason
+  membership and what its end means today ("54 days left", "Back on 6 Jan 2027"). Filters with
+  counts: all, active, frozen, past due, ended (had a base membership, none running), no
+  membership. A search keeps the filter and a filter keeps the search. A member's page has one main action:
+  "Extend, $81" when their membership can be extended, else "Start a membership" when a payment
+  can be recorded; "Change or add plan" stands beside Extend. Each opens a side panel with the
+  payment form (the switch confirmation described under Replacing an open base appears only when
+  recording would end another membership). Below are what runs now, with its days left and freeze
+  days left, their payments (with recorder and reference), earlier memberships, their details and
+  the trials they used.
+- **Admin Memberships** (`/admin/memberships`): while freeze requests wait, one line that leads to
+  them on Today; below it the memberships: running (the start, soonest end first), ending in
+  7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan and
+  source. "Past due" shows in both lists only when there is one, or while it is chosen. A
+  membership's page shows how it stands, "Extend, $x" (the same side panel), seats, invites, payments
+  with their full history and the void or refund each still accepts, freezes with their reason
   category (approve, reject, or cancel an approved one), credits for credit plans, and its whole
-  audit trail (newest first, 50 per page).
-  The admin menu (sidebar and phone menu) shows the number of waiting freeze requests next to
-  Memberships, by the same rule as the queue and without its limit: nothing at 0, "99+" above 99,
-  read out as "Memberships, 3 freeze requests waiting". It updates after any admin action and
+  history (newest first, 50 per page) in words, with the audit rows as stored one click away.
+  The admin menu (sidebar, phone menu, and the bar at the bottom of a phone with the front
+  desk's pages) shows the number of waiting freeze requests next to
+  Today, by the same rule as the list there and without its limit: nothing at 0, "99+" above 99,
+  read out as "Today, 3 freeze requests waiting". It updates after any admin action and
   on a page load, not while the admin only navigates (no polling).
-- **Admin Payments** (`/admin/payments`): every recorded payment, filterable by method,
-  status, and paid date (local days, inclusive), with totals per currency (gross, refunded,
-  net, count) over all payments matching the filters, not just the page. Totals exclude
+- **Admin Payments** (`/admin/payments`): the payments of the last 7 days, today, this
+  month, any days chosen, or all of them (whole local days, inclusive), narrowed by method and
+  status, with totals per currency (kept after refunds, then per method, count, taken,
+  refunded) over all payments matching the filters, not just the page. Totals exclude
   voided, pending, and failed payments. Disputed payments are counted for now; the Stripe
   milestone revisits that.
 - **Confirmations.** These actions ask in a dialog: void (reason required), refund (amount

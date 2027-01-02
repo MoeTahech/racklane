@@ -16,6 +16,9 @@ const PAIRS: [string, string, number][] = [
   ["muted-foreground", "background", TEXT],
   ["muted-foreground", "muted", TEXT],
   ["muted-foreground", "card", TEXT],
+  ["muted-foreground", "popover", TEXT],
+  // A hovered table row, and a hovered button or link.
+  ["muted-foreground", "accent", TEXT],
   ["accent-foreground", "accent", TEXT],
   // CountBadge: inverse chip, the same on every nav link state (normal, hover, current).
   ["background", "foreground", TEXT],
@@ -24,10 +27,16 @@ const PAIRS: [string, string, number][] = [
   ["link", "background", TEXT],
   ["link", "muted", TEXT],
   ["link", "card", TEXT],
+  ["link", "popover", TEXT],
+  ["link", "accent", TEXT],
   ["link-hover", "background", TEXT],
+  ["link-hover", "card", TEXT],
+  ["link-hover", "popover", TEXT],
+  ["link-hover", "accent", TEXT],
   ["destructive-foreground", "destructive", TEXT],
   ["destructive", "background", TEXT],
   ["destructive", "card", TEXT],
+  ["destructive", "popover", TEXT],
   ["destructive", "destructive-subtle", TEXT],
   ["success", "success-subtle", TEXT],
   ["warning", "warning-subtle", TEXT],
@@ -36,14 +45,32 @@ const PAIRS: [string, string, number][] = [
   ["header-muted", "header", TEXT],
   ["header-active", "header", TEXT],
   ["primary", "header", TEXT],
-  ...["active", "frozen", "past-due", "expired", "cancelled", "pending"].map(
-    (status): [string, string, number] => [`status-${status}-foreground`, `status-${status}`, TEXT],
+  ...["good", "ice", "problem", "waiting", "over", "refunded"].map(
+    (look): [string, string, number] => [`status-${look}-foreground`, `status-${look}`, TEXT],
   ),
+  // The signs of the grey labels; a bright label's sign has its text colour.
+  ...["good", "over", "refunded"].map((look): [string, string, number] => [`status-${look}-sign`, `status-${look}`, NON_TEXT]),
   ["ring", "background", NON_TEXT],
   ["ring", "card", NON_TEXT],
+  ["ring", "popover", NON_TEXT],
   ["ring", "header", NON_TEXT],
   ["input", "background", NON_TEXT],
   ["input", "card", NON_TEXT],
+  ["input", "popover", NON_TEXT],
+  ["border-strong", "background", NON_TEXT],
+  ["border-strong", "card", NON_TEXT],
+  ["border-strong", "popover", NON_TEXT],
+  // The progress bar against its track.
+  ["primary", "border", NON_TEXT],
+  // The membership card, at the lightest end of its gradient. Its lanes are dimmed where text can be.
+  ["foreground", "pass-warm-1", TEXT],
+  ["foreground", "pass-cold-1", TEXT],
+  ["pass-muted", "pass-warm-1", TEXT],
+  ["pass-muted", "pass-cold-1", TEXT],
+  // The bar's ticks, which run from the dark side of the card to its middle.
+  ["primary", "pass-warm-2", NON_TEXT],
+  ["primary", "pass-cold-2", NON_TEXT],
+  ["pass-ice", "pass-cold-1", NON_TEXT],
   // Landing page. Large text (`primary` on the pass, titles over a photo) needs 3:1, like non-text.
   ["landing-foreground", "landing", TEXT],
   ["landing-foreground", "landing-surface", TEXT],
@@ -62,10 +89,31 @@ const PAIRS: [string, string, number][] = [
   ["ring", "landing-surface", NON_TEXT],
   ["landing-open", "landing", TEXT],
   ["landing-ice", "header", NON_TEXT],
+  ["landing-label-active-foreground", "landing-label-active", TEXT],
+  ["landing-label-frozen-foreground", "landing-label-frozen", TEXT],
+  ["landing-paper-foreground", "landing-paper", TEXT],
+  ["landing-paper-muted", "landing-paper", TEXT],
 ];
 
-function block(selector: string): Map<string, string> {
-  const start = css.indexOf(`\n${selector} {`);
+/** What is read on paper: every text token of the pages, on white. */
+const PRINTED_TEXT = [
+  "foreground",
+  "card-foreground",
+  "popover-foreground",
+  "secondary-foreground",
+  "muted-foreground",
+  "accent-foreground",
+  "link",
+  "destructive",
+  "success",
+  "warning",
+  "info",
+  "pass-muted",
+  ...["good", "ice", "problem", "waiting", "over", "refunded"].map((look) => `status-${look}-foreground`),
+];
+
+function block(selector: string, indent = ""): Map<string, string> {
+  const start = css.indexOf(`\n${indent}${selector} {`);
   if (start === -1) throw new Error(`${selector} block not found in globals.css`);
   const body = css.slice(start, css.indexOf("}", start));
   return new Map([...body.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]));
@@ -84,8 +132,8 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe.each([":root", ".dark"])("%s tokens", (selector) => {
-  const tokens = block(selector);
+describe("tokens", () => {
+  const tokens = block(":root");
 
   it.each(PAIRS)("%s on %s meets %s:1", (fg, bg, min) => {
     const fgColor = tokens.get(fg);
@@ -95,8 +143,18 @@ describe.each([":root", ".dark"])("%s tokens", (selector) => {
     expect(contrast(fgColor!, bgColor!)).toBeGreaterThanOrEqual(min);
   });
 
-  it("defines the same tokens as :root", () => {
-    expect([...tokens.keys()].sort()).toEqual([...block(":root").keys()].sort());
+  it("are the only look: no theme block, and dark native controls whatever the system says", () => {
+    expect(css).not.toMatch(/^\s*\.dark\s*\{/m);
+    expect(css).not.toContain("prefers-color-scheme");
+    expect(css).toMatch(/html \{\s*color-scheme: dark;/);
+  });
+});
+
+describe("printed tokens", () => {
+  const printed = new Map([...block(":root"), ...block(":root", "  ")]);
+
+  it.each(PRINTED_TEXT)("%s is readable on white paper", (token) => {
+    expect(contrast(printed.get(token)!, "#ffffff")).toBeGreaterThanOrEqual(TEXT);
   });
 });
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { initials, shortName } from "./display-name";
+import { firstName, initials, shortName } from "./display-name";
 
 describe("letters that uppercase to more than one", () => {
   it("keeps the original letter", () => {
@@ -48,6 +48,17 @@ describe("initials", () => {
     ["   ", ""],
   ])("%j → %j", (name, expected) => {
     expect(initials(name)).toBe(expected);
+  });
+});
+
+describe("firstName", () => {
+  it.each([
+    ["Sami Khan", "Sami"],
+    ["  Sami ", "Sami"],
+    ["محمد علي", "محمد"],
+    ["", ""],
+  ])("%j → %j", (name, expected) => {
+    expect(firstName(name)).toBe(expected);
   });
 });
 

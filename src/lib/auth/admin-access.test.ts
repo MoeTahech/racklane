@@ -51,7 +51,7 @@ const ALLOWED: { file: string; line: string; reason: string }[] = [
   },
   {
     file: "components/layout/nav.ts",
-    line: '{ href: "/admin/users", label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },',
+    line: '{ href: ADMIN_HOME, label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },',
     reason: "Menu data; navItemsFor checks it with canActAs.",
   },
   {

@@ -6,7 +6,7 @@ describe("PageHeader", () => {
   it("renders the title as an h1 in the display style, in the source's case", () => {
     const heading = find(renderMarkup(<PageHeader title="3-Month Plan" />), byTag("h1"));
     expect(heading && textOf(heading)).toBe("3-Month Plan");
-    expect(classesOf(heading)).toEqual(expect.arrayContaining(["display-heading", "wrap-anywhere"]));
+    expect(classesOf(heading)).toEqual(expect.arrayContaining(["display-heading", "wrap-anywhere", "text-4xl", "sm:text-[2.75rem]"]));
   });
 
   it("renders the eyebrow inside the h1, with a screen-reader-only comma before the title", () => {
@@ -16,24 +16,47 @@ describe("PageHeader", () => {
     expect(heading.attrs).not.toHaveProperty("aria-label");
     const [eyebrow, comma] = findAll(heading, byTag("span"));
     expect(textOf(eyebrow)).toBe("Your membership");
-    expect(classesOf(eyebrow)).toEqual(expect.arrayContaining(["block", "text-link", "font-sans"]));
+    expect(classesOf(eyebrow)).toEqual(expect.arrayContaining(["block", "text-link", "font-sans", "leading-normal"]));
     expect(textOf(comma)).toBe(", ");
     expect(classesOf(comma)).toContain("sr-only");
+  });
+
+  it("has a larger size, smaller for a long name, with the eyebrow in the source's case", () => {
+    const heading = (title: string) => find(renderMarkup(<PageHeader eyebrow="Your membership" title={title} size="lg" />), byTag("h1"));
+    expect(classesOf(heading("Premium 3 months"))).toEqual(expect.arrayContaining(["text-[2.75rem]", "lg:text-7xl"]));
+    expect(classesOf(heading("Couples Premium Yearly"))).toEqual(expect.arrayContaining(["text-4xl", "lg:text-[3.5rem]"]));
+    expect(classesOf(heading("Couples Premium Yearly"))).not.toContain("lg:text-7xl");
+    expect(classesOf(find(heading("Basic")!, byTag("span")))).toEqual(expect.arrayContaining(["normal-case", "text-link"]));
   });
 
   it("has no span in the h1 without an eyebrow", () => {
     expect(find(find(renderMarkup(<PageHeader title="Members" />), byTag("h1"))!, byTag("span"))).toBeUndefined();
   });
 
-  it("puts the actions under the title on phones by default, and beside it on request", () => {
+  it("puts the actions under the title on phones", () => {
     const below = renderMarkup(<PageHeader title="Members" actions={<a href="/x">All</a>} />).children[0];
     expect(classesOf(below as never)).toEqual(expect.arrayContaining(["flex-col", "sm:flex-row"]));
     expect(classesOf(below as never)).not.toContain("flex-row");
+  });
 
-    const beside = renderMarkup(<PageHeader title="Members" actions={<a href="/x">All</a>} actionsOnPhone="beside" />).children[0];
-    expect(classesOf(beside as never)).toEqual(expect.arrayContaining(["flex-row", "items-start", "justify-between"]));
-    expect(classesOf(beside as never)).not.toContain("flex-col");
-    expect(classesOf(beside as never)).not.toContain("items-end");
+  it("moves the actions under the title when both don't fit, instead of squeezing the title", () => {
+    const row = renderMarkup(<PageHeader title="Sami Khan" person actions={<a href="/x">All</a>} />).children[0];
+    expect(classesOf(row as never)).toContain("sm:flex-wrap");
+  });
+
+  it("puts the way back to the list before the title, outside the heading", () => {
+    const root = renderMarkup(<PageHeader title="Sami Khan" back={{ href: "/admin/members", label: "All members" }} />);
+    const [link] = findAll(root, byTag("a"));
+    expect([textOf(link), link.attrs.href]).toEqual(["All members", "/admin/members"]);
+    expect(textOf(root)).toBe("All membersSami Khan");
+    expect(textOf(find(root, byTag("h1"))!)).toBe("Sami Khan");
+  });
+
+  it("shows a person's initials beside their name, for the eye only", () => {
+    const root = renderMarkup(<PageHeader title="Sami Khan" person />);
+    const avatar = find(root, (element) => element.attrs["aria-hidden"] === "true")!;
+    expect(textOf(avatar)).toBe("SK");
+    expect(textOf(find(root, byTag("h1"))!)).toBe("Sami Khan");
   });
 });
 
@@ -42,5 +65,12 @@ describe("SectionHeader", () => {
     const heading = find(renderMarkup(<SectionHeader title="Recent payments" />), byTag("h2"));
     expect(heading && textOf(heading)).toBe("Recent payments");
     expect(classesOf(heading)).toEqual(expect.arrayContaining(["display-heading", "wrap-anywhere"]));
+    expect(find(heading!, byTag("span"))).toBeUndefined();
+  });
+
+  it("reads a note as part of the heading, in the body's type", () => {
+    const heading = find(renderMarkup(<SectionHeader title="Invites" note="2 waiting" />), byTag("h2"))!;
+    expect(textOf(heading)).toBe("Invites 2 waiting");
+    expect(classesOf(find(heading, byTag("span")))).toEqual(expect.arrayContaining(["font-sans", "normal-case"]));
   });
 });

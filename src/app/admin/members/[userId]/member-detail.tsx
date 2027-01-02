@@ -1,15 +1,25 @@
 import { notFound } from "next/navigation";
+import { ActionResults, ActionResultsProvider } from "@/components/action-results";
 import { DataTable } from "@/components/data-table";
 import { DetailList, type DetailItem } from "@/components/detail-list";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader, SectionHeader } from "@/components/page-header";
+import { PaymentAmountCell, PaymentNotes } from "@/components/payment-cells";
+import { ReceiptLink } from "@/components/receipt-link";
 import { MembershipStatusBadge, PaymentStatusBadge } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABELS } from "@/lib/auth/constants";
 import { requirePageUser } from "@/lib/auth/session";
-import { formatDay, periodText, planPriceText, pluralDays, recordPaymentNotice } from "@/lib/memberships-ui/display";
-import { MEMBER_ROLE_LABELS, PAYMENT_METHOD_LABELS, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
+import {
+  formatDay,
+  pastPeriodText,
+  planPriceText,
+  pluralDays,
+  receiptLinkContext,
+  recordPaymentNotice,
+} from "@/lib/memberships-ui/display";
+import { PAYMENT_METHOD_LABELS, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
 import {
   getMemberDetail,
@@ -18,22 +28,13 @@ import {
   type MemberDetail,
   type OpenBaseView,
 } from "@/lib/services/memberships/queries";
-import { ExtendCard } from "../../memberships/extend-card";
-import { RecordPaymentForm, type RecordPaymentPlanOption } from "./record-payment-form";
+import { hasReceipt } from "@/lib/services/memberships/rules";
+import { ExtendButton } from "../../memberships/extend-panel";
+import { CurrentMembership } from "./current-membership";
+import { RecordPaymentButton, type RecordPaymentPlanOption } from "./record-payment-form";
 
 function membershipHref(membershipId: string): string {
   return `/admin/memberships/${membershipId}`;
-}
-
-function profileItems({ member, timeZone }: MemberDetail): DetailItem[] {
-  const items: DetailItem[] = [
-    { term: "Email", value: member.email },
-    { term: "Role", value: ROLE_LABELS[member.role] },
-    { term: "Email verified", value: member.emailVerified ? "Yes" : "No" },
-    { term: "Joined", value: formatDay(member.createdAt, timeZone) },
-  ];
-  if (member.anonymized) items.push({ term: "Account", value: "Deleted" });
-  return items;
 }
 
 function openBaseText(openBase: OpenBaseView | null): string {
@@ -42,91 +43,73 @@ function openBaseText(openBase: OpenBaseView | null): string {
   return `Running now: ${openBase.planName}, ${pluralDays(openBase.remainingDays)} left.`;
 }
 
-function RecordPaymentCard({ detail }: { detail: MemberDetail }) {
-  const { openBase, plans } = detail.recordPayment;
-  const options: RecordPaymentPlanOption[] = plans.map((plan) => ({
+/** The running gym membership the page's main button extends; the read model offers an extension only to its owner. */
+function mainExtension(detail: MemberDetail): AdminMembershipSummary | null {
+  return detail.memberships.find((m) => m.plan.type === "BASE" && m.extension !== null) ?? null;
+}
+
+/** Extend is the main button while there is something to extend, else starting a membership is. */
+function MemberActions({ detail }: { detail: MemberDetail }) {
+  const { member, timeZone, recordPayment } = detail;
+  const extendable = mainExtension(detail);
+  const plans: RecordPaymentPlanOption[] = recordPayment.plans.map((plan) => ({
     id: plan.id,
     label: `${plan.name} · ${planPriceText(plan)}`,
-    notice: recordPaymentNotice(plan, openBase),
+    priceCents: plan.priceCents,
+    currency: plan.currency,
+    notice: recordPaymentNotice(plan, recordPayment.openBase),
   }));
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle role="heading" aria-level={2}>
-          Record payment
-        </CardTitle>
-        <CardDescription>
-          A front-desk payment starts a new membership at the plan&apos;s price. {openBaseText(openBase)}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {options.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No plans are on offer right now.</p>
-        ) : (
-          <RecordPaymentForm userId={detail.member.id} plans={options} />
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function seatText(m: AdminMembershipSummary, memberId: string): string {
-  const role = MEMBER_ROLE_LABELS[m.seat.role];
-  const shared = m.seat.role === "PARTNER" && m.owner.id !== memberId ? `${role} of ${m.owner.name}` : role;
-  return m.seat.endedAt && m.seat.role === "PARTNER" ? `${shared} (left)` : shared;
-}
-
-function Memberships({ detail, now }: { detail: MemberDetail; now: Date }) {
-  const { memberships, timeZone, member } = detail;
-  return (
-    <section>
-      <SectionHeader title="Memberships" />
-      {memberships.length === 0 ? (
-        <EmptyState title="No memberships yet" description="Record a payment to start one." />
-      ) : (
-        <DataTable
-          label={`Memberships of ${member.name}`}
-          rows={memberships}
-          rowKey={(m) => m.id}
-          columns={[
-            {
-              id: "plan",
-              header: "Plan",
-              grow: true,
-              stackedLabel: false,
-              cell: (m) => (
-                <>
-                  <p>
-                    <TextLink href={membershipHref(m.id)}>{m.plan.name}</TextLink>
-                  </p>
-                  <p className="text-muted-foreground">{seatText(m, member.id)}</p>
-                </>
-              ),
-            },
-            { id: "status", header: "Status", cell: (m) => <MembershipStatusBadge status={m.status} /> },
-            { id: "period", header: "Period", cell: (m) => periodText(m, timeZone, now) },
-            { id: "credits", header: "Credits", cell: (m) => m.creditBalance },
-          ]}
+    <>
+      {extendable?.extension ? (
+        <ExtendButton
+          membershipId={extendable.id}
+          planName={extendable.plan.name}
+          payer={member}
+          extension={extendable.extension}
+          timeZone={timeZone}
         />
-      )}
-    </section>
+      ) : null}
+      {recordPayment.allowed ? (
+        <RecordPaymentButton
+          userId={member.id}
+          plans={plans}
+          payer={member}
+          label={extendable ? "Change or add plan" : "Start a membership"}
+          variant={extendable ? "outline" : "default"}
+          description={`${member.name}. ${openBaseText(recordPayment.openBase)}`}
+        />
+      ) : null}
+    </>
   );
 }
 
-/** Extend cards for the memberships the read model offers an extension on (running, front desk, owned). */
-function Extensions({ detail }: { detail: MemberDetail }) {
-  const extendable = detail.memberships.flatMap((m) =>
-    m.extension ? [{ id: m.id, planName: m.plan.name, extension: m.extension }] : [],
-  );
-  if (extendable.length === 0) return null;
-  return (
-    <section className="flex flex-col gap-4">
-      <SectionHeader title="Extend" description="Records a payment for one more billing period, from the current end." />
-      {extendable.map((m) => (
-        <ExtendCard key={m.id} membershipId={m.id} planName={m.planName} extension={m.extension} timeZone={detail.timeZone} />
-      ))}
-    </section>
-  );
+function Current({ detail, now }: { detail: MemberDetail; now: Date }) {
+  const running = detail.memberships.filter((m) => m.past === null);
+  const extendedAbove = mainExtension(detail)?.id;
+  if (running.length === 0) {
+    return (
+      <EmptyState
+        headingLevel={2}
+        title="No membership running"
+        description={detail.recordPayment.allowed ? "Start one when they pay at the front desk." : undefined}
+      />
+    );
+  }
+  return running.map((m) => (
+    <CurrentMembership
+      key={m.id}
+      membership={m}
+      member={detail.member}
+      extendedAbove={m.id === extendedAbove}
+      timeZone={detail.timeZone}
+      now={now}
+    />
+  ));
+}
+
+function paidOn(payment: AdminPaymentListItem, timeZone: string): string {
+  return payment.paidAt ? formatDay(payment.paidAt, timeZone) : "Not paid";
 }
 
 function Payments({ payments, timeZone, memberName }: { payments: readonly AdminPaymentListItem[]; timeZone: string; memberName: string }) {
@@ -138,45 +121,49 @@ function Payments({ payments, timeZone, memberName }: { payments: readonly Admin
       ) : (
         <DataTable
           label={`Payments of ${memberName}`}
+          look="rows"
           rows={payments}
           rowKey={(payment) => payment.id}
           columns={[
-            {
-              id: "payment",
-              header: "Payment",
-              cell: (payment) => (
-                <>
-                  <p className="font-medium">{formatMoney(payment.amountCents, payment.currency)}</p>
-                  {payment.amountRefundedCents > 0 ? (
-                    <p className="text-muted-foreground">Refunded {formatMoney(payment.amountRefundedCents, payment.currency)}</p>
-                  ) : null}
-                  <p className="text-muted-foreground">
-                    {PAYMENT_METHOD_LABELS[payment.method]}
-                    {payment.paidAt ? `, ${formatDay(payment.paidAt, timeZone)}` : ""}
-                  </p>
-                </>
-              ),
-            },
+            { id: "date", header: "Date", stacked: "hidden", cell: (payment) => paidOn(payment, timeZone) },
             {
               id: "plan",
               header: "Plan",
               grow: true,
-              stackedLabel: false,
               cell: (payment) => (
                 <>
-                  {payment.membershipId ? (
-                    <p>
-                      <TextLink href={membershipHref(payment.membershipId)}>{payment.planName ?? "Membership"}</TextLink>
+                  <p className="font-medium">
+                    {payment.membershipId ? (
+                      <TextLink href={membershipHref(payment.membershipId)} className="text-foreground no-underline hover:underline">
+                        {payment.planName ?? "Membership"}
+                      </TextLink>
+                    ) : (
+                      (payment.planName ?? "No plan")
+                    )}
+                    <span className="@2xl/data-table:hidden">, {formatMoney(payment.amountCents, payment.currency)}</span>
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {PAYMENT_METHOD_LABELS[payment.method]}
+                    <span className="@2xl/data-table:hidden">, {paidOn(payment, timeZone)}</span>
+                  </p>
+                  {payment.amountRefundedCents > 0 ? (
+                    <p className="text-sm text-muted-foreground @2xl/data-table:hidden">
+                      {formatMoney(payment.amountRefundedCents, payment.currency)} back
                     </p>
-                  ) : (
-                    <p>{payment.planName ?? "No plan"}</p>
-                  )}
-                  {payment.reference ? <p className="text-muted-foreground">Reference {payment.reference}</p> : null}
-                  {payment.recordedByName ? <p className="text-muted-foreground">Recorded by {payment.recordedByName}</p> : null}
+                  ) : null}
+                  <PaymentNotes payment={payment} />
                 </>
               ),
             },
-            { id: "status", header: "Status", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
+            { id: "status", header: "Status", stacked: "end", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
+            { id: "amount", header: "Amount", align: "end", stacked: "hidden", cell: (payment) => <PaymentAmountCell payment={payment} /> },
+            {
+              id: "receipt",
+              header: "Receipt",
+              hideHeader: true,
+              cell: (payment) =>
+                hasReceipt(payment) ? <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone)} /> : null,
+            },
           ]}
         />
       )}
@@ -184,35 +171,59 @@ function Payments({ payments, timeZone, memberName }: { payments: readonly Admin
   );
 }
 
-function TrialsUsed({ detail }: { detail: MemberDetail }) {
-  if (detail.trialsUsed.length === 0) return null;
+function EarlierMemberships({ detail, now }: { detail: MemberDetail; now: Date }) {
+  const { member, timeZone } = detail;
+  const earlier = detail.memberships.flatMap((m) => (m.past ? [{ ...m, past: m.past }] : []));
+  if (earlier.length === 0) return null;
   return (
     <section>
-      <SectionHeader title="Trials used" />
+      <SectionHeader title="Earlier memberships" />
       <DataTable
-        label={`Trials used by ${detail.member.name}`}
-        rows={detail.trialsUsed}
-        rowKey={(trial) => trial.membershipId}
+        label={`Earlier memberships of ${member.name}`}
+        look="rows"
+        rows={earlier}
+        rowKey={(m) => m.id}
         columns={[
           {
-            id: "trial",
-            header: "Trial",
+            id: "plan",
+            header: "Plan",
             grow: true,
-            stackedLabel: false,
-            cell: (trial) => (
-              <p>
-                <TextLink href={membershipHref(trial.membershipId)}>{TRIAL_KIND_LABELS[trial.kind]}</TextLink>
-              </p>
+            cell: (m) => (
+              <>
+                <p className="font-semibold">
+                  <TextLink href={membershipHref(m.id)} className="text-foreground no-underline hover:underline">
+                    {m.plan.name}
+                    <span className="sr-only">, {pastPeriodText(m.past, timeZone, now)}</span>
+                  </TextLink>
+                </p>
+                <p className="text-sm text-muted-foreground">{pastPeriodText(m.past, timeZone, now)}</p>
+                {m.seat.role === "PARTNER" ? <p className="text-sm text-muted-foreground">Partner of {m.owner.name}</p> : null}
+                {m.creditBalance !== null ? <p className="text-sm text-muted-foreground">Credits left: {m.creditBalance}</p> : null}
+              </>
             ),
           },
-          { id: "started", header: "Started", cell: (trial) => formatDay(trial.redeemedAt, detail.timeZone) },
+          { id: "status", header: "Status", stacked: "end", cell: (m) => <MembershipStatusBadge status={m.past.status} /> },
         ]}
       />
     </section>
   );
 }
 
-/** One member for the admin: profile, record payment, memberships, extensions, payments, trials used. */
+function detailItems({ member, trialsUsed, timeZone }: MemberDetail): DetailItem[] {
+  const items: DetailItem[] = [
+    { term: "Joined", value: formatDay(member.createdAt, timeZone) },
+    { term: "Email confirmed", value: member.emailVerified ? "Yes" : "No" },
+    { term: "Role", value: ROLE_LABELS[member.role] },
+    {
+      term: "Trials used",
+      value: trialsUsed.length === 0 ? "None" : trialsUsed.map((trial) => TRIAL_KIND_LABELS[trial.kind]).join(", "),
+    },
+  ];
+  if (member.anonymized) items.push({ term: "Account", value: "Deleted" });
+  return items;
+}
+
+/** One member for the admin: what runs now with its main action, payments, earlier memberships and details. */
 export async function MemberDetailView({ params }: { params: PageProps<"/admin/members/[userId]">["params"] }) {
   const { userId } = await params;
   await requirePageUser(`/admin/members/${encodeURIComponent(userId)}`, "ADMIN");
@@ -221,20 +232,34 @@ export async function MemberDetailView({ params }: { params: PageProps<"/admin/m
   const now = new Date();
 
   return (
-    <>
-      <PageHeader title={detail.member.name} description={detail.member.email} actions={<TextLink href="/admin/members">All members</TextLink>} />
-      <div className="flex flex-col gap-8">
-        <Card>
-          <CardContent>
-            <DetailList items={profileItems(detail)} />
-          </CardContent>
-        </Card>
-        {detail.recordPayment.allowed ? <RecordPaymentCard detail={detail} /> : null}
-        <Memberships detail={detail} now={now} />
-        <Extensions detail={detail} />
-        <Payments payments={detail.payments} timeZone={detail.timeZone} memberName={detail.member.name} />
-        <TrialsUsed detail={detail} />
+    <ActionResultsProvider>
+      <PageHeader
+        back={{ href: "/admin/members", label: "All members" }}
+        person
+        title={detail.member.name}
+        description={<span className="text-base wrap-anywhere">{detail.member.email}</span>}
+        actions={<MemberActions detail={detail} />}
+      />
+      <ActionResults />
+      <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_21.5rem]">
+        <div className="flex min-w-0 flex-col gap-7">
+          <Current detail={detail} now={now} />
+          <Payments payments={detail.payments} timeZone={detail.timeZone} memberName={detail.member.name} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-7">
+          <EarlierMemberships detail={detail} now={now} />
+          <Card className="xl:order-first" size="lg">
+            <CardHeader>
+              <CardTitle role="heading" aria-level={2}>
+                Details
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DetailList look="rows" items={detailItems(detail)} />
+            </CardContent>
+          </Card>
+        </div>
       </div>
-    </>
+    </ActionResultsProvider>
   );
 }

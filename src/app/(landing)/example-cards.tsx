@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { LogoMark } from "@/components/layout/logo-mark";
 import { StatValue } from "@/components/stat-tile";
-import { StatusBadge, type StatusTone } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PassRow, PassSurface } from "./plan-pass";
 
@@ -12,7 +12,7 @@ import { PassRow, PassSurface } from "./plan-pass";
  * day by 8, to 12 Feb. No date has a year, so none gets old.
  */
 
-type ExampleCardProps = { name: string; tone: StatusTone; status: string; children: ReactNode };
+type ExampleCardProps = { name: string; tone: "active" | "frozen"; status: string; children: ReactNode };
 
 /**
  * All four have the same size, so in the pinned story one can take another's place: the content is as
@@ -31,7 +31,7 @@ function ExampleCard({ name, tone, status, children }: ExampleCardProps) {
             </DisplayTitle>
           </div>
         </div>
-        <StatusBadge tone={tone}>{status}</StatusBadge>
+        <Badge variant={`landing-${tone}`}>{status}</Badge>
       </div>
       <div className="grid min-h-[max(126px,calc(.8*clamp(64px,7vw,92px)+70px))] content-center gap-3 pinned:transition-[translate] pinned:duration-600 pinned:ease-[cubic-bezier(.2,.8,.2,1)] pinned-closed:translate-x-6.5 pinned-closed:delay-350 pinned-closed:duration-0">
         {children}
@@ -138,13 +138,13 @@ export function CouplesCard() {
 export function ReceiptCard({ amount }: { amount: ReactNode }) {
   return (
     <ExampleCard name="Receipt" tone="active" status="Paid">
-      <div className="grid gap-1 rounded-[14px] bg-card px-3.5 pt-3 pb-3.25 text-[15px] text-card-foreground pinned:transition-[clip-path,translate] pinned:duration-800 pinned:ease-[cubic-bezier(.2,.8,.2,1)] pinned:[clip-path:inset(0)] pinned-closed:-translate-y-2.5 pinned-closed:delay-350 pinned-closed:duration-0 pinned-closed:[clip-path:inset(0_0_100%_0)]">
-        <div className="mb-1.25 flex min-h-11 items-center justify-between gap-2.5 border-b pb-2.25">
+      <div className="grid gap-1 rounded-[14px] bg-landing-paper px-3.5 pt-3 pb-3.25 text-[15px] text-landing-paper-foreground pinned:transition-[clip-path,translate] pinned:duration-800 pinned:ease-[cubic-bezier(.2,.8,.2,1)] pinned:[clip-path:inset(0)] pinned-closed:-translate-y-2.5 pinned-closed:delay-350 pinned-closed:duration-0 pinned-closed:[clip-path:inset(0_0_100%_0)]">
+        <div className="mb-1.25 flex min-h-11 items-center justify-between gap-2.5 border-b border-landing-paper-border pb-2.25">
           <p>Basic, 3 months</p>
           {amount}
         </div>
-        <p className="text-sm text-muted-foreground">Paid in cash, 4 Nov</p>
-        <p className="text-sm text-muted-foreground">Covers until 4 Feb</p>
+        <p className="text-sm text-landing-paper-muted">Paid in cash, 4 Nov</p>
+        <p className="text-sm text-landing-paper-muted">Covers until 4 Feb</p>
       </div>
     </ExampleCard>
   );

@@ -264,11 +264,20 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   change (invite found expired, overdue membership ended) commit it, then throw.
   `queries.ts` read models for pages: member (`getMyMemberships`, `getMyTrialEligibility`,
   `listJoinablePlans`) and admin (`listMembers`, `getMemberDetail`, `listMemberships`,
-  `listPendingFreezes` and `countPendingFreezes`, which share `pendingFreezesWhere`, so the menu's
-  count and the queue never disagree; `getMembershipDetail(id, { auditPage })`, whose audit trail is
+  `listPendingFreezes` (`limit`, and the `total`) and `countPendingFreezes`, which share `pendingFreezesWhere`, so the menu's
+  count and the queue never disagree; for the Today page `listMembershipsToExtend`, `listNewWithoutMembership`, `getTakenToday`
+  (at most `TODAY_LIST_LIMIT` rows, with the total) and `getGymMoment`; `getMembershipDetail(id, { auditPage })`, whose audit trail is
   paged by `AUDIT_PAGE_SIZE` (50; `?auditPage=` on the page) and never cut off; `listPayments`). Each calls `requireUser`/
   `requireRole("ADMIN")` first, works out display status from stored dates via the rules (SQL
   status filters mirror `effectiveStatus`), never writes, and returns the gym `timeZone`.
+  The lists filter by `?status=`: `MEMBER_FILTERS` (together they hold everyone once; `ended` is a base membership in the
+  past and none running, `none` never had one) and `MEMBERSHIP_FILTERS` (`running` is the default). Each filter has one `where` builder
+  (`memberFilterWhere`, `membershipFilterWhere`), used by the list and its `counts`, so a filter and its number can't disagree.
+  A row says when it ends only through `membershipEndText` (`display.ts`).
+  `listPayments` takes `?range=` (`PAYMENT_RANGES`; `week`, the last 7 local days, is the default) or typed `from`/`to`, which win (`dates`);
+  pending and failed payments have no paid date, so only `all` holds them. Its totals per currency list what each method kept, and the
+  methods add up to the net. `getMemberDetail` lists what runs first (`past` null), the gym membership before packs; its and the
+  membership's `getsEmail` (`notificationRecipient`) decides whether a payment form promises a receipt.
   `getPaymentCurrency(paymentId)` (admin) gives the refund action a payment's currency; the form
   never sends it. `getPaymentReceipt(paymentId)` (payer or admin) backs `/receipts/[paymentId]`: null,
   so one not-found page, for a malformed id, an unknown, pending or failed payment (`hasReceipt` and
@@ -284,11 +293,17 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   day they left, never the membership's dates, so nothing that happens to it later reaches them.
   `partnerLeftAt` tells such a seat from one that ended with the membership by the exact end
   `endMembership` writes, not by "earlier than" (a voided extension can end a membership before the
-  day a partner left). `pastPeriodText` (`display.ts`) shows the period.
+  day a partner left). `pastPeriodText` (`display.ts`) shows the period; for a membership that ended before its
+  period did, only the days it ran, without a closing time (`membershipPeriodText`, also the header of the admin's
+  membership page: never `periodText` for one that may have ended).
 - Membership pages: member `/account/membership` (`membership-card.tsx` composes `period-card.tsx`,
-  `stat-tiles.tsx` and `manage-card.tsx`; tiles stack below `sm`; `FreezeRequestDisclosure` in
-  `membership-actions.tsx` opens the freeze form) and admin `/admin/members[/[userId]]`,
-  `/admin/memberships[/[id]]`, `/admin/payments`. A page's data component sits in a sibling file
+  `stat-tiles.tsx` and `manage-card.tsx`, which has a freeze card ("Need a break?", "On a break" while frozen, else
+  "Freezes") and a partner card, each only when it has something to say; tiles stack below 22rem and from `lg`, beside
+  the period card; `FreezeRequestDisclosure` in `membership-actions.tsx` opens the freeze form) and admin `/admin/today`
+  (`ADMIN_HOME`, the start; the only list of freeze requests, `?freezes=all` for all of them), `/admin/members[/[userId]]`,
+  `/admin/memberships[/[id]]`, `/admin/payments`. Each part of Today is its own component in its own `<Suspense>`, checks the admin itself
+  and loads through `loadOrNull(message, load)` (`src/lib/load-or-null.ts`: null and one log line on a failure, null without one on an
+  auth error, Next's own errors go on), so one failed part never breaks the page; a new part does the same. A page's data component sits in a sibling file
   (`members-list.tsx`, …) because `page.tsx` may only export what Next allows. `admin/layout.tsx`
   gates the whole admin area: inside its `<Suspense>` (neutral `AdminAreaFallback`), `AdminArea`
   (`admin-area.tsx`) awaits `requirePageUser(ADMIN_HOME, "ADMIN")` and only then renders the
@@ -326,12 +341,14 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   2026". Show a payment's covered days only through `paymentCoversText`, which starts an
   extension on the day after the previous end; `planPriceText` for prices in plan lists ("/month"
   on monthly plans only, since longer plans name their period); `periodProgress` (union `pass` | `period`: Day X of
-  Y in local days, days left, end parts via `periodEndParts`, the freeze note, the progress bar's
-  value text), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
+  Y in local days, days left, end parts via `periodEndParts`, the progress bar's value text, and `freezeNote`, whose
+  `frozen` kind also has the days added, the freeze's dates and the day the membership starts again: the blue card and
+  "On a break" follow it), `lastPaymentFor`, `freezeDaysText` ("10 to 17 Jan 2027 (8 days)");
   `primaryMemberAction` picks the page's one filled button: request a freeze, else Gym Trial, else
   Class Trial, else send invite, else none, and every other action is outline; `changePlanOptions` for the member page's
   change-plan hint (owned manual recurring base only); `paymentHistoryLines`: recorder, reference, note,
-  void/refund who/when/why, admin pages only); `messages.ts` (typed `Record` per audience over
+  void/refund who/when/why, admin pages only; `paidText` "$81 in cash"; `paymentRangeText`; `nearDayText`: "today", "yesterday", else "Friday 1 January"; `endsSoonText`); `audit-text.ts` (`auditEntryText`: an audit row
+  in words for the admin's history. A new membership audit action gets its words there; until then it shows as stored); `messages.ts` (typed `Record` per audience over
   every `MembershipErrorCode`, so a new code fails `tsc`); `forms.ts` (schemas shared by client
   and server, `ActionResult`); `use-membership-form.ts` (`useMembershipForm(action, schema)` for
   forms with fields: dispatches the action itself so a failed submit keeps what was typed, resets
@@ -341,8 +358,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   true for any outcome without field errors (a success, or an error after which the refresh may
   have removed the form, e.g. an invite created but not emailed), so focus moves to the results
   message instead of dropping to `<body>`).
-- `src/lib/money.ts`: `formatMoney`, `parseAmountToCents` (strict decimal, currency-aware),
-  `centsToAmountInput`. Forms take currency units. `formatDollars` (`$27`, `$27.50`) is for the landing page only.
+- `src/lib/money.ts`: `formatMoney` for pages (`$81`, `$27.50`), `formatReceiptMoney` for the receipt page and email
+  (`$81.00`), `parseAmountToCents` (strict decimal, currency-aware),
+  `centsToAmountInput`. Forms take currency units. `formatDollars` is for the landing page only.
 - `getRequestIp()` (`src/lib/request-ip.ts`): raw client IP, only for `startTrialAction`'s
   rate-limit identifier (hashed by the limiter). Never store, audit or log it; use
   `getRequestIpHash()`. It reads `CLIENT_IP_HEADER` through `clientIpFromHeaders` in
@@ -482,24 +500,26 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`zonedParts`, `zonedToInstant`, `addDaysZoned`, `addMonthsZoned`, `startOfZonedDay`,
   `localMinutes`, `localElapsedMs`, `formatLocal`, `formatLocalTime`). Calendar-date math on a
   `LocalDate`: `addDaysToDate`, `addMonthsToDate` (clamped), `localDaysBetween`, `localDateOf`
-  (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges). New code does no ad-hoc offset
+  (instant to date), `formatLocalDate` ("12 Dec 2026"), `formatLocalDateParts` (its day, month and year pieces, for ranges), `formatLocalDateInWords` ("Monday 18 January"). New code does no ad-hoc offset
   arithmetic and builds no own `Intl.DateTimeFormat`. DST gaps resolve forward, overlaps
   to the earlier instant.
-- UI: design tokens in `src/app/globals.css` (`:root` light, shipped; `.dark` defined, applied
-  only under a `.dark` class that nothing sets yet). Brand orange is only `primary`, `link`,
+- UI: design tokens in `src/app/globals.css`: one dark look in `:root` (plan `docs/plans/app-look.md`), no
+  light values, no theme switch, `color-scheme: dark` on `html`. `@custom-variant dark` stays only so that
+  Tailwind's `dark:` doesn't follow the system; nothing sets `.dark`. Black on white stay the printed pages, the
+  QR code, the paper receipt on the landing page (`landing-paper-*`) and all emails. Brand orange is only `primary`, `link`,
   `ring`, `header-active`; statuses use the `status-*` tokens, feedback `success`/`warning`/
   `info`/`destructive` (+ `-subtle`). `tests/ui/theme-contrast.test.ts` checks every token pair
-  for WCAG AA; add new pairs there. The light theme is a grey page (`background`) with white
-  `card`/`popover` and a near-black `header`; values and contrast numbers are in
-  `docs/plans/responsive-a11y.md`. `muted`/`secondary` equal the page, so hover surfaces and
-  skeletons use `accent` and primitives that expect white use `bg-card`; never put `link` text on
-  `accent`. `border-strong` is only the outline button's edge (panels and rows keep `border`,
+  for WCAG AA; add new pairs there. `muted`/`secondary` equal the page and `card`/`popover` are lighter;
+  `accent` is lighter still, for hover surfaces and skeletons. `@media print` right after the tokens sets
+  the pages' tokens back to black on white: a new text or surface token needs its print value there.
+  The `short:` variant is a window below 500 px high.
+  `border-strong` is only the outline button's edge (panels and rows keep `border`,
   controls use `input`). `header-*` tokens style the header; `primary` on `header` is a tested
   pair. Fonts come from `next/font/google` in `layout.tsx` (Geist; Barlow Condensed 800 as
   `--font-display`), self-hosted, so the CSP is unchanged. `display-heading` (condensed, uppercase
   in CSS only) is for headings 18 px and up, and only through `PageHeader`, `SectionHeader`,
-  `CardTitle` and `CardTitleHeading`; pages never use it. The one exception is `DisplayTitle`, for the landing
-  page only, as are the `landing-*` tokens (always dark, the same in `:root` and `.dark`). `display-figure` is the same font without
+  `CardTitle`, `CardTitleHeading`, the title of a `FormDialog` panel and the name on `PassCard`; pages never use it. The one exception is `DisplayTitle`, for the landing
+  page only, as are the `landing-*` tokens and the `Badge` variants `landing-*`. `display-figure` is the same font without
   the uppercase, for figures that aren't headings, only through `StatValue` and the `StatTile` unit. `CardTitle` in a `size="sm"` card
   reverts to Geist semibold through `group-data-[size=sm]/card:` classes. Buttons are pills
   (`rounded-full`) and every variant keeps `border border-transparent`. Their focus indicator is
@@ -511,11 +531,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   appear. Keep `forced-color-adjust: none` on the current nav link there: without it Chrome draws
   a Canvas backplate that hides `HighlightText` (decision 14). `src/components/ui/` holds the shadcn primitives (edit
   freely). `src/components/` holds the app components pages use: `PageContainer`,
-  `PageHeader`/`SectionHeader`, `CenteredPage`/`CenteredCard` (auth and invite pages; pass
+  `PageHeader`/`SectionHeader`, `AthletePage` (auth and invite pages: the card beside `photos/athlete.webp`; its
+  `<main data-athlete>` makes the header transparent through `globals.css`, so the header's markup stays the same; the
+  `--centered-*` variables it sets widen the card and enlarge its title), `CenteredPage` (`/account/two-factor`), both
+  around a `CenteredCard` (pass
   `focusTitle` on a success view that replaces a form without a page load so focus moves to its
   heading),
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
-  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script), `SubmitButton`, `FormAlert` (form-level messages),
+  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label),
+  `ChoiceField` (one of a few, as native radios that look like tiles), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
   nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`, `Pagination`, `EmptyState` (`headingLevel`
@@ -524,7 +548,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   chip `bg-foreground text-background` plus sr-only ", {description}", inverted in a current nav
   link under forced colours),
   `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
-  gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
+  gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`. Tones name a look, each with
+  its decorative `StatusSign`: bright `ice`, `problem`, `waiting` ask for a look, grey `good`, `over`, `stopped`,
+  `refunded` are fine or over), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
   submits an existing form via `form` (id); pass `finalFocus` when the action can remove its own
   trigger, and show row-action results above the list, not in the row. `fields(formId)` renders
   inputs in the dialog body; give each control `form={formId}` (the dialog is a portal).
@@ -537,28 +563,44 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `ActionResultsProvider` + `ActionResults` + `useActionResults()` (row actions via `run({ key,
   pendingMessage, action, formData })`; render `<ActionResults />` once above the list and use its
   `resultsRef` as `finalFocus`, since rows and cards move or unmount after an action; forms with
-  fields use `useMembershipForm` instead), `DetailList` (responsive `dl` grid),
+  fields use `useMembershipForm` instead), `DetailList` (responsive `dl` grid; `look="rows"` for a narrow card),
+  `Timeline` (what happened, newest first), `PaymentAmountCell`/`PaymentNotes` (a payment in an admin list),
   `ReceiptLink` (a payment row's "Receipt" link; pass `receiptLinkContext(...)`, with the payer's
   name where a list mixes members),
   `DataTable` (record lists: column config; a table when its container is at least `@2xl`
   wide, a stack of cards below; a `grow` column takes the remaining width and wraps, never
   truncates, so keep the other columns few and narrow. Table pattern: group secondary details
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
-  it); `PageHeader` takes `eyebrow` (inside the h1) and `actionsOnPhone`; membership page
-  pieces `StatTile`/`StatValue` (`sub` takes an array for several lines, each its own paragraph so
+  it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
+  grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`; `headless` keeps the header row for screen readers only), `RowButtons` (a row's
+  buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, linked name, a
+  second line, `phoneDetail` for phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
+  `FilterChips` (a list's filters as links, with counts where they help) and `SearchForm` (GET, `keep` holds the filter, `action` names a list on another page); build their addresses with
+  `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
+  `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; known gap: without JavaScript it
+  can't be opened) and `FormPanel` (that panel around a `useMembershipForm` form, inside an `ActionResultsProvider`: hand its options to the
+  hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. Tests that need
+  the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`);
+  `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `note` ("1 waiting"); `PageHeader` puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name), `eyebrow` (inside the h1) and `size="lg"` (the membership page's plan name); `Card` sizes `sm`,
+  `lg` (more room, 24 px title: member pages) and `tile`; membership page
+  pieces `PassCard` (the member's card: gradient `pass-*` tokens, `tone="cold"` while frozen, still lanes as decoration.
+  Text on it is `foreground` or `pass-muted`; `mask-pass-lanes` and the lanes' lower opacity below `md` keep it above 4.5:1,
+  which axe can't check over a picture: measure again after changing either), `StatTile`/`StatValue` (`sub` takes an array for
+  several lines, each its own paragraph so
   they aren't read as one sentence), `ProgressBar` (ARIA progressbar, text always shown beside it,
-  transparent borders for forced colours), `StatusPanel` (muted inset panel for an open freeze) and
+  transparent borders for forced colours; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
+  `StatusPanel` (muted inset panel for an open freeze), `LeadRow` (a title and text with their buttons beside them) and
   `Disclosure` (trigger with `aria-expanded` that opens a panel in place and focuses its first field;
   `children` may be a function getting `close` to place its own Cancel and `setBusy`, which disables
   the trigger and `close` while the panel's action is in flight; `openVariant`; `actions`
-  beside the trigger; known gap: without JavaScript the freeze form can't be opened); plus
+  beside the trigger, `lead` before them; known gap: without JavaScript the freeze form can't be opened); plus
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense
   fallbacks).
 - Layout (`src/components/layout/`): `nav.ts` holds the nav config (`MAIN_NAV` with role
-  filters, `ADMIN_NAV`; add new sections there; `exact` marks an item active only on its own
+  filters, `ADMIN_NAV_GROUPS` and `ADMIN_NAV`, the same links flat for the phone menu; add new sections there; `exact` marks an item active only on its own
   path, e.g. `/account` vs `/account/membership`; `inSheet: false` keeps an item out of the phone
-  menu), the link styles (`navLinkVariants`: `pill`, `sidebar`, `sheet`) and `NAV_ICONS` (every
-  item names its icon; only the phone menu shows them). `APP_NAME_PARTS` in `brand.ts` is the
+  menu), the link styles (`navLinkVariants`: `pill`, `bar`, `sidebar`, `sheet`, `tab`) and `NAV_ICONS` (every
+  item names its icon; the header doesn't show them). `APP_NAME_PARTS` in `brand.ts` is the
   name's source and `APP_NAME` its join; `Wordmark` is a home link that draws `LogoMark` in
   place of the first letter, then the rest of the parts (the second `text-primary`), all `aria-hidden`
   next to the whole name in `sr-only` text; the mark is a drawn R, so a test fails if `APP_NAME` starts
@@ -572,13 +614,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `SheetHeader` holds the account row (avatar, short name, "View account"), then one scroll area
   (`data-slot="mobile-nav-scroll"`, `py-1 scroll-py-1`) with the main `<nav>` and, for admins, the
   admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
-  stay pinned (decision 16). `AdminNav` (sidebar from `md`, rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
-  admin pages render their own `Main`). `NavLinks` reads `usePathname`, which suspends under
+  stay pinned (decision 16). `AdminNav` (sidebar from `md`, a labelled list per group) and `AdminTabBar` (below `md`: the
+  front desk's links, sticky at the bottom, not in `short:` windows) are rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
+  admin pages render their own `Main`. The admin area is up to 1366 px wide (`max-w-admin`); its `data-admin-area` widens the header
+  through `globals.css`, which also keeps focused controls above the bottom bar (`scroll-padding-bottom`). `NavLinks` reads `usePathname`, which suspends under
   dynamic params: always wrap it in `<Suspense fallback={<NavLinksFallback …/>}>`. `NavLinks`
   takes `badges` (`NavBadges`, server-rendered nodes by `href`; the fallback shows none):
-  `adminNavBadges()` (`pending-freeze-count.tsx`) puts the waiting freeze requests on Memberships,
+  `adminNavBadges()` (`pending-freeze-count.tsx`) puts the waiting freeze requests on Today,
   each behind its own `<Suspense>`, rendering nothing on an auth error or a failed query. Only
-  admins get it: `AdminArea` passes it to `AdminNav`, and `UserNav` to `MobileNav` when the header's
+  admins get it: `AdminArea` passes it to `AdminNav` and `AdminTabBar`, and `UserNav` to `MobileNav` when the header's
   user has admin access (`MobileNav` takes `access`, role and flag; an admin without
   two-factor gets no admin menu). Layouts don't re-render on client navigation, so the count refreshes only on a
   page load or a server action's `refresh()`; another layout-level count must accept the same.
@@ -613,11 +657,13 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     else `offsetParent`); without script its `href="#main-content"` still works.
   - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
     animations and transitions; new motion needs no per-component handling.
-  - Print: the only print rules are the receipt block at the end of `globals.css`, scoped to a
+  - Print: every page prints black on white through the tokens' `@media print` block. The only other print
+    rules are the receipt block at the end of `globals.css`, scoped to a
     visible `[data-print="receipt"]` (the `:not([style*="display: none"] …)` skips a receipt kept
-    in a hidden `<Activity>`) and a named `@page receipt`, so other pages print as before. Another
-    printable page gets its own `data-print` value there, never unscoped `@media print` rules. The landing
-    page's `pinned` and `pinned-closed` variants apply only `@media not print`, so its story prints as a list.
+    in a hidden `<Activity>`) and a named `@page receipt`; it also keeps the receipt's title size and small
+    label without a sign. Another printable page gets its own `data-print` value there, never unscoped layout rules. The landing
+    page's `pinned` and `pinned-closed` variants apply only `@media not print`, so its story prints as a list. The admin
+    area's columns are `not-print:` too, since its menu isn't printed.
   - Touch targets: under `pointer-coarse:` buttons grow (default `h-11`, `sm` `h-10`, icons
     `size-11`/`size-10`) and nav links are `h-11`; a new interactive style adds its
     `pointer-coarse:` size (44 px aim, 24 px minimum).

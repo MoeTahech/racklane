@@ -23,10 +23,12 @@ import {
   openBaseReplacement,
   overdueEndStatus,
   partnerAvailableFrom,
+  pastDueAccessEnd,
   periodEndOn,
   periodLastDay,
   remainingUsableDays,
   remainingUsableMs,
+  runningFreezeEnd,
   shiftPeriodEnd,
   type FreezeWindow,
   type GymClock,
@@ -192,6 +194,30 @@ describe("overdueEndStatus", () => {
   it("is CANCELLED for a subscription cancelled at period end, otherwise EXPIRED", () => {
     expect(overdueEndStatus({ cancelAtPeriodEnd: true })).toBe("CANCELLED");
     expect(overdueEndStatus({ cancelAtPeriodEnd: false })).toBe("EXPIRED");
+  });
+});
+
+describe("runningFreezeEnd", () => {
+  const starts = "2027-01-10T22:00:00Z";
+  const ends = "2027-01-15T22:00:00Z";
+
+  it("is the end of the approved freeze that is running, and null before, after and for a request", () => {
+    const freezes = [freeze(starts, ends)];
+    expect(runningFreezeEnd(freezes, at("2027-01-10T21:59:59.999Z"))).toBeNull();
+    expect(runningFreezeEnd(freezes, at(starts))).toEqual(at(ends));
+    expect(runningFreezeEnd(freezes, at(ends))).toBeNull();
+    expect(runningFreezeEnd([freeze(starts, ends, "REQUESTED")], at(starts))).toBeNull();
+    expect(runningFreezeEnd([], at(starts))).toBeNull();
+  });
+});
+
+describe("pastDueAccessEnd", () => {
+  it("is the instant isUsableAt stops granting access", () => {
+    const m = stripeSubscription({ status: "PAST_DUE", pastDueSince: START });
+    const end = pastDueAccessEnd(m)!;
+    expect(end).toEqual(shift(START, 3 * DAY));
+    expect([isUsableAt(m, [], shift(end, -1)), isUsableAt(m, [], end)]).toEqual([true, false]);
+    expect(pastDueAccessEnd(membership())).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@ import {
   addMonthsZoned,
   formatLocal,
   formatLocalDate,
+  formatLocalDateInWords,
   formatLocalDateParts,
   formatLocalTime,
   formatMinutes,
@@ -296,6 +297,13 @@ describe("formatLocalDateParts", () => {
       const { day, month, year } = formatLocalDateParts(d);
       expect(`${day} ${month} ${year}`).toBe(formatLocalDate(d));
     }
+  });
+});
+
+describe("formatLocalDateInWords", () => {
+  it("names the weekday, the day and the month, without a comma or a year", () => {
+    expect(formatLocalDateInWords(date(2027, 1, 18))).toBe("Monday 18 January");
+    expect(formatLocalDateInWords(date(2028, 2, 29))).toBe("Tuesday 29 February");
   });
 });
 

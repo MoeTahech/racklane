@@ -28,13 +28,15 @@ afterEach(() => {
 });
 
 describe("listTrainers", () => {
-  it("lists only users with the trainer role, with only id, name and email", async () => {
+  it("lists only users with the trainer role, with only id, name, email and the day they joined", async () => {
     await signInAs("ADMIN");
     const trainer = await createUser({ role: "TRAINER", name: "Tara Trainer", email: "tara@example.test" });
     await createUser({ role: "MEMBER", name: "Milo Member" });
     await createUser({ role: "ADMIN", name: "Ada Admin" });
 
-    expect(await listTrainers()).toEqual([{ id: trainer.id, name: "Tara Trainer", email: "tara@example.test" }]);
+    expect(await listTrainers()).toEqual([
+      { id: trainer.id, name: "Tara Trainer", email: "tara@example.test", createdAt: trainer.createdAt },
+    ]);
   });
 
   it("leaves out anonymized trainers", async () => {
@@ -80,7 +82,35 @@ describe("listTrainers", () => {
 describe("listUsers", () => {
   it("lists users for an admin", async () => {
     const admin = await signInAs("ADMIN");
-    expect(await listUsers({})).toMatchObject({ total: 1, users: [{ id: admin.id }] });
+    expect(await listUsers({})).toMatchObject({ counts: { all: 1 }, users: [{ id: admin.id }], role: null });
+  });
+
+  it("filters by role, counts each role as its list shows it, and keeps the search in both", async () => {
+    await signInAs("ADMIN");
+    for (const name of ["Mia One", "Milo Two", "Mona Two"]) await createUser({ name });
+    for (const name of ["Tara Two", "Theo One"]) await createUser({ role: "TRAINER", name });
+    await createUser({ role: "TRAINER", name: "Gone Two", anonymizedAt: new Date() });
+
+    expect((await listUsers({})).counts).toEqual({ all: 6, MEMBER: 3, TRAINER: 2, ADMIN: 1 });
+    for (const q of [undefined, "two"]) {
+      const { counts } = await listUsers({ q });
+      for (const role of ["MEMBER", "TRAINER", "ADMIN"] as const) {
+        const list = await listUsers({ q, role });
+        expect(list.users, `${role} ${q}`).toHaveLength(counts[role]);
+        expect(list.users.every((user) => user.role === role)).toBe(true);
+        expect(list).toMatchObject({ role, counts });
+      }
+    }
+    expect((await listUsers({ q: "two" })).counts).toEqual({ all: 3, MEMBER: 2, TRAINER: 1, ADMIN: 0 });
+    expect(await listUsers({ role: "OWNER" })).toMatchObject({ role: null, counts: { all: 6 } });
+  });
+
+  it("counts the pages of the chosen role, not of everyone", async () => {
+    await signInAs("ADMIN");
+    for (let i = 0; i < 26; i++) await createUser();
+    expect((await listUsers({ role: "MEMBER" })).pageCount).toBe(2);
+    expect((await listUsers({ role: "ADMIN" })).pageCount).toBe(1);
+    expect((await listUsers({ role: "MEMBER", page: "2" })).users).toHaveLength(1);
   });
 
   it.each([

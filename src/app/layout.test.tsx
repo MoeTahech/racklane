@@ -2,10 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { AthletePage } from "@/components/athlete-page";
 import { CenteredPage } from "@/components/centered-card";
 import { MAIN_CONTENT_ID } from "@/components/main";
 import { PageContainer } from "@/components/page-container";
-import { byAttr, byTag, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, elements, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import Home from "./(landing)/page";
 import AdminMemberPage from "./admin/members/[userId]/page";
 import AdminMembersPage from "./admin/members/page";
@@ -32,6 +33,7 @@ const pending = <T,>() => new Promise<T>(() => {});
 const WRAPPERS: [string, ReactElement][] = [
   ["PageContainer", <PageContainer key="page-container">Body</PageContainer>],
   ["CenteredPage", <CenteredPage key="centered-page">Body</CenteredPage>],
+  ["AthletePage", <AthletePage key="athlete-page">Body</AthletePage>],
   ["landing page", <Home key="home" />],
   ["not-found page", <NotFound key="not-found" />],
   ["admin members", <AdminMembersPage key="members" params={pending()} searchParams={pending()} />],
@@ -50,6 +52,7 @@ describe("skip link", () => {
     expect(first.tag).toBe("a");
     expect(first.attrs.href).toBe(`#${MAIN_CONTENT_ID}`);
     expect(textOf(first)).toBe("Skip to content");
+    expect(classesOf(first)).toContain("print:hidden");
   });
 
   it.each(WRAPPERS)("%s renders the one focusable <main> it targets", (_name, element) => {

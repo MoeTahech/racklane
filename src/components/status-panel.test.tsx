@@ -7,7 +7,7 @@ describe("StatusPanel", () => {
   it("shows the badge, the title and the explanation, with the action after them", () => {
     const panel = renderMarkup(
       <StatusPanel
-        badge={<StatusBadge tone="pending">Pending</StatusBadge>}
+        badge={<StatusBadge tone="waiting">Pending</StatusBadge>}
         title="Freeze 10 to 17 Jan 2027 (8 days)"
         action={<button type="button">Cancel request</button>}
       >

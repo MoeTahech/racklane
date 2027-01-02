@@ -51,6 +51,14 @@ describe("Disclosure", () => {
     expect(textOf(row)).toBe("Request a freezePayment history");
   });
 
+  it("puts the lead before the buttons and the panel after both", () => {
+    const { root, trigger, panel } = render({ defaultOpen: true, lead: <h2>Need a break?</h2>, actions: <a href="#payments">Payment history</a> });
+    expect(textOf(trigger.parent!)).toBe("Request a freezePayment history");
+    expect(textOf(trigger.parent!.parent!)).toBe("Need a break?Request a freezePayment history");
+    expect(textOf(root).indexOf("Payment history")).toBeLessThan(textOf(root).indexOf("Cancel"));
+    expect(panel!.parent).toBe(trigger.parent!.parent!.parent);
+  });
+
   it("leaves Cancel to children given as a function, which place their own", () => {
     const root = renderMarkup(
       <Disclosure label="Request a freeze" defaultOpen>

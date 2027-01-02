@@ -112,7 +112,7 @@ describe("SiteHeader admin badges", () => {
   it("builds it for the phone menu of an admin", async () => {
     state.user = user("ADMIN");
     const header = find(await renderServerMarkup(<SiteHeader />), byTag("header"))!;
-    expect(hrefs(header)).toContain("/admin/users");
+    expect(hrefs(header)).toContain("/admin/today");
     expect(badges.adminNavBadges).toHaveBeenCalledTimes(1);
   });
 

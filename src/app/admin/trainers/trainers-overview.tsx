@@ -1,15 +1,30 @@
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { SectionHeader } from "@/components/page-header";
+import { PersonCell } from "@/components/person-cell";
 import { InviteStatusBadge } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
-import { Card, CardContent } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { listTrainerInvites } from "@/lib/services/trainer-invites";
+import { formatDay } from "@/lib/memberships-ui/display";
+import { listTrainerInvites, type TrainerInviteListItem } from "@/lib/services/trainer-invites";
 import { listTrainers } from "@/lib/services/users";
 import { formatLocal } from "@/lib/time";
-import { CreateInviteForm, InviteActions, InviteActionsProvider, InviteResults } from "./invite-forms";
+import { InviteActions, InviteActionsProvider, InviteResults } from "./invite-forms";
+
+/** What became of an invite, and when. */
+function inviteStanding({ status, expiresAt, acceptedAt, revokedAt }: TrainerInviteListItem, timeZone: string): string {
+  switch (status) {
+    case "PENDING":
+      return `Link works until ${formatLocal(expiresAt, timeZone)}`;
+    case "ACCEPTED":
+      return acceptedAt ? `Accepted ${formatDay(acceptedAt, timeZone)}` : "Accepted";
+    case "REVOKED":
+      return revokedAt ? `Withdrawn ${formatDay(revokedAt, timeZone)}` : "Withdrawn";
+    case "EXPIRED":
+      return `Ran out ${formatDay(expiresAt, timeZone)}`;
+  }
+}
 
 export async function TrainersOverview() {
   await requirePageUser("/admin/trainers", "ADMIN");
@@ -19,12 +34,14 @@ export async function TrainersOverview() {
     db.gymSettings.findUnique({ where: { id: 1 }, select: { timeZone: true } }),
   ]);
   const timeZone = settings?.timeZone ?? "Asia/Beirut";
+  const waiting = invites.filter((invite) => invite.status === "PENDING").length;
 
   return (
     <div className="flex flex-col gap-8">
       <section>
         <SectionHeader
-          title="Current trainers"
+          title="Team"
+          note={trainers.length > 0 ? String(trainers.length) : undefined}
           description={
             <>
               Change roles on the <TextLink href="/admin/users">Users page</TextLink>.
@@ -35,7 +52,8 @@ export async function TrainersOverview() {
           <EmptyState title="No trainers yet" description="People with the trainer role appear here." />
         ) : (
           <DataTable
-            label="Current trainers"
+            label="Team"
+            look="rows"
             rows={trainers}
             rowKey={(trainer) => trainer.id}
             columns={[
@@ -43,34 +61,24 @@ export async function TrainersOverview() {
                 id: "trainer",
                 header: "Trainer",
                 grow: true,
-                stackedLabel: false,
-                cell: (trainer) => (
-                  <>
-                    <p className="font-medium">{trainer.name}</p>
-                    <p className="text-muted-foreground">{trainer.email}</p>
-                  </>
-                ),
+                cell: (trainer) => <PersonCell name={trainer.name} detail={trainer.email} />,
               },
+              { id: "joined", header: "Joined", stacked: "hidden", cell: (trainer) => formatDay(trainer.createdAt, timeZone) },
             ]}
           />
         )}
       </section>
 
-      <Card>
-        <CardContent>
-          <CreateInviteForm />
-        </CardContent>
-      </Card>
-
       <section>
         <InviteActionsProvider>
-          <SectionHeader title="Invites" />
+          <SectionHeader title="Invites" note={waiting > 0 ? `${waiting} waiting` : undefined} />
           <InviteResults />
           {invites.length === 0 ? (
             <EmptyState title="No invites yet" description="Invites you send appear here." />
           ) : (
             <DataTable
               label="Trainer invites"
+              look="rows"
               rows={invites}
               rowKey={(invite) => invite.id}
               columns={[
@@ -78,26 +86,17 @@ export async function TrainersOverview() {
                   id: "invite",
                   header: "Invite",
                   grow: true,
-                  stackedLabel: false,
                   cell: (invite) => (
                     <>
-                      <p className="font-medium">{invite.email}</p>
-                      <p className="text-muted-foreground">
-                        Invited {formatLocal(invite.createdAt, timeZone)} by {invite.invitedByName}
+                      <p className="font-semibold">{invite.email}</p>
+                      <p className="text-sm text-muted-foreground">{inviteStanding(invite, timeZone)}</p>
+                      <p className="text-sm text-muted-foreground">
+                        Invited {formatDay(invite.createdAt, timeZone)} by {invite.invitedByName}
                       </p>
                     </>
                   ),
                 },
-                { id: "status", header: "Status", cell: (invite) => <InviteStatusBadge status={invite.status} /> },
-                {
-                  id: "expires",
-                  header: "Expires",
-                  cell: (invite) => (
-                    <p className="text-muted-foreground">
-                      {invite.status === "PENDING" ? formatLocal(invite.expiresAt, timeZone) : "—"}
-                    </p>
-                  ),
-                },
+                { id: "status", header: "Status", stacked: "end", cell: (invite) => <InviteStatusBadge status={invite.status} /> },
                 {
                   id: "actions",
                   header: "Actions",

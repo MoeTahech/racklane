@@ -1,160 +1,151 @@
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
-import { CheckboxField, SelectField } from "@/components/form-field";
+import { FilterChips } from "@/components/filter-chips";
+import { SelectField } from "@/components/form-field";
+import { MembershipEndCell } from "@/components/membership-end";
 import { Pagination } from "@/components/pagination";
-import { MembershipStatusBadge, membershipStatusLabel } from "@/components/status-badge";
-import { TextLink } from "@/components/text-link";
+import { OpenRowLink, PersonCell } from "@/components/person-cell";
+import { MembershipStatusBadge } from "@/components/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { requirePageUser } from "@/lib/auth/session";
-import { formatDay, formatPeriodEndDay } from "@/lib/memberships-ui/display";
-import { MEMBERSHIP_SOURCE_LABELS } from "@/lib/memberships-ui/labels";
+import { listHref, singleParams } from "@/lib/list-href";
+import { membershipRowText } from "@/lib/memberships-ui/display";
+import { MEMBERSHIP_FILTER_LABELS, MEMBERSHIP_SOURCE_LABELS } from "@/lib/memberships-ui/labels";
 import {
   listMemberships,
+  MEMBERSHIP_FILTERS,
   MEMBERSHIP_SOURCES,
   parseListPage,
-  MEMBERSHIP_STATUSES,
+  type MembershipFilter,
   type MembershipListFilters,
 } from "@/lib/services/memberships/queries";
 
 type SearchParams = PageProps<"/admin/memberships">["searchParams"];
 
-const FILTER_KEYS = ["status", "planId", "source", "expiring"] as const;
+const PATH = "/admin/memberships";
 
-/** The list URL with the given filters and page; empty filters are left out. */
-function membershipsHref(filters: Partial<Record<(typeof FILTER_KEYS)[number], string>>, page = 1): string {
-  const params = new URLSearchParams();
-  for (const key of FILTER_KEYS) {
-    const value = filters[key];
-    if (value) params.set(key, value);
-  }
-  if (page > 1) params.set("page", String(page));
-  const search = params.toString();
-  return `/admin/memberships${search ? `?${search}` : ""}`;
+/** The filters as search params; the default `running` is left out. */
+function filterParams({ status, planId, source }: MembershipListFilters) {
+  return { status: status === "running" ? null : status, planId, source };
 }
 
-function filterValues(filters: MembershipListFilters) {
-  return {
-    status: filters.status ?? undefined,
-    planId: filters.planId ?? undefined,
-    source: filters.source ?? undefined,
-    expiring: filters.expiring ? "true" : undefined,
-  };
-}
-
-function hasFilters(filters: MembershipListFilters): boolean {
-  return Boolean(filters.status || filters.planId || filters.source || filters.expiring);
-}
-
-function FilterForm({ filters, plans }: { filters: MembershipListFilters; plans: { id: string; name: string; active: boolean }[] }) {
+/** Narrows the chosen list to a plan or a source: a GET form, so it needs its button without JavaScript. */
+function ScopeForm({ filters, plans }: { filters: MembershipListFilters; plans: { id: string; name: string; active: boolean }[] }) {
+  const { status } = filterParams(filters);
   return (
-    <form role="search" aria-label="Filter memberships" className="mb-4 flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <SelectField id="filter-status" name="status" label="Status" defaultValue={filters.status ?? ""} className="w-full">
-          <NativeSelectOption value="">Any status</NativeSelectOption>
-          {MEMBERSHIP_STATUSES.map((status) => (
-            <NativeSelectOption key={status} value={status}>
-              {membershipStatusLabel(status)}
-            </NativeSelectOption>
-          ))}
-        </SelectField>
-        <SelectField id="filter-plan" name="planId" label="Plan" defaultValue={filters.planId ?? ""} className="w-full">
-          <NativeSelectOption value="">Any plan</NativeSelectOption>
-          {plans.map((plan) => (
-            <NativeSelectOption key={plan.id} value={plan.id}>
-              {plan.active ? plan.name : `${plan.name} (no longer offered)`}
-            </NativeSelectOption>
-          ))}
-        </SelectField>
-        <SelectField id="filter-source" name="source" label="Source" defaultValue={filters.source ?? ""} className="w-full">
-          <NativeSelectOption value="">Any source</NativeSelectOption>
-          {MEMBERSHIP_SOURCES.map((source) => (
-            <NativeSelectOption key={source} value={source}>
-              {MEMBERSHIP_SOURCE_LABELS[source]}
-            </NativeSelectOption>
-          ))}
-        </SelectField>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <CheckboxField id="filter-expiring" name="expiring" value="true" label="Ending in the next 7 days" defaultChecked={filters.expiring} />
-        <div className="flex gap-2">
-          <Button type="submit" variant="outline">
-            Apply
-          </Button>
-          {hasFilters(filters) ? (
-            <Link href="/admin/memberships" className={buttonVariants({ variant: "ghost" })}>
-              Clear
-            </Link>
-          ) : null}
-        </div>
+    <form role="search" aria-label="Filter memberships" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[13rem_11rem_auto] sm:justify-start">
+      {status ? <input type="hidden" name="status" value={status} /> : null}
+      <SelectField id="filter-plan" name="planId" label="Plan" defaultValue={filters.planId ?? ""} className="w-full">
+        <NativeSelectOption value="">All plans</NativeSelectOption>
+        {plans.map((plan) => (
+          <NativeSelectOption key={plan.id} value={plan.id}>
+            {plan.active ? plan.name : `${plan.name} (no longer offered)`}
+          </NativeSelectOption>
+        ))}
+      </SelectField>
+      <SelectField id="filter-source" name="source" label="Source" defaultValue={filters.source ?? ""} className="w-full">
+        <NativeSelectOption value="">Any source</NativeSelectOption>
+        {MEMBERSHIP_SOURCES.map((source) => (
+          <NativeSelectOption key={source} value={source}>
+            {MEMBERSHIP_SOURCE_LABELS[source]}
+          </NativeSelectOption>
+        ))}
+      </SelectField>
+      <div className="col-span-full flex gap-2 sm:col-span-1">
+        <Button type="submit" variant="outline">
+          Apply
+        </Button>
+        {filters.planId || filters.source ? (
+          <Link href={listHref(PATH, { status })} className={buttonVariants({ variant: "ghost" })}>
+            Clear
+          </Link>
+        ) : null}
       </div>
     </form>
   );
 }
 
-/** Every membership, filtered by display status, plan, source, and "ending soon", with paging that keeps the filters. */
+/** The memberships by how they stand, with counts, narrowed by plan and source, with paging that keeps the filters. */
 export async function MembershipsList({ searchParams }: { searchParams: SearchParams }) {
   const raw = await searchParams;
-  const rawFilters = Object.fromEntries(FILTER_KEYS.map((key) => [key, typeof raw[key] === "string" ? raw[key] : undefined]));
-  await requirePageUser(membershipsHref(rawFilters, parseListPage(raw.page)), "ADMIN");
-  const { memberships, total, page, pageCount, filters, plans, timeZone } = await listMemberships({ ...rawFilters, page: raw.page });
+  await requirePageUser(listHref(PATH, singleParams(raw, ["status", "planId", "source"]), parseListPage(raw.page)), "ADMIN");
+  const { memberships, counts, page, pageCount, filters, plans, timeZone, now } = await listMemberships(raw);
+
+  const hrefOf = (status: MembershipFilter) => listHref(PATH, filterParams({ ...filters, status }));
+  // Nothing is past due most of the time, so that filter shows only when it has something or is the chosen one.
+  const chips = MEMBERSHIP_FILTERS.filter((name) => name !== "past_due" || counts.past_due > 0 || filters.status === "past_due").map((name) => ({
+    id: name,
+    label: MEMBERSHIP_FILTER_LABELS[name],
+    count: counts[name],
+    href: hrefOf(name),
+    current: name === filters.status,
+  }));
 
   return (
-    <>
-      <FilterForm filters={filters} plans={plans} />
-
-      <p className="mb-2 text-sm text-muted-foreground">
-        {total} {total === 1 ? "membership" : "memberships"}
-      </p>
+    <div className="flex flex-col gap-5">
+      <FilterChips label="Filter by status" chips={chips} />
+      <ScopeForm filters={filters} plans={plans} />
 
       {memberships.length === 0 ? (
-        <EmptyState title="No memberships found" description={hasFilters(filters) ? "Try other filters." : undefined} />
+        <EmptyState title="No memberships found" description={filters.planId || filters.source ? "Try another plan or source." : undefined} />
       ) : (
         <DataTable
           label="Memberships"
+          look="rows"
           rows={memberships}
           rowKey={(m) => m.id}
           columns={[
             {
               id: "owner",
-              header: "Owner",
+              header: "Member",
               grow: true,
-              stackedLabel: false,
               cell: (m) => (
-                <>
-                  <p>
-                    <TextLink href={`/admin/members/${m.owner.id}`}>{m.owner.name}</TextLink>
-                  </p>
-                  <p className="text-muted-foreground">{m.owner.email}</p>
-                </>
+                <PersonCell
+                  name={m.owner.name}
+                  href={`${PATH}/${m.id}`}
+                  linkContext={`, ${m.plan.name}`}
+                  detail={m.owner.email}
+                  phoneDetail={membershipRowText({ ...m, planName: m.plan.name }, timeZone, now)}
+                />
               ),
             },
             {
               id: "plan",
               header: "Plan",
+              stacked: "hidden",
               cell: (m) => (
                 <>
-                  <p>
-                    <TextLink href={`/admin/memberships/${m.id}`}>{m.plan.name}</TextLink>
-                  </p>
-                  <p className="text-muted-foreground">
-                    {MEMBERSHIP_SOURCE_LABELS[m.source]} · {m.openSeats} {m.openSeats === 1 ? "seat" : "seats"}
+                  <p>{m.plan.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {MEMBERSHIP_SOURCE_LABELS[m.source]}
+                    {/* Nobody holds a seat once it has ended. */}
+                    {m.openSeats > 0 ? `, ${m.openSeats} ${m.openSeats === 1 ? "seat" : "seats"}` : null}
                   </p>
                 </>
               ),
             },
-            { id: "status", header: "Status", cell: (m) => <MembershipStatusBadge status={m.status} /> },
+            { id: "status", header: "Status", stacked: "end", cell: (m) => <MembershipStatusBadge status={m.status} /> },
             {
-              id: "end",
-              header: "End",
-              cell: (m) => (m.endedAt ? `Ended ${formatDay(m.endedAt, timeZone)}` : formatPeriodEndDay(m.currentPeriodEnd, timeZone)),
+              id: "ends",
+              header: "Ends",
+              stacked: "hidden",
+              cell: (m) => <MembershipEndCell membership={m} timeZone={timeZone} now={now} />,
+            },
+            {
+              id: "open",
+              header: "Open",
+              hideHeader: true,
+              stacked: "hidden",
+              align: "end",
+              cell: (m) => <OpenRowLink href={`${PATH}/${m.id}`} />,
             },
           ]}
         />
       )}
 
-      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => membershipsHref(filterValues(filters), target)} />
-    </>
+      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, filterParams(filters), target)} />
+    </div>
   );
 }

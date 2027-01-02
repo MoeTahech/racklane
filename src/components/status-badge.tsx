@@ -1,39 +1,47 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { FreezeStatus, InviteStatus, MembershipStatus, PaymentStatus } from "@/generated/prisma/client";
+import { StatusSign, type StatusTone } from "./status-sign";
 
-export type StatusTone = "active" | "frozen" | "past-due" | "expired" | "cancelled" | "pending";
+export type { StatusTone };
 
 type StatusDisplay = { tone: StatusTone; label: string };
 
-/** Status pill. Always carries a text label, so color is never the only signal. */
+/** Status label: a sign and always a word, so neither the color nor the sign is the only signal. */
 export function StatusBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
-  return <Badge variant={`status-${tone}`}>{children}</Badge>;
+  return (
+    <Badge variant={`status-${tone}`}>
+      <StatusSign tone={tone} />
+      {children}
+    </Badge>
+  );
 }
 
-const MEMBERSHIP_STATUS: Record<MembershipStatus, StatusDisplay> = {
-  ACTIVE: { tone: "active", label: "Active" },
-  PAST_DUE: { tone: "past-due", label: "Past due" },
-  FROZEN: { tone: "frozen", label: "Frozen" },
-  CANCELLED: { tone: "cancelled", label: "Cancelled" },
-  EXPIRED: { tone: "expired", label: "Expired" },
+/** `LEFT` isn't stored: a partner whose seat ended while the membership went on. */
+const MEMBERSHIP_STATUS: Record<MembershipStatus | "LEFT", StatusDisplay> = {
+  ACTIVE: { tone: "good", label: "Active" },
+  PAST_DUE: { tone: "problem", label: "Past due" },
+  FROZEN: { tone: "ice", label: "Frozen" },
+  CANCELLED: { tone: "stopped", label: "Cancelled" },
+  EXPIRED: { tone: "over", label: "Expired" },
+  LEFT: { tone: "stopped", label: "Left" },
 };
 
-/** The badge's label, for places that name a status without the pill (e.g. a filter option). */
+/** The badge's label, for places that name a status without the pill (e.g. "Stored as Active"). */
 export function membershipStatusLabel(status: MembershipStatus): string {
   return MEMBERSHIP_STATUS[status].label;
 }
 
-export function MembershipStatusBadge({ status }: { status: MembershipStatus }) {
+export function MembershipStatusBadge({ status }: { status: MembershipStatus | "LEFT" }) {
   const { tone, label } = MEMBERSHIP_STATUS[status];
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 
 const INVITE_STATUS: Record<InviteStatus, StatusDisplay> = {
-  PENDING: { tone: "pending", label: "Pending" },
-  ACCEPTED: { tone: "active", label: "Accepted" },
-  REVOKED: { tone: "cancelled", label: "Withdrawn" },
-  EXPIRED: { tone: "expired", label: "Expired" },
+  PENDING: { tone: "waiting", label: "Pending" },
+  ACCEPTED: { tone: "good", label: "Accepted" },
+  REVOKED: { tone: "stopped", label: "Withdrawn" },
+  EXPIRED: { tone: "over", label: "Expired" },
 };
 
 export function InviteStatusBadge({ status }: { status: InviteStatus }) {
@@ -42,11 +50,11 @@ export function InviteStatusBadge({ status }: { status: InviteStatus }) {
 }
 
 const FREEZE_STATUS: Record<FreezeStatus, StatusDisplay> = {
-  REQUESTED: { tone: "pending", label: "Pending" },
-  APPROVED: { tone: "frozen", label: "Approved" },
-  COMPLETED: { tone: "expired", label: "Completed" },
-  REJECTED: { tone: "past-due", label: "Rejected" },
-  CANCELLED: { tone: "cancelled", label: "Cancelled" },
+  REQUESTED: { tone: "waiting", label: "Pending" },
+  APPROVED: { tone: "ice", label: "Approved" },
+  COMPLETED: { tone: "good", label: "Completed" },
+  REJECTED: { tone: "over", label: "Rejected" },
+  CANCELLED: { tone: "stopped", label: "Cancelled" },
 };
 
 export function FreezeStatusBadge({ status }: { status: FreezeStatus }) {
@@ -55,13 +63,13 @@ export function FreezeStatusBadge({ status }: { status: FreezeStatus }) {
 }
 
 const PAYMENT_STATUS: Record<PaymentStatus, StatusDisplay> = {
-  SUCCEEDED: { tone: "active", label: "Paid" },
-  PARTIALLY_REFUNDED: { tone: "pending", label: "Partly refunded" },
-  REFUNDED: { tone: "expired", label: "Refunded" },
-  VOIDED: { tone: "cancelled", label: "Voided" },
-  PENDING: { tone: "pending", label: "Pending" },
-  FAILED: { tone: "past-due", label: "Failed" },
-  DISPUTED: { tone: "past-due", label: "Disputed" },
+  SUCCEEDED: { tone: "good", label: "Paid" },
+  PARTIALLY_REFUNDED: { tone: "refunded", label: "Partly refunded" },
+  REFUNDED: { tone: "refunded", label: "Refunded" },
+  VOIDED: { tone: "stopped", label: "Voided" },
+  PENDING: { tone: "waiting", label: "Pending" },
+  FAILED: { tone: "problem", label: "Failed" },
+  DISPUTED: { tone: "problem", label: "Disputed" },
 };
 
 /** The badge's label, for places that name a payment status without the pill (e.g. a filter option). */

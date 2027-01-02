@@ -2,8 +2,23 @@ import type { ReactNode } from "react";
 
 export type DetailItem = { term: string; value: ReactNode };
 
-/** Term and value pairs: side by side from `sm`, stacked below. Long values wrap instead of scrolling. */
-export function DetailList({ items }: { items: readonly DetailItem[] }) {
+/**
+ * Term and value pairs. As `columns` they are side by side from `sm` and stacked below; as `rows` each pair is one line
+ * with the value at its end, for a narrow card. Long values wrap instead of scrolling.
+ */
+export function DetailList({ items, look = "columns" }: { items: readonly DetailItem[]; look?: "columns" | "rows" }) {
+  if (look === "rows") {
+    return (
+      <dl className="flex flex-col gap-3 text-[0.9375rem]">
+        {items.map(({ term, value }) => (
+          <div key={term} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+            <dt className="text-muted-foreground">{term}</dt>
+            <dd className="font-medium wrap-anywhere">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
   return (
     <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[9rem_1fr] sm:gap-y-4">
       {items.map(({ term, value }) => (

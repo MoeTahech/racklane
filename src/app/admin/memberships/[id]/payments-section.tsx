@@ -1,6 +1,7 @@
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { SectionHeader } from "@/components/page-header";
+import { PaymentAmountCell } from "@/components/payment-cells";
 import { ReceiptLink } from "@/components/receipt-link";
 import { PaymentStatusBadge } from "@/components/status-badge";
 import type { MembershipStatus } from "@/generated/prisma/client";
@@ -20,6 +21,7 @@ import { RefundPaymentButton, VoidPaymentButton } from "../row-actions";
 
 type CorrectedMembership = { status: MembershipStatus; currentPeriodStart: Date };
 
+/** What the payment covers, how it was paid, everything that happened to it, and its receipt. */
 function PaymentSummary({
   payment,
   membershipPeriodStart,
@@ -29,26 +31,22 @@ function PaymentSummary({
   membershipPeriodStart: Date;
   timeZone: string;
 }) {
+  const { periodStart, periodEnd } = payment;
+  const method = PAYMENT_METHOD_LABELS[payment.method];
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{formatMoney(payment.amountCents, payment.currency)}</span>
-        <PaymentStatusBadge status={payment.status} />
-      </div>
-      {payment.amountRefundedCents > 0 ? (
-        <p className="text-muted-foreground">Refunded {formatMoney(payment.amountRefundedCents, payment.currency)}</p>
-      ) : null}
-      <p className="text-muted-foreground">
-        {PAYMENT_METHOD_LABELS[payment.method]}
-        {payment.paidAt ? `, ${formatDay(payment.paidAt, timeZone)}` : ""}
+      <p className="font-medium">
+        {periodStart && periodEnd ? paymentCoversText({ periodStart, periodEnd }, membershipPeriodStart, timeZone) : "No period"}
+        <span className="@2xl/data-table:hidden">, {formatMoney(payment.amountCents, payment.currency)}</span>
       </p>
-      {payment.periodStart && payment.periodEnd ? (
-        <p className="text-muted-foreground">
-          Covers {paymentCoversText({ periodStart: payment.periodStart, periodEnd: payment.periodEnd }, membershipPeriodStart, timeZone)}
-        </p>
-      ) : null}
+      <p className="text-sm text-muted-foreground">{payment.paidAt ? `${method}, ${formatDay(payment.paidAt, timeZone)}` : method}</p>
+      <ul className="text-sm text-muted-foreground">
+        {paymentHistoryLines(payment, timeZone).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
       {hasReceipt(payment) ? (
-        <p>
+        <p className="mt-0.5">
           <ReceiptLink paymentId={payment.id} context={receiptLinkContext(payment, timeZone)} />
         </p>
       ) : null}
@@ -79,25 +77,20 @@ export function PaymentsSection({
       ) : (
         <DataTable
           label="Payments"
+          look="rows"
           rows={payments}
           rowKey={(payment) => payment.id}
           columns={[
-            { id: "payment", header: "Payment", cell: (payment) => (
+            {
+              id: "covers",
+              header: "Covers",
+              grow: true,
+              cell: (payment) => (
                 <PaymentSummary payment={payment} membershipPeriodStart={membership.currentPeriodStart} timeZone={timeZone} />
               ),
             },
-            {
-              id: "history",
-              header: "History",
-              grow: true,
-              cell: (payment) => (
-                <ul className="flex flex-col gap-0.5">
-                  {paymentHistoryLines(payment, timeZone).map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              ),
-            },
+            { id: "status", header: "Status", stacked: "end", cell: (payment) => <PaymentStatusBadge status={payment.status} /> },
+            { id: "amount", header: "Amount", align: "end", stacked: "hidden", cell: (payment) => <PaymentAmountCell payment={payment} /> },
             {
               id: "actions",
               header: "Actions",

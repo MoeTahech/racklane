@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { io } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
-import { CenteredCard, CenteredPage } from "@/components/centered-card";
+import { AthletePage } from "@/components/athlete-page";
+import { CENTERED_CARD_WIDTH, CenteredCard } from "@/components/centered-card";
 import { ResetWhenHidden } from "@/components/reset-when-hidden";
 import { SignOutButton } from "@/components/sign-out-button";
 import { TextLink } from "@/components/text-link";
@@ -12,6 +13,7 @@ import { authPageHref } from "@/lib/auth/redirect";
 import { getSessionUser } from "@/lib/auth/session";
 import { APP_NAME } from "@/lib/brand";
 import { findMembershipInviteByToken } from "@/lib/services/memberships/invites";
+import { cn } from "@/lib/utils";
 import { AcceptInviteForm } from "./accept-form";
 
 export const metadata: Metadata = { title: "Membership invite", referrer: "no-referrer", robots: { index: false } };
@@ -115,10 +117,10 @@ async function InviteView({ params }: { params: PageProps<"/invite/membership/[t
 
 export default function MembershipInvitePage({ params }: PageProps<"/invite/membership/[token]">) {
   return (
-    <CenteredPage>
-      <Suspense fallback={<Skeleton className="h-64 w-full max-w-sm rounded-xl" />}>
+    <AthletePage>
+      <Suspense fallback={<Skeleton className={cn("h-64 rounded-xl", CENTERED_CARD_WIDTH)} />}>
         <InviteView params={params} />
       </Suspense>
-    </CenteredPage>
+    </AthletePage>
   );
 }

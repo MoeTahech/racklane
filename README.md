@@ -24,8 +24,8 @@ Working today:
   with a per-plan yearly cap.
 - **Payments at the front desk:** admins record manual payments and correct them (void or
   refund), each change written to an audit log in the same transaction.
-- **Admin area:** members, memberships, pending freezes and payments, with search and
-  pagination.
+- **Admin area:** a Today page for the front desk (freeze requests, memberships ending soon, new
+  members, the day's payments), then members, memberships and payments, with search and pagination.
 
 Planned (see the [roadmap](docs/spec.md#milestones)): email notifications, Stripe
 subscriptions, QR check-in with live occupancy, class booking with waitlists and credits,

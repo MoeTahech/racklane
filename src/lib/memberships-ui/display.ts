@@ -1,6 +1,7 @@
 import type { FreezeStatus, MembershipStatus, PaymentMethod, PaymentStatus, TrialKind } from "@/generated/prisma/client";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatReceiptMoney } from "@/lib/money";
 import type {
+  BaseSummary,
   JoinablePlan,
   MembershipDetailPayment,
   MyFreeze,
@@ -11,11 +12,13 @@ import type {
   RecordablePlan,
 } from "@/lib/services/memberships/queries";
 import { freezeDisplayStatus, freezeLocalDays, periodLastDay, type FreezeWindow } from "@/lib/services/memberships/rules";
+import { localDateSchema } from "@/lib/services/memberships/schemas";
 import {
   addDaysToDate,
   addDaysZoned,
   formatLocal,
   formatLocalDate,
+  formatLocalDateInWords,
   formatLocalDateParts,
   formatLocalTime,
   localDateOf,
@@ -128,6 +131,30 @@ function localDateRangeText(first: LocalDate, last: LocalDate): string {
   return to;
 }
 
+/** A day close to today, inside a sentence: "today", "tomorrow", "yesterday", else "Friday 1 January". */
+export function nearDayText(day: LocalDate, today: LocalDate): string {
+  const away = localDaysBetween(today, day);
+  if (away === 0) return "today";
+  if (away === 1) return "tomorrow";
+  if (away === -1) return "yesterday";
+  return formatLocalDateInWords(day);
+}
+
+/** "ends tomorrow", "ends Friday 1 January": the last local day of a period that ends soon. */
+export function endsSoonText(end: Date, timeZone: string, now: Date): string {
+  return `ends ${nearDayText(periodLastDay(end, timeZone), localDateOf(now, timeZone))}`;
+}
+
+/** Days given as YYYY-MM-DD, open where null: "24 to 30 Dec 2026", "From 1 Dec 2026", "Up to 30 Dec 2026", "All days" for neither. */
+export function paymentRangeText({ from, to }: { from: string | null; to: string | null }): string {
+  const first = from ? localDateSchema.parse(from) : null;
+  const last = to ? localDateSchema.parse(to) : null;
+  if (first && last) return localDateRangeText(first, last);
+  if (first) return `From ${formatLocalDate(first)}`;
+  if (last) return `Up to ${formatLocalDate(last)}`;
+  return "All days";
+}
+
 /** "10 to 17 Jan 2027 (8 days)", "28 Dec 2026 to 3 Jan 2027 (7 days)", or "4 Dec 2026 (1 day)". */
 export function freezeDaysText(f: FreezeDates, timeZone: string): string {
   const { firstDay, lastDay } = freezeLocalDays(f, timeZone);
@@ -139,8 +166,14 @@ export function freezeDaysText(f: FreezeDates, timeZone: string): string {
 type ProgressFreeze = Pick<MyFreeze, "status" | "startsAt" | "endsAt">;
 type ProgressMembership = PeriodView & { freezes: readonly ProgressFreeze[] };
 
-/** A line under the bar: inside an approved freeze, or an approved freeze still ahead. */
-export type PeriodFreezeNote = { kind: "frozen" | "includes_freeze"; text: string };
+/**
+ * A line under the bar: inside an approved freeze, or an approved freeze still ahead. Inside one it also has the
+ * freeze's days, which the period end already includes, its dates ("10 to 17 Jan 2027") and the day the membership
+ * starts again ("Monday 18 January"). Only one freeze can be open at a time, so no other one follows it directly.
+ */
+export type PeriodFreezeNote =
+  | { kind: "frozen"; text: string; days: number; dates: string; startsAgain: string }
+  | { kind: "includes_freeze"; text: string };
 
 /**
  * What the period card shows (decision 11):
@@ -169,8 +202,15 @@ function periodFreezeNote(freezes: readonly ProgressFreeze[], timeZone: string, 
   const approved = freezes.filter((f) => f.status === "APPROVED" && f.endsAt.getTime() > t);
   const current = approved.find((f) => f.startsAt.getTime() <= t);
   if (current) {
-    const until = formatLocalDate(freezeLocalDays(current, timeZone).lastDay);
-    return { kind: "frozen", text: `Frozen until ${until}. Your end date already includes these days.` };
+    const { firstDay, lastDay } = freezeLocalDays(current, timeZone);
+    const days = freezeDayCount(current, timeZone);
+    return {
+      kind: "frozen",
+      text: `Paused. ${pluralDays(days)} ${days === 1 ? "is" : "are"} added at the end.`,
+      days,
+      dates: localDateRangeText(firstDay, lastDay),
+      startsAgain: formatLocalDateInWords(addDaysToDate(lastDay, 1)),
+    };
   }
   const next = approved.reduce<ProgressFreeze | null>(
     (soonest, f) => (soonest === null || f.startsAt.getTime() < soonest.startsAt.getTime() ? f : soonest),
@@ -276,12 +316,64 @@ export function changePlanOptions(
   );
 }
 
+// ─── Admin lists ─────────────────────────────────────────────────────────────
+
+type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "currentPeriodEnd" | "accessUntil" | "frozenUntil">;
+
+/** The last local day of what ended: a partner's seat ends at the moment they left, a membership at its last day's end, which may be the next midnight. */
+function endedLastDay(status: RowEnd["status"], endedAt: Date, timeZone: string): LocalDate {
+  return status === "LEFT" ? localDateOf(endedAt, timeZone) : periodLastDay(endedAt, timeZone);
+}
+
+/**
+ * A list row's end: its day, and what it means today. "Ended 12 days ago", "Back on 6 Jan 2027" while frozen, "Access until
+ * 31 Dec 2026" while past due, else "54 days left", "Last day", or the closing time of a pass that is for today.
+ */
+export function membershipEndText(m: RowEnd, timeZone: string, now: Date): { day: string; detail: string | null } {
+  const today = localDateOf(now, timeZone);
+  if (m.endedAt) {
+    const lastDay = endedLastDay(m.status, m.endedAt, timeZone);
+    const ago = localDaysBetween(lastDay, today);
+    const verb = m.status === "LEFT" ? "Left" : "Ended";
+    return { day: formatLocalDate(lastDay), detail: ago <= 0 ? `${verb} today` : `${verb} ${pluralDays(ago)} ago` };
+  }
+  const { day, time } = periodEndParts(m.currentPeriodEnd, timeZone);
+  if (m.frozenUntil) return { day, detail: `Back on ${formatDay(m.frozenUntil, timeZone)}` };
+  if (m.accessUntil) {
+    const over = m.accessUntil.getTime() <= now.getTime();
+    return { day, detail: `${over ? "No access since" : "Access until"} ${formatDay(m.accessUntil, timeZone)}` };
+  }
+  const daysLeft = localDaysBetween(today, periodLastDay(m.currentPeriodEnd, timeZone));
+  if (daysLeft < 0) return { day, detail: null };
+  if (daysLeft > 0) return { day, detail: `${pluralDays(daysLeft)} left` };
+  return { day, detail: m.endsAtClosing ? `Today, ${time}` : "Last day" };
+}
+
+/** The plan and what its end means today on one line, for a list on a phone: "Basic 3 months, 54 days left". */
+export function membershipRowText(m: RowEnd & { planName: string }, timeZone: string, now: Date): string {
+  const { detail } = membershipEndText(m, timeZone, now);
+  return detail ? `${m.planName}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` : m.planName;
+}
+
 // ─── Past memberships ────────────────────────────────────────────────────────
 
-/** A former partner's own days ("26 Nov to 10 Dec 2026"), or the ended membership's period (`periodText`). */
+/**
+ * A membership's period, running or ended: `periodText`, unless it ended before the period did (cancelled, switched, voided).
+ * Then only the days it ran, without a closing time: "3 to 20 Dec 2026", or "31 Dec 2026" for one day.
+ */
+export function membershipPeriodText(
+  m: PeriodView & { status: MembershipStatus; endedAt: Date | null },
+  timeZone: string,
+  now: Date,
+): string {
+  if (m.endedAt === null || m.endedAt.getTime() >= m.currentPeriodEnd.getTime()) return periodText(m, timeZone, now);
+  return localDateRangeText(localDateOf(m.currentPeriodStart, timeZone), endedLastDay(m.status, m.endedAt, timeZone));
+}
+
+/** A former partner's own days ("26 Nov to 10 Dec 2026"), or the ended membership's (`membershipPeriodText`). */
 export function pastPeriodText(entry: PastMembership, timeZone: string, now: Date): string {
-  if (entry.status === "LEFT") return localDateRangeText(localDateOf(entry.joinedAt, timeZone), localDateOf(entry.endedAt, timeZone));
-  return periodText(entry, timeZone, now);
+  if (entry.status !== "LEFT") return membershipPeriodText(entry, timeZone, now);
+  return localDateRangeText(localDateOf(entry.joinedAt, timeZone), endedLastDay(entry.status, entry.endedAt, timeZone));
 }
 
 // ─── Payment periods ─────────────────────────────────────────────────────────
@@ -333,7 +425,7 @@ export function receiptLines(receipt: ReceiptFields, timeZone: string): (readonl
   return [
     ["Receipt number", receipt.receiptNumber],
     ...(receipt.planName ? [["Plan", receipt.planName] as const] : []),
-    ["Amount", formatMoney(receipt.amountCents, receipt.currency)],
+    ["Amount", formatReceiptMoney(receipt.amountCents, receipt.currency)],
     ["Method", PAYMENT_METHOD_LABELS[receipt.method]],
     ["Paid on", formatDay(receipt.paidAt, timeZone)],
     ...(periodStart && periodEnd
@@ -353,19 +445,19 @@ type ReceiptCorrection = {
 
 /**
  * The sentence at the top of a receipt whose payment was corrected or disputed: "This payment was
- * voided on 12 Dec 2026, so it no longer counts as paid.", "US$10.00 of US$30.00 was refunded on
+ * voided on 12 Dec 2026, so it no longer counts as paid.", "$10.00 of $30.00 was refunded on
  * 12 Dec 2026." Null for a payment that stands as paid.
  */
 export function receiptNotice(payment: ReceiptCorrection, timeZone: string): string | null {
   const on = (at: Date | null) => (at ? ` on ${formatDay(at, timeZone)}` : "");
-  const refunded = formatMoney(payment.amountRefundedCents, payment.currency);
+  const refunded = formatReceiptMoney(payment.amountRefundedCents, payment.currency);
   switch (payment.status) {
     case "VOIDED":
       return `This payment was voided${on(payment.voidedAt)}, so it no longer counts as paid.`;
     case "REFUNDED":
       return `The full amount, ${refunded}, was refunded${on(payment.refundedAt)}.`;
     case "PARTIALLY_REFUNDED":
-      return `${refunded} of ${formatMoney(payment.amountCents, payment.currency)} was refunded${on(payment.refundedAt)}.`;
+      return `${refunded} of ${formatReceiptMoney(payment.amountCents, payment.currency)} was refunded${on(payment.refundedAt)}.`;
     case "DISPUTED":
       return "This payment is disputed with the card issuer.";
     default:
@@ -374,8 +466,8 @@ export function receiptNotice(payment: ReceiptCorrection, timeZone: string): str
 }
 
 /**
- * The visually hidden text after a payment row's "Receipt" link: " for US$135.00, paid 12 Dec 2026,
- * 14:05", with the payer first where a list mixes members (" for Dana Haddad, US$135.00, …"). The
+ * The visually hidden text after a payment row's "Receipt" link: " for $135, paid 12 Dec 2026,
+ * 14:05", with the payer first where a list mixes members (" for Dana Haddad, $135, …"). The
  * paid time keeps two payments on one day apart.
  */
 export function receiptLinkContext(
@@ -394,7 +486,7 @@ export function receiptLinkContext(
 // ─── Plan prices ─────────────────────────────────────────────────────────────
 
 /**
- * A plan's price in a plan list: "US$30.00/month" for a monthly plan. Other plans show the bare
+ * A plan's price in a plan list: "$30/month" for a monthly plan. Other plans show the bare
  * price, since their names carry the period ("Basic 3 months", "Day Pass").
  */
 export function planPriceText(plan: Pick<JoinablePlan, "priceCents" | "currency" | "billing" | "intervalMonths">): string {
@@ -446,7 +538,7 @@ export function freezeButtonContext(freeze: FreezeDates & { owner: { name: strin
 }
 
 /**
- * The visually hidden text after a payment row's "Void" or "Refund": " payment, US$135.00, 12 Dec
+ * The visually hidden text after a payment row's "Void" or "Refund": " payment, $135, 12 Dec
  * 2026". The date is left out when the payment has none.
  */
 export function paymentButtonContext(payment: { amountCents: number; currency: string; paidAt: Date | null }, timeZone: string): string {
@@ -496,6 +588,20 @@ export function paymentHistoryLines(p: PaymentHistory, timeZone: string): string
 }
 
 // ─── Record payment ──────────────────────────────────────────────────────────
+
+const PAID_HOW: Readonly<Record<PaymentMethod, string>> = {
+  CASH: " in cash",
+  WHISH: " with Whish",
+  OMT: " with OMT",
+  BANK_TRANSFER: " by bank transfer",
+  OTHER: "",
+  STRIPE: " by card",
+};
+
+/** An amount and how it was paid: "$81 in cash", "$135 with OMT"; "$81" for another or no method. */
+export function paidText(amountCents: number, currency: string, method: PaymentMethod | null): string {
+  return `${formatMoney(amountCents, currency)}${method ? PAID_HOW[method] : ""}`;
+}
 
 export type RecordPaymentNotice = {
   tone: "info" | "warning" | "error";

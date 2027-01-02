@@ -5,7 +5,7 @@ import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import type { ActionResult } from "@/lib/memberships-ui/forms";
 import { AUTH_ERROR_MESSAGES, membershipErrorResult } from "@/lib/memberships-ui/messages";
-import { formatMoney } from "@/lib/money";
+import { formatReceiptMoney } from "@/lib/money";
 import { resetDatabase } from "../../../../../tests/support/database";
 import {
   createCouplesPlan,
@@ -280,7 +280,7 @@ describe("recordPaymentAction", () => {
     expect(text).toContain("Hi Sam Member,");
     expect(text).toContain(payment.id);
     expect(text).toContain("Premium");
-    expect(text).toContain(formatMoney(5000, premium.currency));
+    expect(text).toContain(formatReceiptMoney(5000, premium.currency));
     expect(text).toContain("Whish");
     expect(text).toContain("Covers: 2 Dec 2026 to 2 Jan 2027");
     for (const body of [text, html]) {

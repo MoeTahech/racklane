@@ -1,5 +1,5 @@
-import { CenteredPage } from "@/components/centered-card";
+import { AthletePage } from "@/components/athlete-page";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
-  return <CenteredPage>{children}</CenteredPage>;
+  return <AthletePage>{children}</AthletePage>;
 }

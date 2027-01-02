@@ -3,6 +3,7 @@ import {
   CircleUserIcon,
   ClipboardListIcon,
   DumbbellIcon,
+  HouseIcon,
   IdCardIcon,
   ReceiptTextIcon,
   ShieldCheckIcon,
@@ -22,6 +23,7 @@ export const NAV_ICONS = {
   membership: IdCardIcon,
   memberships: ClipboardListIcon,
   payments: ReceiptTextIcon,
+  today: HouseIcon,
   trainers: DumbbellIcon,
   users: UserCogIcon,
 } as const satisfies Record<string, LucideIcon>;
@@ -55,15 +57,13 @@ export const LANDING_SECTIONS = [
 /** The title and steps in the landing page's ending. Linked from the Day Pass and the footer, not from the header. */
 export const HOW_TO_JOIN = { section: "how-to-join", label: "How to join" } as const;
 
+/** Where the admin area starts: what the front desk has to do today. */
+export const ADMIN_HOME = "/admin/today";
+
 export const MAIN_NAV: readonly NavItem[] = [
   { href: "/account/membership", label: "Membership", icon: "membership" },
-  { href: "/admin/users", label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },
+  { href: ADMIN_HOME, label: "Admin", icon: "admin", match: "/admin", roles: ["ADMIN"], inSheet: false },
 ];
-
-/** Where the admin area starts: the first admin section. */
-export const ADMIN_HOME = "/admin/members";
-
-export const ADMIN_MEMBERSHIPS_HREF = "/admin/memberships";
 
 /**
  * Content shown after a link's label, by the link's `href`: a server-rendered `CountBadge` behind
@@ -71,13 +71,34 @@ export const ADMIN_MEMBERSHIPS_HREF = "/admin/memberships";
  */
 export type NavBadges = Readonly<Partial<Record<string, ReactNode>>>;
 
-export const ADMIN_NAV: readonly NavItem[] = [
-  { href: ADMIN_HOME, label: "Members", icon: "members" },
-  { href: ADMIN_MEMBERSHIPS_HREF, label: "Memberships", icon: "memberships" },
-  { href: "/admin/payments", label: "Payments", icon: "payments" },
-  { href: "/admin/users", label: "Users", icon: "users" },
-  { href: "/admin/trainers", label: "Trainers", icon: "trainers" },
+export type NavGroup = { id: string; label: string; items: readonly NavItem[] };
+
+/** What the front desk needs all day; also the phone's bottom bar. */
+export const FRONT_DESK_NAV: NavGroup = {
+  id: "front-desk",
+  label: "Front desk",
+  items: [
+    { href: ADMIN_HOME, label: "Today", icon: "today" },
+    { href: "/admin/members", label: "Members", icon: "members" },
+    { href: "/admin/memberships", label: "Memberships", icon: "memberships" },
+    { href: "/admin/payments", label: "Payments", icon: "payments" },
+  ],
+};
+
+export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
+  FRONT_DESK_NAV,
+  {
+    id: "team",
+    label: "Team",
+    items: [
+      { href: "/admin/users", label: "Users", icon: "users" },
+      { href: "/admin/trainers", label: "Trainers", icon: "trainers" },
+    ],
+  },
 ];
+
+/** Every admin link in the menu's order, for the phone menu. */
+export const ADMIN_NAV: readonly NavItem[] = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
 
 export const ACCOUNT_HREF = "/account";
 
@@ -112,8 +133,10 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
       // The landing page's bar, signed out: white, because it can lie over the photo.
       bar: "h-11 rounded-full border border-transparent px-3 text-[15px] whitespace-nowrap text-header-foreground hover:bg-header-foreground/10",
       sidebar:
-        "h-9 pointer-coarse:h-11 gap-2 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
-      // font-semibold is the non-colour cue: primary on popover is 2.84:1, so not in the contrast test.
+        "h-11 gap-3 rounded-xl border border-transparent px-3.5 text-base text-foreground hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
+      // The phone's bottom bar: the badge sits on the icon, the focus outline inside the bar.
+      tab: "relative h-13.5 min-w-0 flex-auto flex-col justify-center gap-1 rounded-xl border border-transparent px-1 text-[0.8125rem] leading-none -outline-offset-2 text-header-muted aria-[current=page]:font-semibold aria-[current=page]:text-header-active **:data-[slot=count-badge]:absolute **:data-[slot=count-badge]:top-0.5 **:data-[slot=count-badge]:left-1/2 **:data-[slot=count-badge]:ms-1.5",
+      // font-semibold is the cue besides the colour.
       sheet:
         "h-11 gap-3 rounded-full border border-transparent px-4 text-base text-foreground hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
     },

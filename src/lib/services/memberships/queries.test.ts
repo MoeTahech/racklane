@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FreezeCategory } from "@/generated/prisma/client";
+import type { FreezeCategory, Prisma } from "@/generated/prisma/client";
 import { AuthError, type SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { startOfZonedDay } from "@/lib/time";
@@ -27,17 +27,23 @@ import { approveFreeze, requestFreeze } from "./freezes";
 import { leaveMembership, removePartner } from "./invites";
 import { createManualMembership } from "./manual";
 import {
-  MEMBERSHIP_STATUSES,
+  MEMBER_FILTERS,
+  MEMBERSHIP_FILTERS,
+  TODAY_LIST_LIMIT,
   countPendingFreezes,
+  getGymMoment,
   getMemberDetail,
   getMembershipDetail,
   getMyMemberships,
   getMyTrialEligibility,
   getPaymentCurrency,
   getPaymentReceipt,
+  getTakenToday,
   listJoinablePlans,
   listMembers,
   listMemberships,
+  listMembershipsToExtend,
+  listNewWithoutMembership,
   listPayments,
   listPendingFreezes,
 } from "./queries";
@@ -126,6 +132,10 @@ describe("authorization", () => {
     getMembershipDetail: () => getMembershipDetail(MISSING_ID),
     listPayments: () => listPayments({}),
     getPaymentCurrency: () => getPaymentCurrency(MISSING_ID),
+    getGymMoment: () => getGymMoment(),
+    listMembershipsToExtend: () => listMembershipsToExtend(),
+    listNewWithoutMembership: () => listNewWithoutMembership(),
+    getTakenToday: () => getTakenToday(),
   };
   const memberQueries = {
     getMyMemberships: () => getMyMemberships(),
@@ -750,8 +760,14 @@ describe("countPendingFreezes", () => {
     );
 
     signInAs(admin);
-    expect((await listPendingFreezes()).freezes).toHaveLength(100);
+    const queue = await listPendingFreezes();
+    expect(queue.freezes).toHaveLength(100);
+    expect(queue.total).toBe(101);
     expect(await countPendingFreezes()).toBe(101);
+    const short = await listPendingFreezes({ limit: TODAY_LIST_LIMIT });
+    expect(short.freezes.map((f) => f.id)).toEqual(queue.freezes.slice(0, TODAY_LIST_LIMIT).map((f) => f.id));
+    expect(short.total).toBe(101);
+    expect((await listPendingFreezes({ limit: 1000 })).freezes).toHaveLength(100);
   });
 
   it("checks the role before it counts anything", async () => {
@@ -764,6 +780,151 @@ describe("countPendingFreezes", () => {
     expect(await authErrorCode(countPendingFreezes())).toBe("FORBIDDEN");
     expect(count).not.toHaveBeenCalled();
     count.mockRestore();
+  });
+});
+
+describe("listMembershipsToExtend", () => {
+  async function owned(name: string, plan: Awaited<ReturnType<typeof createPlan>>, overrides: Parameters<typeof createOwnedMembership>[2]) {
+    const owner = await createUser({ name });
+    return { owner, membership: await createOwnedMembership(owner, plan, { startsAt: at(-20 * DAY), ...overrides }) };
+  }
+
+  it("lists front-desk memberships of recurring gym plans that end within 7 days, soonest first", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createPlan({ name: "Basic", priceCents: 3000 });
+    const later = await owned("Later", plan, { currentPeriodEnd: at(7 * DAY) });
+    const sooner = await owned("Sooner", plan, { currentPeriodEnd: at(HOUR) });
+    await owned("Next week", plan, { currentPeriodEnd: at(7 * DAY + 1) });
+    await owned("Over", plan, { currentPeriodEnd: at(-HOUR) });
+    await owned("Cancelled", plan, { currentPeriodEnd: at(DAY), status: "CANCELLED" });
+    await owned("Online", plan, { currentPeriodEnd: at(DAY), source: "STRIPE", status: "PAST_DUE" });
+    await owned("Pass", await createDayPassPlan(), { currentPeriodEnd: at(DAY) });
+    await owned("Trial", await createGymTrialPlan(), { currentPeriodEnd: at(DAY), source: "TRIAL" });
+    await owned("Pack", await createClassPackPlan(), { currentPeriodEnd: at(DAY) });
+
+    signInAs(admin);
+    const list = await listMembershipsToExtend();
+    expect(list.memberships.map((m) => m.owner.name)).toEqual(["Sooner", "Later"]);
+    expect(list).toMatchObject({ total: 2, timeZone: "Asia/Beirut", now: NOW });
+    expect(list.memberships[1]).toMatchObject({
+      id: later.membership.id,
+      planName: "Basic",
+      owner: { id: later.owner.id, name: "Later" },
+      currentPeriodEnd: at(7 * DAY),
+    });
+    // The same extension as the membership's own page offers.
+    expect(list.memberships[0].extension).toEqual((await getMembershipDetail(sooner.membership.id))!.membership.extension);
+    expect(Object.keys(list.memberships[0].owner).sort()).toEqual(["getsEmail", "id", "name"]);
+  });
+
+  it("shows the first few and counts them all, once per couple", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createCouplesPlan();
+    const ends = Array.from({ length: TODAY_LIST_LIMIT + 2 }, (_, i) => at((i + 1) * HOUR));
+    for (const currentPeriodEnd of ends) {
+      const { membership } = await owned("Owner", plan, { currentPeriodEnd });
+      await createSeat(membership.id, (await createUser()).id, { role: "PARTNER" });
+    }
+
+    signInAs(admin);
+    const list = await listMembershipsToExtend();
+    expect(list.memberships.map((m) => m.currentPeriodEnd)).toEqual(ends.slice(0, TODAY_LIST_LIMIT));
+    expect(list.total).toBe(TODAY_LIST_LIMIT + 2);
+  });
+});
+
+describe("listNewWithoutMembership", () => {
+  it("lists members of the last 14 local days, today included, newest first", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    // From 2 December in Beirut the first day is 19 November, which starts at 22:00 UTC the day before.
+    await createUser({ name: "First minute", createdAt: localMidnight(2026, 11, 19) });
+    await createUser({ name: "Minute before", createdAt: new Date(localMidnight(2026, 11, 19).getTime() - 1) });
+    await createUser({ name: "Today", createdAt: NOW });
+
+    signInAs(admin);
+    const list = await listNewWithoutMembership();
+    expect(list.members.map((m) => m.name)).toEqual(["Today", "First minute"]);
+    expect(list).toMatchObject({ total: 2, timeZone: "Asia/Beirut", now: NOW });
+    expect(Object.keys(list.members[0]).sort()).toEqual(["createdAt", "id", "name"]);
+  });
+
+  it("leaves out staff, removed accounts, and anyone who ever had a membership, a partner's seat or a trial", async () => {
+    const admin = await createUser({ role: "ADMIN", createdAt: NOW });
+    const person = (name: string, overrides: Parameters<typeof createUser>[0] = {}) => createUser({ name, createdAt: NOW, ...overrides });
+    await person("Trainer", { role: "TRAINER" });
+    await person("Removed", { anonymizedAt: NOW });
+    await createOwnedMembership(await person("Runs"), await createPlan());
+    await createOwnedMembership(await person("Ended"), await createPlan(), { status: "EXPIRED" });
+    await createOwnedMembership(await person("Tried"), await createGymTrialPlan(), { source: "TRIAL", status: "EXPIRED" });
+    const shared = await createOwnedMembership(await person("Owner"), await createCouplesPlan());
+    await createSeat(shared.id, (await person("Partner who left")).id, { role: "PARTNER", endedAt: NOW });
+    await person("New");
+
+    signInAs(admin);
+    const list = await listNewWithoutMembership();
+    expect(list.members.map((m) => m.name)).toEqual(["New"]);
+    expect(list.total).toBe(1);
+  });
+
+  it("shows the first few and counts them all", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    for (let i = 0; i < TODAY_LIST_LIMIT + 1; i++) await createUser({ name: `New ${i}`, createdAt: at(-i * HOUR) });
+
+    signInAs(admin);
+    const list = await listNewWithoutMembership();
+    expect(list.members.map((m) => m.name)).toEqual(Array.from({ length: TODAY_LIST_LIMIT }, (_, i) => `New ${i}`));
+    expect(list.total).toBe(TODAY_LIST_LIMIT + 1);
+  });
+});
+
+describe("getTakenToday", () => {
+  it("counts the local day only, with the same totals as the payments page for today", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    // 23:30 on 1 December, 00:30 on 2 December and 00:00 on 3 December in Beirut.
+    vi.setSystemTime(new Date("2026-12-01T21:30:00.000Z"));
+    await manualMembership({ admin });
+    vi.setSystemTime(new Date("2026-12-01T22:30:00.000Z"));
+    const early = await manualMembership({ admin });
+    vi.setSystemTime(localMidnight(2026, 12, 3));
+    await manualMembership({ admin });
+    vi.setSystemTime(NOW);
+    const { paymentId: refunded } = await extendFromCurrentEnd({ actorId: admin.id, membershipId: early.membershipId, method: "WHISH" });
+    await refundPayment({ actorId: admin.id, paymentId: refunded, amountCents: 500, reason: "Goodwill" });
+    const voided = await manualMembership({ admin });
+    await voidPayment({ actorId: admin.id, paymentId: voided.paymentId, reason: "Recorded by mistake" });
+
+    signInAs(admin);
+    const taken = await getTakenToday();
+    expect(taken.latest.map((p) => p.id)).toEqual([refunded, early.paymentId]);
+    expect(taken.totals).toEqual([
+      {
+        currency: "usd",
+        grossCents: 6000,
+        refundedCents: 500,
+        netCents: 5500,
+        count: 2,
+        methods: [
+          { method: "CASH", netCents: 3000 },
+          { method: "WHISH", netCents: 2500 },
+        ],
+      },
+    ]);
+    expect(taken.totals).toEqual((await listPayments({ range: "today" })).totals);
+  });
+
+  it("shows the latest few, and nothing on a day without payments", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    signInAs(admin);
+    expect(await getTakenToday()).toEqual({ totals: [], latest: [] });
+
+    const ids: string[] = [];
+    for (let i = 0; i < TODAY_LIST_LIMIT + 1; i++) {
+      vi.setSystemTime(at(i * 60_000));
+      ids.unshift((await manualMembership({ admin })).paymentId);
+    }
+    const taken = await getTakenToday();
+    expect(taken.latest.map((p) => p.id)).toEqual(ids.slice(0, TODAY_LIST_LIMIT));
+    expect(taken.totals[0].count).toBe(TODAY_LIST_LIMIT + 1);
   });
 });
 
@@ -801,27 +962,75 @@ describe("listMemberships", () => {
     const rows = await db.membership.findMany({
       include: { plan: true, freezes: { select: { status: true, startsAt: true, endsAt: true } } },
     });
-    for (const status of MEMBERSHIP_STATUSES) {
-      const expected = rows.filter((row) => effectiveStatus(row, row.freezes, NOW) === status).map((row) => row.id).sort();
-      expect(await ids(status), status).toEqual(expected);
-    }
+    const withStatus = (...statuses: string[]) =>
+      rows.filter((row) => statuses.includes(effectiveStatus(row, row.freezes, NOW))).map((row) => row.id).sort();
+    expect(await ids("running")).toEqual(withStatus("ACTIVE", "FROZEN", "PAST_DUE"));
+    expect(await ids("frozen")).toEqual(withStatus("FROZEN"));
+    expect(await ids("past_due")).toEqual(withStatus("PAST_DUE"));
+    expect(await ids("ended")).toEqual(withStatus("CANCELLED", "EXPIRED"));
 
-    expect(await ids("ACTIVE")).toEqual([m.active.id, m.futureFreeze.id, m.renewing.id].sort());
-    expect(await ids("EXPIRED")).toEqual([m.overdue.id, m.expired.id].sort());
-    expect(await ids("CANCELLED")).toEqual([m.cancelled.id, m.cancelling.id].sort());
-    expect(await ids("FROZEN")).toEqual([m.frozen.id]);
-    expect(await ids("PAST_DUE")).toEqual([m.pastDue.id]);
+    expect(await ids("running")).toEqual([m.active.id, m.frozen.id, m.futureFreeze.id, m.renewing.id, m.pastDue.id].sort());
+    expect(await ids("frozen")).toEqual([m.frozen.id]);
+    expect(await ids("past_due")).toEqual([m.pastDue.id]);
+    expect(await ids("ended")).toEqual([m.overdue.id, m.expired.id, m.cancelled.id, m.cancelling.id].sort());
   });
 
-  it("returns display statuses and ignores unknown filter values", async () => {
+  it("counts for each filter exactly what its list shows, for the chosen plan and source too", async () => {
+    const m = await membershipsInEveryState();
+    const other = await createPlan({ name: "Premium" });
+    await createMembership((await createUser()).id, other.id, { currentPeriodEnd: at(2 * DAY) });
+    signInAs(await createUser({ role: "ADMIN" }));
+
+    for (const scope of [{}, { planId: m.basic.id }, { source: "STRIPE" }, { planId: other.id, source: "TRIAL" }]) {
+      const { counts } = await listMemberships(scope);
+      for (const status of MEMBERSHIP_FILTERS) {
+        const list = await listMemberships({ ...scope, status });
+        expect(list.memberships, `${status} ${JSON.stringify(scope)}`).toHaveLength(counts[status]);
+        expect(list.counts).toEqual(counts);
+      }
+    }
+    expect((await listMemberships({})).counts).toEqual({ running: 6, ending: 1, past_due: 1, frozen: 1, ended: 4 });
+  });
+
+  it("starts with the running ones, returns display statuses, and ignores unknown filter values", async () => {
     const m = await membershipsInEveryState();
     signInAs(await createUser({ role: "ADMIN" }));
 
     const result = await listMemberships({ status: "BOGUS", source: "nope", planId: "not-a-uuid", page: "x" });
-    expect(result.total).toBe(9);
-    expect(result.filters).toEqual({ status: null, planId: null, source: null, expiring: false });
-    expect(result.memberships.find((row) => row.id === m.overdue.id)).toMatchObject({ status: "EXPIRED", usable: false, endedAt: at(-HOUR) });
-    expect(result.memberships.find((row) => row.id === m.frozen.id)).toMatchObject({ status: "FROZEN", usable: false });
+    expect(result.filters).toEqual({ status: "running", planId: null, source: null });
+    expect(result.memberships).toHaveLength(5);
+    expect(result.memberships.find((row) => row.id === m.frozen.id)).toMatchObject({ status: "FROZEN", frozenUntil: at(3 * DAY), accessUntil: null });
+    expect(result.memberships.find((row) => row.id === m.pastDue.id)).toMatchObject({ status: "PAST_DUE", accessUntil: at(3 * DAY), frozenUntil: null });
+
+    const ended = await listMemberships({ status: "ended" });
+    expect(ended.memberships.find((row) => row.id === m.overdue.id)).toMatchObject({ status: "EXPIRED", endedAt: at(-HOUR) });
+  });
+
+  it("sorts the running ones by soonest end and the ended ones by latest end, marked ended or not, across pages", async () => {
+    const plan = await createPlan();
+    const make = async (overrides: Parameters<typeof createMembership>[2], endedAt?: Date) => {
+      const row = await createMembership((await createUser()).id, plan.id, { startsAt: at(-60 * DAY), ...overrides });
+      if (endedAt) await db.membership.update({ where: { id: row.id }, data: { endedAt } });
+      return row.id;
+    };
+    const later = await make({ currentPeriodEnd: at(20 * DAY) });
+    const sooner = await make({ currentPeriodEnd: at(10 * DAY) });
+    // Cancelled three days ago with a period that would still run, so its period end says nothing.
+    const cancelled = await make({ status: "CANCELLED", currentPeriodEnd: at(15 * DAY) }, at(-3 * DAY));
+    const overdueLong = await make({ currentPeriodEnd: at(-30 * DAY) });
+    const overdueShort = await make({ currentPeriodEnd: at(-2 * DAY) });
+    const expired = await make({ status: "EXPIRED", currentPeriodEnd: at(-10 * DAY) }, at(-10 * DAY));
+    const older: string[] = [];
+    for (let i = 0; i < 24; i++) older.push(await make({ status: "EXPIRED", currentPeriodEnd: at((-40 - i) * DAY - HOUR), startsAt: at(-100 * DAY) }, at((-40 - i) * DAY)));
+
+    signInAs(await createUser({ role: "ADMIN" }));
+    const ids = async (params: Record<string, string>) => (await listMemberships(params)).memberships.map((row) => row.id);
+    expect(await ids({})).toEqual([sooner, later]);
+    const all = [overdueShort, cancelled, expired, overdueLong, ...older];
+    expect(await ids({ status: "ended" })).toEqual(all.slice(0, 25));
+    expect(await ids({ status: "ended", page: "2" })).toEqual(all.slice(25));
+    expect(await ids({ status: "ended", page: "3" })).toEqual([]);
+    expect(await listMemberships({ status: "ended" })).toMatchObject({ pageCount: 2, counts: { ended: 28 } });
   });
 
   it("lists running, non-renewing memberships ending within 7 days, soonest first", async () => {
@@ -838,9 +1047,9 @@ describe("listMemberships", () => {
     await make({ source: "STRIPE", currentPeriodEnd: at(2 * DAY) });
 
     signInAs(await createUser({ role: "ADMIN" }));
-    const result = await listMemberships({ expiring: "true" });
+    const result = await listMemberships({ status: "ending" });
     expect(result.memberships.map((row) => row.id)).toEqual([oneDay.id, sixDays.id, sevenDays.id]);
-    expect(result.filters.expiring).toBe(true);
+    expect(result.counts).toMatchObject({ ending: 3, running: 5 });
   });
 
   it("filters by plan and source, and pages", async () => {
@@ -856,7 +1065,7 @@ describe("listMemberships", () => {
 
     const first = await listMemberships({ planId: basic.id });
     const second = await listMemberships({ planId: basic.id, page: "2" });
-    expect(first).toMatchObject({ total: 27, pageCount: 2, page: 1 });
+    expect(first).toMatchObject({ counts: { running: 27 }, pageCount: 2, page: 1 });
     expect(first.memberships).toHaveLength(25);
     expect(second.memberships).toHaveLength(2);
     expect(first.plans.map((p) => p.name).sort()).toEqual(["Basic", "Premium"]);
@@ -897,7 +1106,8 @@ describe("getMembershipDetail", () => {
       status: "ACTIVE",
       storedStatus: "ACTIVE",
       usable: true,
-      owner: { id: member.id, name: "Member" },
+      owner: { id: member.id, name: "Member", getsEmail: true },
+      maxFreezeDaysPerYear: 0,
       currentPeriodEnd: ONE_MONTH_LATER,
       extension: { priceCents: 3000, currency: "usd", currentEnd: ONE_MONTH_LATER, newEnd: TWO_MONTHS_LATER },
     });
@@ -1060,6 +1270,63 @@ describe("getMemberDetail", () => {
     expect(lapsedDetail?.memberships[0]).toMatchObject({ status: "EXPIRED", extension: null });
   });
 
+  it("gives the owner's freeze days and the freezes that count, and a partner none", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const plan = await createCouplesPlan({ name: "Couples", maxFreezeDaysPerYear: 30 });
+    const { member: owner, membershipId } = await manualMembership({ admin, plan });
+    const partner = await createUser();
+    await createSeat(membershipId, partner.id, { role: "PARTNER" });
+    // 4 to 10 December, seven days.
+    await createFreeze(membershipId, owner.id, { status: "APPROVED", startsAt: DEC_4, endsAt: localMidnight(2026, 12, 11) });
+    await createFreeze(membershipId, owner.id, { status: "REJECTED", startsAt: DEC_4, endsAt: localMidnight(2026, 12, 11) });
+
+    signInAs(admin);
+    const [ofOwner] = (await getMemberDetail(owner.id))!.memberships;
+    expect(ofOwner.freezeDays).toEqual({ left: 23, cap: 30 });
+    expect(ofOwner.freezes).toEqual([{ status: "APPROVED", startsAt: DEC_4, endsAt: localMidnight(2026, 12, 11) }]);
+    expect((await getMemberDetail(partner.id))!.memberships[0].freezeDays).toBeNull();
+
+    const without = await manualMembership({ admin });
+    expect((await getMemberDetail(without.member.id))!.memberships[0].freezeDays).toBeNull();
+  });
+
+  it("gives what someone had before with their own dates, and nothing for what still runs", async () => {
+    const { admin, member: owner, membershipId } = await manualMembership({ plan: await createCouplesPlan({ name: "Couples" }) });
+    const partner = await createUser();
+    const joinedAt = at(HOUR);
+    const seat = await createSeat(membershipId, partner.id, { role: "PARTNER", joinedAt });
+    signInAs(admin);
+    expect((await getMemberDetail(partner.id))!.memberships[0].past).toBeNull();
+
+    const removedAt = at(DAY);
+    vi.setSystemTime(removedAt);
+    await removePartner({ actorId: owner.id, seatId: seat.id });
+
+    expect((await getMemberDetail(partner.id))!.memberships[0]).toMatchObject({
+      id: membershipId,
+      past: { id: membershipId, planName: "Couples", status: "LEFT", joinedAt, endedAt: removedAt },
+    });
+    expect((await getMemberDetail(owner.id))!.memberships[0].past).toBeNull();
+  });
+
+  it("lists the running gym membership first, then a newer class pack, then what is over", async () => {
+    const member = await createUser();
+    const lapsed = await createOwnedMembership(member, await createPlan(), { startsAt: at(-40 * DAY), currentPeriodEnd: at(-9 * DAY), status: "EXPIRED" });
+    const base = await createOwnedMembership(member, await createPlan(), { startsAt: at(-5 * DAY) });
+    const pack = await createOwnedMembership(member, await createClassPackPlan(), { startsAt: at(-DAY) });
+    signInAs(await createUser({ role: "ADMIN" }));
+    expect((await getMemberDetail(member.id))!.memberships.map((m) => m.id)).toEqual([base.id, pack.id, lapsed.id]);
+  });
+
+  it("says whether our emails reach the person, like the notices do", async () => {
+    signInAs(await createUser({ role: "ADMIN" }));
+    const reached = async (overrides: Parameters<typeof createUser>[0]) =>
+      (await getMemberDetail((await createUser(overrides)).id))!.member.getsEmail;
+    expect(await reached({})).toBe(true);
+    expect(await reached({ emailVerified: false })).toBe(false);
+    expect(await reached({ anonymizedAt: at(-DAY) })).toBe(false);
+  });
+
   it("marks a Day Pass closed for today after closing time", async () => {
     const admin = await createUser({ role: "ADMIN" });
     const member = await createUser();
@@ -1092,14 +1359,112 @@ describe("listMembers", () => {
     await createUser({ name: "Gone", anonymizedAt: at(-DAY) });
 
     signInAs(admin);
-    const { members, total } = await listMembers({});
+    const { members, counts } = await listMembers({});
     const byId = Object.fromEntries(members.map((m) => [m.id, m.base]));
 
-    expect(total).toBe(4);
+    expect(counts.all).toBe(4);
     expect(byId[owner.id]).toMatchObject({ membershipId, planName: "Couples", seatRole: "OWNER", status: "ACTIVE" });
-    expect(byId[partner.id]).toMatchObject({ membershipId, seatRole: "PARTNER" });
+    expect(byId[partner.id]).toMatchObject({ membershipId, seatRole: "PARTNER", ownerName: owner.name });
     expect(byId[without.id]).toBeNull();
     expect((await listMembers({ q: "partner" })).members.map((m) => m.id)).toEqual([partner.id]);
+  });
+
+  /** One person for every way a base membership can stand, plus add-ons, which count for nothing here. */
+  async function peopleInEveryState() {
+    const basic = await createPlan({ name: "Basic" });
+    const pack = await createClassPackPlan();
+    const past = at(-31 * DAY);
+    const person = async (name: string, overrides?: Parameters<typeof createMembership>[2], seat: Parameters<typeof createSeat>[2] = {}) => {
+      const user = await createUser({ name });
+      if (!overrides) return { id: user.id, membershipId: "" };
+      const membership = await createMembership(user.id, basic.id, overrides);
+      await createSeat(membership.id, user.id, { joinedAt: overrides.startsAt ?? NOW, ...seat });
+      return { id: user.id, membershipId: membership.id };
+    };
+
+    const active = await person("Active", {});
+    const renewing = await person("Renewing", { source: "STRIPE", startsAt: past, currentPeriodEnd: at(-HOUR) });
+    const frozen = await person("Frozen", {});
+    await createFreeze(frozen.membershipId, frozen.id, { status: "APPROVED", startsAt: at(-DAY), endsAt: at(3 * DAY) });
+    const pastDue = await person("Past Due", { source: "STRIPE", status: "PAST_DUE" });
+    const overdue = await person("Overdue", { startsAt: past, currentPeriodEnd: at(-HOUR) });
+    const expired = await person("Expired", { status: "EXPIRED", startsAt: past, currentPeriodEnd: at(-DAY) }, { endedAt: at(-DAY) });
+    const cancelled = await person("Cancelled", { status: "CANCELLED", startsAt: past }, { endedAt: NOW });
+    const never = await person("Never");
+    const packOnly = await person("Pack Only");
+    const packRow = await createMembership(packOnly.id, pack.id);
+    await createSeat(packRow.id, packOnly.id, { planType: "ADDON" });
+
+    // Had one before, has one again: only the running one counts.
+    const returned = await person("Returned", { status: "EXPIRED", startsAt: past, currentPeriodEnd: at(-5 * DAY) }, { endedAt: at(-5 * DAY) });
+    const again = await createMembership(returned.id, basic.id);
+    await createSeat(again.id, returned.id);
+
+    // Left a membership that goes on without them.
+    const left = await person("Left");
+    await createSeat(active.membershipId, left.id, { role: "PARTNER", joinedAt: at(-10 * DAY), endedAt: at(-2 * DAY) });
+
+    const byFilter = {
+      active: [active.id, renewing.id, returned.id],
+      frozen: [frozen.id],
+      past_due: [pastDue.id],
+      ended: [overdue.id, expired.id, cancelled.id, left.id],
+      none: [never.id, packOnly.id],
+    };
+    return { byFilter, left, returned: { ...returned, membershipId: again.id }, overdue, activeId: active.membershipId };
+  }
+
+  it("puts every person into exactly one filter, by their running base membership, else by having had one", async () => {
+    const { byFilter } = await peopleInEveryState();
+    const admin = await createUser({ role: "ADMIN" });
+    await createUser({ name: "Gone", anonymizedAt: at(-DAY) });
+    signInAs(admin);
+    const expected = { ...byFilter, none: [...byFilter.none, admin.id] };
+
+    const { counts } = await listMembers({});
+    for (const status of MEMBER_FILTERS) {
+      const list = await listMembers({ status });
+      expect(list.members.map((m) => m.id).sort(), status).toEqual([...expected[status]].sort());
+      expect(list).toMatchObject({ filter: status, counts });
+      expect(counts[status], status).toBe(expected[status].length);
+    }
+    expect(MEMBER_FILTERS.reduce((sum, status) => sum + counts[status], 0)).toBe(counts.all);
+    expect(counts.all).toBe((await listMembers({})).members.length);
+  });
+
+  it("shows the running membership, else the latest one, and a former partner as left", async () => {
+    const { left, returned, overdue, activeId } = await peopleInEveryState();
+    signInAs(await createUser({ role: "ADMIN" }));
+
+    const byId = Object.fromEntries((await listMembers({})).members.map((m) => [m.id, m.base]));
+    expect(byId[returned.id]).toMatchObject({ membershipId: returned.membershipId, status: "ACTIVE", endedAt: null });
+    expect(byId[overdue.id]).toMatchObject({ status: "EXPIRED", endedAt: at(-HOUR) });
+    expect(byId[left.id]).toMatchObject({ membershipId: activeId, status: "LEFT", endedAt: at(-2 * DAY), seatRole: "PARTNER" });
+  });
+
+  it("keeps the search in the counts, combines it with the filter, and ignores an unknown filter", async () => {
+    await peopleInEveryState();
+    signInAs(await createUser({ role: "ADMIN", name: "Admin" }));
+
+    const search = await listMembers({ q: "past" });
+    expect(search.counts).toEqual({ all: 1, active: 0, frozen: 0, past_due: 1, ended: 0, none: 0 });
+    expect((await listMembers({ q: "past", status: "active" })).members).toEqual([]);
+    expect((await listMembers({ q: "past", status: "past_due" })).members.map((m) => m.name)).toEqual(["Past Due"]);
+    for (const status of ["ACTIVE", "bogus", ["active", "ended"]]) {
+      expect(await listMembers({ status }), String(status)).toMatchObject({ filter: null, counts: { all: 12 } });
+    }
+  });
+
+  it("is refused for a member, a trainer and an admin without two-factor", async () => {
+    for (const [overrides, code] of [
+      [{ role: "MEMBER" }, "FORBIDDEN"],
+      [{ role: "TRAINER" }, "FORBIDDEN"],
+      [{ role: "ADMIN", twoFactorEnabled: false }, "TWO_FACTOR_REQUIRED"],
+    ] as const) {
+      signInAs(await createUser(overrides));
+      expect(await authErrorCode(listMembers({ status: "active" }))).toBe(code);
+      expect(await authErrorCode(listMemberships({ status: "ended" }))).toBe(code);
+    }
   });
 });
 
@@ -1118,13 +1483,25 @@ describe("listPayments", () => {
     const all = await listPayments({});
     expect(all.total).toBe(4);
     expect(all.totals).toEqual([
-      { currency: "eur", grossCents: 2500, refundedCents: 0, netCents: 2500, count: 1 },
-      { currency: "usd", grossCents: 6000, refundedCents: 500, netCents: 5500, count: 2 },
+      { currency: "eur", grossCents: 2500, refundedCents: 0, netCents: 2500, count: 1, methods: [{ method: "CASH", netCents: 2500 }] },
+      {
+        currency: "usd",
+        grossCents: 6000,
+        refundedCents: 500,
+        netCents: 5500,
+        count: 2,
+        methods: [
+          { method: "CASH", netCents: 3000 },
+          { method: "WHISH", netCents: 2500 },
+        ],
+      },
     ]);
 
     const whish = await listPayments({ method: "WHISH" });
     expect(whish.payments.map((p) => p.id)).toEqual([refunded]);
-    expect(whish.totals).toEqual([{ currency: "usd", grossCents: 3000, refundedCents: 500, netCents: 2500, count: 1 }]);
+    expect(whish.totals).toEqual([
+      { currency: "usd", grossCents: 3000, refundedCents: 500, netCents: 2500, count: 1, methods: [{ method: "WHISH", netCents: 2500 }] },
+    ]);
 
     const voidedOnly = await listPayments({ status: "VOIDED" });
     expect(voidedOnly.payments.map((p) => p.id)).toEqual([voided.paymentId]);
@@ -1147,7 +1524,7 @@ describe("listPayments", () => {
     expect(await ids({ from: "2026-12-02", to: "2026-12-02" })).toEqual([earlyDec2.paymentId]);
     expect(await ids({ to: "2026-12-01" })).toEqual([lateDec1.paymentId]);
     expect(await ids({ from: "2026-12-01" })).toEqual([earlyDec2.paymentId, lateDec1.paymentId]);
-    expect((await listPayments({ from: "2026-02-30" })).filters.from).toBeNull();
+    expect((await listPayments({ from: "2026-02-30" })).filters).toMatchObject({ range: "week", from: "2026-11-26", to: "2026-12-02" });
   });
 
   it("includes the whole last local day when it ends a month or a year", async () => {
@@ -1159,7 +1536,106 @@ describe("listPayments", () => {
     signInAs(admin);
     const result = await listPayments({ from: "2026-12-31", to: "2026-12-31" });
     expect(result.payments.map((p) => p.id)).toEqual([lateDec31.paymentId]);
-    expect(result.totals).toEqual([{ currency: "usd", grossCents: 3000, refundedCents: 0, netCents: 3000, count: 1 }]);
+    expect(result.totals).toMatchObject([{ currency: "usd", grossCents: 3000, refundedCents: 0, netCents: 3000, count: 1 }]);
+  });
+
+  it("counts every method once, so the methods add up to the total, and never a pending, failed or voided payment", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const member = await createUser();
+    const membership = await createOwnedMembership(member, await createPlan());
+    const manual = { method: "CASH", recordedById: admin.id, periodStart: NOW, periodEnd: ONE_MONTH_LATER } as const;
+    const pay = (data: Partial<Prisma.PaymentUncheckedCreateInput>) =>
+      db.payment.create({
+        data: {
+          membershipId: membership.id,
+          userId: member.id,
+          status: "SUCCEEDED",
+          amountCents: 1000,
+          paidAt: NOW,
+          ...(data.method === "STRIPE" ? { method: "STRIPE" as const } : manual),
+          ...data,
+        },
+      });
+    await pay({ amountCents: 8100 });
+    await pay({ amountCents: 1999 });
+    const refund = { refundedAt: NOW, refundedById: admin.id, refundReason: "Goodwill" };
+    await pay({ method: "OMT", amountCents: 13500, amountRefundedCents: 4500, status: "PARTIALLY_REFUNDED", ...refund });
+    await pay({ method: "WHISH", amountCents: 3000, amountRefundedCents: 3000, status: "REFUNDED", ...refund });
+    await pay({ method: "WHISH", amountCents: 700, status: "VOIDED", voidedAt: NOW, voidedById: admin.id, voidReason: "Typed twice" });
+    await pay({ method: "STRIPE", amountCents: 900, status: "FAILED" });
+    await pay({ method: "STRIPE", amountCents: 800, status: "PENDING", paidAt: null });
+
+    signInAs(admin);
+    const [totals] = (await listPayments({ range: "all" })).totals;
+    expect(totals).toMatchObject({ grossCents: 26599, refundedCents: 7500, netCents: 19099, count: 4 });
+    expect(totals.methods).toEqual([
+      { method: "CASH", netCents: 10099 },
+      { method: "OMT", netCents: 9000 },
+      { method: "WHISH", netCents: 0 },
+    ]);
+    expect(totals.methods.reduce((sum, m) => sum + m.netCents, 0)).toBe(totals.netCents);
+  });
+
+  it("works the ranges out in whole local days, right up to midnight", async () => {
+    const admin = await createUser({ role: "ADMIN" });
+    const member = await createUser();
+    const membership = await createOwnedMembership(member, await createPlan());
+    const paid = async (reference: string, paidAt: string) =>
+      db.payment.create({
+        data: {
+          membershipId: membership.id,
+          userId: member.id,
+          method: "CASH",
+          status: "SUCCEEDED",
+          amountCents: 1000,
+          paidAt: new Date(paidAt),
+          periodStart: NOW,
+          periodEnd: ONE_MONTH_LATER,
+          recordedById: admin.id,
+          reference,
+        },
+      });
+    // Beirut is two hours ahead of UTC in December: local midnight is 22:00 UTC the day before.
+    await paid("nov 24, 23:59", "2026-11-24T21:59:59.000Z");
+    await paid("nov 26, 00:00", "2026-11-25T22:00:00.000Z");
+    await paid("nov 30, 23:59", "2026-11-30T21:59:59.000Z");
+    await paid("dec 1, 00:00", "2026-11-30T22:00:00.000Z");
+    await paid("dec 1, 23:59", "2026-12-01T21:59:59.000Z");
+    await paid("dec 2, 00:00", "2026-12-01T22:00:00.000Z");
+    signInAs(admin);
+    const shown = async (params: object) => {
+      const { payments, filters } = await listPayments(params);
+      return { days: [filters.range, filters.from, filters.to], paid: payments.map((p) => p.reference) };
+    };
+
+    // 23:59 on 2 December.
+    vi.setSystemTime(new Date("2026-12-02T21:59:59.000Z"));
+    expect(await shown({ range: "today" })).toEqual({ days: ["today", "2026-12-02", "2026-12-02"], paid: ["dec 2, 00:00"] });
+    expect(await shown({})).toEqual({
+      days: ["week", "2026-11-26", "2026-12-02"],
+      paid: ["dec 2, 00:00", "dec 1, 23:59", "dec 1, 00:00", "nov 30, 23:59", "nov 26, 00:00"],
+    });
+    expect(await shown({ range: "month" })).toEqual({
+      days: ["month", "2026-12-01", "2026-12-02"],
+      paid: ["dec 2, 00:00", "dec 1, 23:59", "dec 1, 00:00"],
+    });
+    expect((await shown({ range: "all" })).paid).toHaveLength(6);
+
+    // One second later it is 3 December.
+    vi.setSystemTime(new Date("2026-12-02T22:00:00.000Z"));
+    expect(await shown({ range: "today" })).toEqual({ days: ["today", "2026-12-03", "2026-12-03"], paid: [] });
+    expect((await shown({ range: "week" })).days).toEqual(["week", "2026-11-27", "2026-12-03"]);
+  });
+
+  it("lets typed dates win over a named range, and ignores an unknown one", async () => {
+    signInAs(await createUser({ role: "ADMIN" }));
+    const range = async (params: object) => {
+      const { range: name, from, to } = (await listPayments(params)).filters;
+      return [name, from, to];
+    };
+    expect(await range({ range: "today", from: "2026-11-01" })).toEqual(["dates", "2026-11-01", null]);
+    expect(await range({ range: "dates" })).toEqual(["dates", null, null]);
+    expect(await range({ range: "year" })).toEqual(["week", "2026-11-26", "2026-12-02"]);
   });
 
   it("ignores invalid filters and returns an empty list when from is after to", async () => {
@@ -1168,7 +1644,7 @@ describe("listPayments", () => {
 
     signInAs(admin);
     const invalid = await listPayments({ status: "FOO", method: "BAR", from: "garbage", to: "2026-13-45", page: "abc" });
-    expect(invalid.filters).toEqual({ method: null, status: null, from: null, to: null });
+    expect(invalid.filters).toEqual({ range: "week", method: null, status: null, from: "2026-11-26", to: "2026-12-02" });
     expect(invalid.page).toBe(1);
     expect(invalid.total).toBe(1);
 

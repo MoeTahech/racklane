@@ -12,6 +12,7 @@ import {
 } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormAlert } from "@/components/form-alert";
+import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
@@ -27,12 +28,19 @@ import { describeInviteResult, type InviteResult, type InviteTarget } from "./in
 
 const IDLE: InviteFormState = { status: "idle" };
 
-export function CreateInviteForm() {
-  const [state, action, pending] = useActionState(createInviteAction, IDLE);
+export function CreateInviteForm({ onPendingChange }: { onPendingChange: (pending: boolean) => void }) {
+  const [state, action, pending] = useActionState(async (previous: InviteFormState, formData: FormData) => {
+    onPendingChange(true);
+    try {
+      return await createInviteAction(previous, formData);
+    } finally {
+      onPendingChange(false);
+    }
+  }, IDLE);
   const message = useStaleAfterNavigation(state) ? undefined : state.message;
   return (
     <form action={action} className="flex flex-col gap-3">
-      <FormField id="invite-email" label="Invite a trainer by email">
+      <FormField id="invite-email" label="Email">
         {(control) => (
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input {...control} name="email" type="email" required maxLength={254} autoComplete="off" className="sm:flex-1" />
@@ -42,6 +50,15 @@ export function CreateInviteForm() {
       </FormField>
       <FormAlert tone={state.status === "error" ? "error" : "success"}>{message}</FormAlert>
     </form>
+  );
+}
+
+/** Opens the invite form in a dialog, which stays open with the result, ready for the next invite. */
+export function InviteTrainer() {
+  return (
+    <FormDialog label="Invite a trainer" size="lg" title="Invite a trainer" description="They get an email with a link to join the team.">
+      {({ setBusy }) => <CreateInviteForm onPendingChange={setBusy} />}
+    </FormDialog>
   );
 }
 
@@ -119,7 +136,7 @@ export function InviteActions({
     <div className="flex gap-2">
       {canResend ? (
         <form action={() => run({ intent: "resend", inviteId, email })}>
-          <SubmitButton pending={resending} variant="outline" size="sm" context={context}>
+          <SubmitButton pending={resending} variant="secondary" context={context}>
             {resending ? "Sending…" : "Resend"}
           </SubmitButton>
         </form>
@@ -129,7 +146,7 @@ export function InviteActions({
           triggerLabel="Withdraw"
           triggerContext={context}
           pendingLabel="Withdrawing…"
-          triggerSize="sm"
+          triggerVariant="secondary"
           title="Withdraw this invite?"
           description={`The link sent to ${email} will stop working. You can send a new invite later.`}
           confirmLabel="Withdraw invite"

@@ -8,7 +8,7 @@ import { TWO_FACTOR_PATH } from "@/lib/auth/redirect";
 export function TwoFactorCard({ user }: { user: Pick<SessionUser, "role" | "twoFactorEnabled"> }) {
   if (user.role !== "ADMIN" && !user.twoFactorEnabled) return null;
   return (
-    <Card>
+    <Card size="lg">
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Two-factor sign-in

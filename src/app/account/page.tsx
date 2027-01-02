@@ -18,7 +18,7 @@ async function AccountDetails() {
   const user = await requirePageUser("/account");
   return (
     <>
-      <Card>
+      <Card size="lg">
         <CardHeader>
           <CardTitle role="heading" aria-level={2}>
             Details
@@ -53,10 +53,10 @@ export default function AccountPage() {
     <PageContainer width="narrow">
       <PageHeader title="Your account" />
       <div className="flex flex-col gap-6">
-        <Suspense fallback={<Skeleton className="h-56 rounded-xl" />}>
+        <Suspense fallback={<Skeleton className="h-72 rounded-2xl" />}>
           <AccountDetails />
         </Suspense>
-        <Suspense fallback={<Skeleton className="h-44 rounded-xl" />}>
+        <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
           <MembershipSummary />
         </Suspense>
       </div>

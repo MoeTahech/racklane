@@ -5,7 +5,7 @@ import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import type { ActionResult } from "@/lib/memberships-ui/forms";
 import { AUTH_ERROR_MESSAGES, membershipErrorResult } from "@/lib/memberships-ui/messages";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatReceiptMoney } from "@/lib/money";
 import { createManualMembership } from "@/lib/services/memberships/manual";
 import { resetDatabase } from "../../../../tests/support/database";
 import { deleteMessages, findMessages, readMessageHtml, readMessageText, waitForMessages } from "../../../../tests/support/mailpit";
@@ -168,7 +168,7 @@ describe("extendMembershipAction", () => {
     expect(text).toContain("Hi Test User,");
     expect(text).toContain(payment.id);
     expect(text).toContain("Basic");
-    expect(text).toContain(formatMoney(3000, payment.currency));
+    expect(text).toContain(formatReceiptMoney(3000, payment.currency));
     expect(text).toContain("OMT");
     expect(text).toContain("Covers: 28 Dec 2026 to 27 Jan 2027");
     for (const body of [text, html]) {

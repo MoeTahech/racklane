@@ -72,13 +72,26 @@ function freezeCovers(freezes: readonly FreezeWindow[], t: number): boolean {
   return freezes.some((f) => isFreezeInEffect(f) && f.startsAt.getTime() <= t && t < f.endsAt.getTime());
 }
 
+/** The end of the freeze in effect at `now`, or null without one. */
+export function runningFreezeEnd(freezes: readonly FreezeWindow[], now: Date): Date | null {
+  const t = now.getTime();
+  return freezes.find((f) => isFreezeInEffect(f) && f.startsAt.getTime() <= t && t < f.endsAt.getTime())?.endsAt ?? null;
+}
+
+/** The end of the grace period in which a past due membership still grants access, or null when it isn't past due. */
+export function pastDueAccessEnd(m: Pick<Membership, "pastDueSince">): Date | null {
+  return m.pastDueSince ? new Date(m.pastDueSince.getTime() + PAST_DUE_GRACE_MS) : null;
+}
+
 /** The stored window in which the membership grants access, before freezes are taken out. */
 function statusWindow(m: MembershipState): Interval | null {
   switch (m.status) {
     case "ACTIVE":
       return { from: m.currentPeriodStart.getTime(), to: m.currentPeriodEnd.getTime() };
-    case "PAST_DUE":
-      return m.pastDueSince ? { from: -Infinity, to: m.pastDueSince.getTime() + PAST_DUE_GRACE_MS } : null;
+    case "PAST_DUE": {
+      const accessEnd = pastDueAccessEnd(m);
+      return accessEnd ? { from: -Infinity, to: accessEnd.getTime() } : null;
+    }
     default:
       return null;
   }

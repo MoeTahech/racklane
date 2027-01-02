@@ -3,7 +3,10 @@ import {
   accountNavItem,
   accountPillClass,
   menuTriggerClass,
+  ADMIN_HOME,
   ADMIN_NAV,
+  ADMIN_NAV_GROUPS,
+  FRONT_DESK_NAV,
   isNavItemActive,
   MAIN_NAV,
   NAV_ICONS,
@@ -68,7 +71,7 @@ describe("main nav", () => {
   });
 
   it("keeps the Admin link active across the admin sections", () => {
-    for (const path of ["/admin/members", "/admin/memberships/abc", "/admin/payments", "/admin/trainers"]) {
+    for (const path of [ADMIN_HOME, "/admin/members", "/admin/memberships/abc", "/admin/payments", "/admin/trainers"]) {
       expect(active(MAIN_NAV, path)).toEqual(["Admin"]);
     }
   });
@@ -131,6 +134,10 @@ describe("navLinkVariants", () => {
     expect(classes(variant).some((name) => name === "h-11" || name === "pointer-coarse:h-11")).toBe(true);
   });
 
+  it("a link in the bar at the bottom of a phone is taller still", () => {
+    expect(classes("tab").some((name) => /^(min-)?h-1[2-9]/.test(name))).toBe(true);
+  });
+
   it("the account pill is 44 px tall on a coarse pointer", () => {
     expect(accountPillClass.split(/\s+/)).toContain("pointer-coarse:h-11");
   });
@@ -151,6 +158,7 @@ describe("navLinkVariants", () => {
 describe("admin nav", () => {
   it("lists the sections in order", () => {
     expect(ADMIN_NAV.map((item) => [item.label, item.href])).toEqual([
+      ["Today", "/admin/today"],
       ["Members", "/admin/members"],
       ["Memberships", "/admin/memberships"],
       ["Payments", "/admin/payments"],
@@ -159,7 +167,22 @@ describe("admin nav", () => {
     ]);
   });
 
+  it("starts on Today, from the header's Admin link too", () => {
+    expect(ADMIN_NAV[0].href).toBe(ADMIN_HOME);
+    expect(MAIN_NAV.find((item) => item.label === "Admin")?.href).toBe(ADMIN_HOME);
+  });
+
+  it("groups the sections without leaving one out or changing their order", () => {
+    expect(ADMIN_NAV_GROUPS.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
+      ["Front desk", ["Today", "Members", "Memberships", "Payments"]],
+      ["Team", ["Users", "Trainers"]],
+    ]);
+    expect(ADMIN_NAV_GROUPS.flatMap((group) => group.items)).toEqual(ADMIN_NAV);
+    expect(ADMIN_NAV_GROUPS).toContain(FRONT_DESK_NAV);
+  });
+
   it("marks one section per page, and Members not on Memberships pages", () => {
+    expect(active(ADMIN_NAV, "/admin/today")).toEqual(["Today"]);
     expect(active(ADMIN_NAV, "/admin/members")).toEqual(["Members"]);
     expect(active(ADMIN_NAV, "/admin/members/abc")).toEqual(["Members"]);
     expect(active(ADMIN_NAV, "/admin/memberships")).toEqual(["Memberships"]);

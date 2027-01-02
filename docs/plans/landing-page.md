@@ -62,7 +62,7 @@ rebuild it with our components and tokens. No new dependency, no migration.
 | 19 | **Tokens,** the same in `:root` and `.dark` (the contrast test needs both; nothing sets `.dark`): `landing` #111113, `-foreground` #ffffff, `-muted` #c4c4cb, `-surface` #1b1b1f, `-border` #3a3a41, `-accent` #ff8a57, `-photo` #737373, `-hover` #ffd2ba, `-open` #4ade80, `-ice` #7dd3fc, `-pass-1..3` #8a2a12 #4b1a1d #1a1517, `-lane-1..5` #ff8c42 #ffb878 #e84018 #ff543c #ffffff, `-glow-1..3` #ff5c1e #c81846 #ffa03c. `primary`, `ring`, `header-*`, `card` and the status tokens are reused. The canvas reads its colours with `getComputedStyle`. |
 | 20 | **Text over photos.** `landing-photo` is the lightest grey allowed behind small text; white on it is 4.74:1. Behind large titles, such as the headline, the limit is 3:1: `landing-title-photo` #949494, white on it is 3.03:1. Both are in the contrast test. Shades are gradients of `landing`, the reference's own in the opening. The man stays as bright as in the reference: the photo's brightest highlights are softened (to about 150 of 255) instead of a darker shade behind the headline. Step 11 measures the real pixels behind the text against both. Small text over photos is white: the reference's #ececef is only 4.02:1 there. |
 | 21 | **`DisplayTitle`** (`src/components/display-title.tsx`): `as` (`h1`, `h2`, `h3`, `span`) and `size` (`hero`, `ending`, `section`, `item`, `panel`, `panel-open`). It is the one new user of `display-heading`, for the landing page only; CLAUDE.md records it. Every size has `will-change-transform`: its own layer gives the title greyscale edges on Windows instead of ClearType's coloured ones; small text keeps the normal rendering. Figures use `StatValue` with a new `xl` size and `inherit` tone. A step that needs another title or figure size adds a named size to the component, never a text size through `className`. |
-| 22 | **Shared pieces:** `Button` gets a `landing-outline` variant and an `xl` size (54 px); new `SegmentedControl` (native radios in a `fieldset`). Badges are `StatusBadge`. |
+| 22 | **Shared pieces:** `Button` gets a `landing-outline` variant and an `xl` size (54 px); new `SegmentedControl` (native radios in a `fieldset`). Badges are `Badge` variants of their own since the app's status labels changed. |
 | 23 | **Photos:** `next/image`, static imports, `fill` inside boxes with a fixed size, and `sizes` per photo. Only the opening's man (`loading="eager"`, `fetchPriority="high"`) and the 13 KB wall behind him load first; the rest are lazy. The man has alt text, the others `alt=""`. Everything is same-origin, so the CSP doesn't change. |
 
 ### Motion
@@ -393,8 +393,7 @@ admin pages, a plan or hours editor, new dependencies, and checking previews wit
   a month; past that, new sizes fail. Twelve photos are far below it.
 - **Fixed sentences.** "Your first day is free" and "Longer plans cost less each month" are text. Turning off
   the Gym Trial or changing the discounts means editing them.
-- **Light edges on overscroll.** The body stays light, so iOS can show grey when pulled past the top.
-  Accepted: fixing it needs a page-wide style that other pages would share.
+- **Light edges on overscroll.** Solved: every page is dark now ([`app-look.md`](app-look.md), PR 1).
 - **Steps 5 to 9 are unfinished looks.** The page works after each, but only the whole branch is merged.
 - **Photo rights.** The repository is public, so pushing the 12 photos publishes them, and the
   preview image too, which shows the man from the opening (`man-row.webp`).

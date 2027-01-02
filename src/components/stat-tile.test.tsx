@@ -27,39 +27,19 @@ describe("StatTile", () => {
     );
     expect(value && textOf(value)).toBe("$40.00");
   });
-
-  it("hides the icon from assistive technology and from phones", () => {
-    const tile = renderMarkup(<StatTile label="Last payment" value="$40.00" icon={<svg data-testid="icon" />} />);
-    const wrapper = find(tile, byAttr("aria-hidden", "true"));
-    expect(wrapper && find(wrapper, byTag("svg"))).toBeDefined();
-    expect(classesOf(wrapper)).toEqual(expect.arrayContaining(["hidden", "sm:inline-flex"]));
-  });
-
-  it("has no icon wrapper without an icon", () => {
-    expect(find(renderMarkup(<StatTile label="Last payment" value="$40.00" />), byAttr("aria-hidden"))).toBeUndefined();
-  });
 });
 
 describe("StatValue", () => {
-  it("uses the link colour for the period card's big number, and a larger size on request", () => {
-    const value = find(renderMarkup(<StatValue tone="link" size="lg">61</StatValue>), byTag("span"));
-    expect(textOf(value!)).toBe("61");
-    expect(classesOf(value)).toEqual(expect.arrayContaining(["display-figure", "text-link", "text-6xl"]));
-    expect(classesOf(value)).not.toContain("display-heading");
+  it("has the membership card's sizes: one for the days left, a smaller one for words", () => {
+    const [days, words] = (["pass", "pass-words"] as const).map((size) => find(renderMarkup(<StatValue size={size}>61</StatValue>), byTag("span")));
+    expect(textOf(days!)).toBe("61");
+    expect(classesOf(days)).toEqual(expect.arrayContaining(["display-figure", "text-foreground", "text-[6.5rem]"]));
+    expect(classesOf(days)).not.toContain("display-heading");
+    expect(classesOf(words)).toEqual(expect.arrayContaining(["display-figure", "text-[3.25rem]"]));
   });
 
   it("is foreground-coloured by default", () => {
     expect(classesOf(find(renderMarkup(<StatValue>30</StatValue>), byTag("span")))).toContain("text-foreground");
-  });
-
-  it("keeps the exact classes of the sizes and tones the member pages use", () => {
-    const classNames = [<StatValue key="a">30</StatValue>, <StatValue key="b" tone="link" size="lg">61</StatValue>].map(
-      (value) => find(renderMarkup(value), byTag("span"))?.attrs.class,
-    );
-    expect(classNames).toEqual([
-      "display-figure text-3xl sm:text-4xl text-foreground",
-      "display-figure text-6xl sm:text-7xl text-link",
-    ]);
   });
 
   it("has an xl size, and an inherit tone that sets no colour", () => {

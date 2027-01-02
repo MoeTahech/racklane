@@ -21,9 +21,16 @@ import {
   freezeLastDay,
   formatPeriodEnd,
   formatPeriodEndDay,
+  endsSoonText,
   lastPaymentFor,
+  membershipEndText,
+  membershipPeriodText,
+  membershipRowText,
+  nearDayText,
   pastPeriodText,
+  paidText,
   paymentCoversText,
+  paymentRangeText,
   periodEndParts,
   periodProgress,
   periodText,
@@ -386,11 +393,32 @@ describe("periodProgress", () => {
       });
     });
 
-    it("inside the freeze, keeps counting calendar days and says until when it is frozen", () => {
-      expect(progressAt(frozen, morning(2027, 1, 12))).toMatchObject({
-        day: 69,
-        totalDays: 101,
-        freezeNote: { kind: "frozen", text: "Frozen until 17 Jan 2027. Your end date already includes these days." },
+    it("inside the freeze, keeps counting calendar days, and says how many days it adds and when it is over", () => {
+      const note = {
+        kind: "frozen",
+        text: "Paused. 8 days are added at the end.",
+        days: 8,
+        dates: "10 to 17 Jan 2027",
+        startsAgain: "Monday 18 January",
+      };
+      expect(progressAt(frozen, morning(2027, 1, 12))).toMatchObject({ day: 69, totalDays: 101, freezeNote: note });
+      expect(progressAt(frozen, approved.startsAt).freezeNote).toEqual(note);
+      expect(progressAt(frozen, new Date(approved.endsAt.getTime() - 1)).freezeNote).toEqual(note);
+      expect(progressAt(frozen, approved.endsAt).freezeNote).toBeNull();
+    });
+
+    it("adds one day for a freeze of one day, also over the spring gap night and into the next month", () => {
+      const oneDay = { status: "APPROVED" as const, ...freeze({ year: 2027, month: 3, day: 27 }, { year: 2027, month: 3, day: 27 }) };
+      const m = membership(morning(2027, 3, 1), morning(2027, 4, 2), [oneDay]);
+      expect(progressAt(m, morning(2027, 3, 27)).freezeNote).toMatchObject({
+        text: "Paused. 1 day is added at the end.",
+        dates: "27 Mar 2027",
+        startsAgain: "Sunday 28 March",
+      });
+      const monthEnd = { ...oneDay, ...freeze({ year: 2027, month: 3, day: 27 }, { year: 2027, month: 3, day: 31 }) };
+      expect(progressAt({ ...m, freezes: [monthEnd] }, morning(2027, 3, 30)).freezeNote).toMatchObject({
+        days: 5,
+        startsAgain: "Thursday 1 April",
       });
     });
 
@@ -517,6 +545,31 @@ describe("changePlanOptions", () => {
   });
 });
 
+describe("paidText", () => {
+  it.each([
+    ["CASH", "$81 in cash"],
+    ["WHISH", "$81 with Whish"],
+    ["OMT", "$81 with OMT"],
+    ["BANK_TRANSFER", "$81 by bank transfer"],
+    ["OTHER", "$81"],
+    [null, "$81"],
+  ] as const)("%s → %s", (method, expected) => {
+    expect(paidText(8100, "usd", method)).toBe(expected);
+  });
+});
+
+describe("paymentRangeText", () => {
+  it.each([
+    ["2026-12-24", "2026-12-30", "24 to 30 Dec 2026"],
+    ["2026-12-30", "2026-12-30", "30 Dec 2026"],
+    ["2026-12-01", null, "From 1 Dec 2026"],
+    [null, "2026-12-30", "Up to 30 Dec 2026"],
+    [null, null, "All days"],
+  ])("%s to %s → %s", (from, to, expected) => {
+    expect(paymentRangeText({ from, to })).toBe(expected);
+  });
+});
+
 describe("paymentCoversText", () => {
   // 26 Nov 2026, 14:37 in Beirut; the first period ends at closing (21:00) on 26 Dec.
   const membershipStart = new Date("2026-11-26T12:37:00.000Z");
@@ -565,7 +618,7 @@ describe("receiptLines", () => {
     expect(receiptLines(receipt, TZ)).toEqual([
       ["Receipt number", "0197a3c2-1111-7000-8000-000000000001"],
       ["Plan", "Basic"],
-      ["Amount", "US$30.00"],
+      ["Amount", "$30.00"],
       ["Method", "Bank transfer"],
       ["Paid on", "26 Nov 2026"],
       ["Covers", "26 Nov to 26 Dec 2026"],
@@ -612,10 +665,10 @@ describe("receiptNotice", () => {
 
   it("names the refunded amount and day, in full or in part", () => {
     expect(receiptNotice({ ...payment, status: "REFUNDED", amountRefundedCents: 3000, refundedAt: dec12 }, TZ)).toBe(
-      "The full amount, US$30.00, was refunded on 12 Dec 2026.",
+      "The full amount, $30.00, was refunded on 12 Dec 2026.",
     );
     expect(receiptNotice({ ...payment, status: "PARTIALLY_REFUNDED", amountRefundedCents: 1250, refundedAt: dec12 }, TZ)).toBe(
-      "US$12.50 of US$30.00 was refunded on 12 Dec 2026.",
+      "$12.50 of $30.00 was refunded on 12 Dec 2026.",
     );
   });
 
@@ -633,11 +686,11 @@ describe("receiptLinkContext", () => {
   const payment = { amountCents: 13500, currency: "usd", paidAt: new Date("2026-12-12T12:05:00.000Z") };
 
   it("names the amount and the paid time after the visible word", () => {
-    expect(receiptLinkContext(payment, TZ)).toBe(" for US$135.00, paid 12 Dec 2026, 14:05");
+    expect(receiptLinkContext(payment, TZ)).toBe(" for $135, paid 12 Dec 2026, 14:05");
   });
 
   it("names the payer first where a list mixes members", () => {
-    expect(receiptLinkContext(payment, TZ, "Dana Haddad")).toBe(" for Dana Haddad, US$135.00, paid 12 Dec 2026, 14:05");
+    expect(receiptLinkContext(payment, TZ, "Dana Haddad")).toBe(" for Dana Haddad, $135, paid 12 Dec 2026, 14:05");
   });
 
   it("keeps two payments on one day apart by their time", () => {
@@ -650,12 +703,12 @@ describe("planPriceText", () => {
   const plan = { priceCents: 3000, currency: "USD", billing: "RECURRING", intervalMonths: 1 } as const;
 
   it("adds the period to a monthly plan's price", () => {
-    expect(planPriceText(plan)).toBe("US$30.00/month");
+    expect(planPriceText(plan)).toBe("$30/month");
   });
 
   it("shows the bare price for longer plans and one-time plans, whose names carry the period", () => {
-    expect(planPriceText({ ...plan, intervalMonths: 3 })).toBe("US$30.00");
-    expect(planPriceText({ ...plan, billing: "ONE_TIME", intervalMonths: null })).toBe("US$30.00");
+    expect(planPriceText({ ...plan, intervalMonths: 3 })).toBe("$30");
+    expect(planPriceText({ ...plan, billing: "ONE_TIME", intervalMonths: null })).toBe("$30");
   });
 });
 
@@ -669,11 +722,11 @@ describe("freezeButtonContext", () => {
 describe("paymentButtonContext", () => {
   it("names the payment by amount and local day, after the visible button word", () => {
     const payment = { amountCents: 13_500, currency: "USD", paidAt: new Date("2026-12-12T22:30:00.000Z") };
-    expect(paymentButtonContext(payment, TZ)).toBe(" payment, US$135.00, 13 Dec 2026");
+    expect(paymentButtonContext(payment, TZ)).toBe(" payment, $135, 13 Dec 2026");
   });
 
   it("leaves the date out of a payment that has none", () => {
-    expect(paymentButtonContext({ amountCents: 13_500, currency: "USD", paidAt: null }, TZ)).toBe(" payment, US$135.00");
+    expect(paymentButtonContext({ amountCents: 13_500, currency: "USD", paidAt: null }, TZ)).toBe(" payment, $135");
   });
 });
 
@@ -772,7 +825,7 @@ describe("paymentHistoryLines", () => {
     const refunded = { ...recorded, refundedAt: NOW, refundedByName: "MoeTahech", refundReason: "Goodwill", amountRefundedCents: 1250 };
     expect(paymentHistoryLines(refunded, TZ)).toEqual([
       "Recorded by Front Desk",
-      "Refunded US$12.50 on 2 Dec 2026 by MoeTahech: Goodwill",
+      "Refunded $12.50 on 2 Dec 2026 by MoeTahech: Goodwill",
     ]);
   });
 
@@ -912,8 +965,90 @@ describe("primaryMemberAction", () => {
   });
 });
 
+describe("membershipEndText", () => {
+  // 10:00 on 2 December in Beirut; periods end at 22:00.
+  const row = {
+    status: "ACTIVE",
+    endedAt: null,
+    endsAtClosing: false,
+    currentPeriodEnd: new Date("2026-12-26T20:00:00.000Z"),
+    accessUntil: null,
+    frozenUntil: null,
+  } as const;
+  const text = (overrides: Partial<Parameters<typeof membershipEndText>[0]> = {}, now = NOW) => membershipEndText({ ...row, ...overrides }, TZ, now);
+
+  it("counts the whole local days that are left", () => {
+    expect(text()).toEqual({ day: "26 Dec 2026", detail: "24 days left" });
+    expect(text({ currentPeriodEnd: new Date("2026-12-03T20:00:00.000Z") })).toEqual({ day: "3 Dec 2026", detail: "1 day left" });
+    expect(text({}, new Date("2026-12-25T21:59:00.000Z")).detail).toBe("1 day left");
+    expect(text({}, new Date("2026-12-25T22:00:00.000Z")).detail).toBe("Last day");
+  });
+
+  it("counts a midnight end as the end of the day before", () => {
+    expect(text({ currentPeriodEnd: new Date("2026-12-26T22:00:00.000Z") })).toEqual({ day: "26 Dec 2026", detail: "24 days left" });
+  });
+
+  it("shows until when a pass for today works", () => {
+    const today = { endsAtClosing: true, currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z") };
+    expect(text(today)).toEqual({ day: "2 Dec 2026", detail: "Today, until 22:00" });
+    expect(text({ ...today, currentPeriodEnd: new Date("2026-12-02T22:00:00.000Z") }).detail).toBe("Today, end of day");
+  });
+
+  it("shows the day a frozen membership starts again", () => {
+    const frozenUntil = new Date("2027-01-05T22:00:00.000Z");
+    expect(text({ status: "FROZEN", frozenUntil })).toEqual({ day: "26 Dec 2026", detail: "Back on 6 Jan 2027" });
+    expect(text({ status: "FROZEN" }).detail).toBe("24 days left");
+  });
+
+  it("shows until when a past due membership still opens the door", () => {
+    expect(text({ status: "PAST_DUE", accessUntil: at(2 * DAY) }).detail).toBe("Access until 4 Dec 2026");
+    expect(text({ status: "PAST_DUE", accessUntil: at(0) }).detail).toBe("No access since 2 Dec 2026");
+  });
+
+  it("shows when an ended membership ended, not when its period would have", () => {
+    expect(text({ status: "CANCELLED", endedAt: at(-HOUR) })).toEqual({ day: "2 Dec 2026", detail: "Ended today" });
+    expect(text({ status: "EXPIRED", endedAt: new Date("2026-12-01T20:00:00.000Z") })).toEqual({ day: "1 Dec 2026", detail: "Ended 1 day ago" });
+    expect(text({ status: "EXPIRED", endedAt: new Date("2026-11-20T22:00:00.000Z") })).toEqual({ day: "20 Nov 2026", detail: "Ended 12 days ago" });
+  });
+
+  it("shows the day a partner left, also right after midnight", () => {
+    expect(text({ status: "LEFT", endedAt: new Date("2026-11-29T22:00:00.000Z") })).toEqual({ day: "30 Nov 2026", detail: "Left 2 days ago" });
+  });
+
+  it("says nothing about days when the period is over but renews", () => {
+    expect(text({ currentPeriodEnd: at(-2 * DAY) }).detail).toBeNull();
+  });
+
+  it("joins the plan and the day's meaning on one line for phones", () => {
+    const line = (overrides = {}) => membershipRowText({ ...row, planName: "Basic", ...overrides }, TZ, NOW);
+    expect(line()).toBe("Basic, 24 days left");
+    expect(line({ status: "CANCELLED", endedAt: at(-HOUR) })).toBe("Basic, ended today");
+    expect(line({ status: "PAST_DUE", accessUntil: at(2 * DAY) })).toBe("Basic, access until 4 Dec 2026");
+    expect(line({ currentPeriodEnd: at(-2 * DAY) })).toBe("Basic");
+  });
+});
+
+describe("nearDayText and endsSoonText", () => {
+  const today = { year: 2026, month: 12, day: 31 };
+
+  it("names the days around today, and the others with their weekday", () => {
+    expect(nearDayText(today, today)).toBe("today");
+    expect(nearDayText({ year: 2027, month: 1, day: 1 }, today)).toBe("tomorrow");
+    expect(nearDayText({ year: 2026, month: 12, day: 30 }, today)).toBe("yesterday");
+    expect(nearDayText({ year: 2027, month: 1, day: 2 }, today)).toBe("Saturday 2 January");
+    expect(nearDayText({ year: 2026, month: 12, day: 20 }, today)).toBe("Sunday 20 December");
+  });
+
+  it("goes by the last local day, so an end at midnight is the day before", () => {
+    // 4 December 22:00 (closing time), and 5 December 00:00 in Beirut.
+    expect(endsSoonText(new Date("2026-12-04T20:00:00.000Z"), TZ, NOW)).toBe("ends Friday 4 December");
+    expect(endsSoonText(new Date("2026-12-04T22:00:00.000Z"), TZ, NOW)).toBe("ends Friday 4 December");
+    expect(endsSoonText(new Date("2026-12-02T20:00:00.000Z"), TZ, NOW)).toBe("ends today");
+  });
+});
+
 describe("pastPeriodText", () => {
-  const entry = { id: "m1", planName: "Couples" };
+  const entry ={ id: "m1", planName: "Couples" };
 
   it("shows a former partner's days from joining to leaving, in local days and without a time", () => {
     const left = { ...entry, status: "LEFT", joinedAt: new Date("2026-11-25T22:30:00.000Z"), endedAt: new Date("2026-12-10T08:00:00.000Z") } as const;
@@ -931,5 +1066,39 @@ describe("pastPeriodText", () => {
     expect(pastPeriodText({ ...entry, status: "EXPIRED", endedAt: period.currentPeriodEnd, ...period }, TZ, NOW)).toBe(
       periodText(period, TZ, NOW),
     );
+  });
+
+  it("shows only the days a cancelled membership ran, without a closing time", () => {
+    // Started 3 November, paid until 3 December 22:00.
+    const paid = { currentPeriodStart: new Date("2026-11-03T08:00:00.000Z"), currentPeriodEnd: new Date("2026-12-03T20:00:00.000Z"), endsAtClosing: false };
+    const cancelled = (endedAt: Date) => pastPeriodText({ ...entry, status: "CANCELLED", endedAt, ...paid }, TZ, NOW);
+    expect(cancelled(new Date("2026-11-20T10:00:00.000Z"))).toBe("3 to 20 Nov 2026");
+    expect(cancelled(NOW)).toBe("3 Nov to 2 Dec 2026");
+    // Local midnight belongs to the day before, as in membershipEndText.
+    expect(cancelled(new Date("2026-11-20T22:00:00.000Z"))).toBe("3 to 20 Nov 2026");
+    // On its last paid day, before closing: it didn't run until closing time.
+    expect(cancelled(new Date("2026-12-03T10:00:00.000Z"))).toBe("3 Nov to 3 Dec 2026");
+  });
+
+  it("shows one day for a membership cancelled on its first day", () => {
+    const paid = { currentPeriodStart: at(-HOUR), currentPeriodEnd: new Date("2027-01-02T20:00:00.000Z"), endsAtClosing: false };
+    expect(pastPeriodText({ ...entry, status: "CANCELLED", endedAt: NOW, ...paid }, TZ, NOW)).toBe("2 Dec 2026");
+  });
+
+  it("doesn't call a cancelled pass valid, today or later", () => {
+    const pass = { currentPeriodStart: at(-HOUR), currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z"), endsAtClosing: true };
+    const cancelled = { ...entry, status: "CANCELLED", endedAt: NOW, ...pass } as const;
+    expect(pastPeriodText(cancelled, TZ, NOW)).toBe("2 Dec 2026");
+    expect(pastPeriodText(cancelled, TZ, at(3 * DAY))).toBe("2 Dec 2026");
+    expect(pastPeriodText({ ...cancelled, status: "EXPIRED", endedAt: pass.currentPeriodEnd }, TZ, at(3 * DAY))).toBe(
+      "2 Dec 2026, until closing (22:00)",
+    );
+  });
+});
+
+describe("membershipPeriodText", () => {
+  it("is the period itself while the membership runs", () => {
+    const period = { currentPeriodStart: at(-DAY), currentPeriodEnd: new Date("2027-01-01T20:00:00.000Z"), endsAtClosing: false };
+    expect(membershipPeriodText({ status: "ACTIVE", endedAt: null, ...period }, TZ, NOW)).toBe("1 Dec 2026 to 1 Jan 2027, until 22:00");
   });
 });

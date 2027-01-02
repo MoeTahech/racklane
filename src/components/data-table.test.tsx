@@ -60,6 +60,12 @@ describe("DataTable", () => {
     expect(classesOf(find(render(), byTag("thead")))).toEqual(expect.arrayContaining(["sr-only", "@2xl/data-table:not-sr-only"]));
   });
 
+  it("keeps the whole header row for screen readers only when headless", () => {
+    const root = renderMarkup(<DataTable label="Invites" headless rows={ROWS} rowKey={(row) => row.id} columns={COLUMNS} />);
+    expect(classesOf(find(root, byTag("thead")))).toEqual(["sr-only"]);
+    expect(findAll(root, byTag("th")).map(textOf)).toEqual(["Email", "Status", "Actions"]);
+  });
+
   it("labels values in card mode with aria-hidden copies of the header", () => {
     const [email, status, actions] = elements(bodyRows()[0]);
     expect(find(email, byAttr("aria-hidden"))).toBeUndefined();
@@ -95,5 +101,47 @@ describe("DataTable", () => {
     const actions = classesOf(elements(bodyRows()[1])[2]);
     expect(actions).toEqual(expect.arrayContaining(["hidden", "@2xl/data-table:table-cell"]));
     expect(classesOf(elements(bodyRows()[0])[2])).not.toContain("hidden");
+  });
+});
+
+describe("DataTable with the rows look", () => {
+  const columns: DataTableColumn<Row>[] = [
+    { ...COLUMNS[0] },
+    { ...COLUMNS[1], stacked: "end" },
+    { id: "id", header: "Id", stacked: "hidden", cell: (row) => row.id },
+    { ...COLUMNS[2] },
+  ];
+  const root = renderMarkup(<DataTable label="Invites" look="rows" rows={ROWS} rowKey={(row) => row.id} columns={columns} />);
+  const row = elements(find(root, byTag("tbody"))!)[0];
+  const [email, status, id, actions] = elements(row);
+
+  it("is one panel at every width, with the explicit roles kept", () => {
+    const panel = elements(find(root, (element) => classesOf(element).includes("@container/data-table"))!)[0];
+    expect(classesOf(panel)).toEqual(expect.arrayContaining(["bg-card", "rounded-2xl"]));
+    expect(row.attrs.role).toBe("row");
+    expect(elements(row).every((cell) => cell.attrs.role === "cell")).toBe(true);
+    expect(findAll(root, byTag("th")).map(textOf)).toEqual(["Email", "Status", "Id", "Actions"]);
+  });
+
+  it("puts an `end` cell beside the growing one, hides a `hidden` one, and gives the rest their own line while stacked", () => {
+    expect(classesOf(email)).not.toContain("col-span-full");
+    expect(classesOf(status)).not.toContain("col-span-full");
+    expect(classesOf(status)).not.toContain("hidden");
+    expect(classesOf(id)).toEqual(expect.arrayContaining(["hidden", "@2xl/data-table:table-cell"]));
+    expect(classesOf(actions)).toContain("col-span-full");
+  });
+
+  it("shows a column that is only for wide tables from 56rem on, header and cell alike", () => {
+    const wide = renderMarkup(
+      <DataTable label="Invites" look="rows" rows={ROWS} rowKey={(r) => r.id} columns={[COLUMNS[0], { ...COLUMNS[1], wideOnly: true }]} />,
+    );
+    for (const cell of [findAll(wide, byTag("th"))[1], elements(elements(find(wide, byTag("tbody"))!)[0])[1]]) {
+      expect(classesOf(cell)).toEqual(expect.arrayContaining(["hidden", "@4xl/data-table:table-cell"]));
+      expect(classesOf(cell)).not.toContain("@2xl/data-table:table-cell");
+    }
+  });
+
+  it("shows no labels above the values", () => {
+    expect(findAll(row, byAttr("aria-hidden", "true"))).toEqual([]);
   });
 });
