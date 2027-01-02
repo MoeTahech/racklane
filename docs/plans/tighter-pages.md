@@ -378,3 +378,24 @@ After the owner looked at it:
 - **Its focus ring is white,** not orange, because the lanes around it are as orange as the ring.
 - **The mask from PR 5 stays,** also for the moving lanes, so they fade towards the bottom right more than in the pictures. Lowest contrast while they move at their final speed, over 13 seconds: orange 6.9:1, blue 7.3:1
   at the four sizes, and 6.8:1 and 5.7:1 at 768 px. The still picture keeps its numbers from PR 5.
+
+## Landing feel
+
+Branch `feat/landing-feel`, from the end of `feat/moving-lanes`. The landing page's bar, light and small reactions on the member and admin pages. The design is `design-kit/navbar/index.html`.
+`/` and the pages with the athlete's photo look as before.
+
+- **The bar** is see-through at the top, filled after 8 px and 740 px wide after 60, and stays on screen. In the admin area it scrolls away with the page, so it never covers a list, and in windows
+  under 500 px high too. Without the script it scrolls away as well: a see-through bar would lie over the text.
+- **Its links stand in the middle of the window on every page.** The design had them 5 px to the right on member pages and 4 px to the left in admin, so they would have jumped between the two.
+- **The marker is on every page,** and `data-home` is the landing page's. The pages with the photo are left out by their `<main data-athlete>`, not by a list of paths that could miss one.
+- **On paper** the header is the plain bar as before. The current link is dark text without a fill: its white text would have been lost without the background.
+- **The lines are weaker on phones** (40 %, in admin 30 %), where they run behind the text: "Page not found" had 3.3:1 over one. The lowest over the light now: 5.8:1 for an orange link, 5.9:1 for
+  grey text, 6.6:1 for white, on 13 pages at six sizes.
+- **The receipt and "Page not found"** have 5 px less above their title, since the bar is 5 px higher. Else the receipt would scroll at 883x560.
+- **Parts rise in by CSS,** and `Main` ends it after 3 seconds, or when the user searches, filters, turns a page or sends a form. Coming Back to a page counts as opening it. The two-factor page and
+  "Page not found" have nothing to rise: there the title is part of the only thing on the page.
+- **Today's sections rise with their placeholder,** once, and not again when the rows arrive.
+- **The days count up once per page load,** the first time the page is opened by a link, and the bar fills with them.
+- **A table inside a fold** keeps a dark edge, since the fold's own lights up.
+- **The icons in the admin menu don't grow under the mouse,** as they do in the design's file: the prompt didn't ask for it.
+- **Heights at 1280x602:** My membership 974 px (975 before), Today 749 (752), Members 1630 (1633), Account 759 (760).

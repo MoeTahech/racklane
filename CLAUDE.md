@@ -218,8 +218,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     `updateTag(PUBLIC_OFFER_TAG)`.
   - `src/lib/memberships-ui/plan-builder.ts` (choices, monthly price, savings; `planGroups` and `lowestMonthPrice` are for My membership) and `src/lib/opening-hours.ts`
     (`openingStatus`, `openingHoursLines`) are pure and client-safe.
-  - `HeaderLook` (`src/components/layout/header-look.tsx`) renders a marker in the header only on `/`; `globals.css`
-    styles the header by it, so other pages keep their markup.
+  - Its header is its own bar over the photo: `HeaderLook`'s marker has `data-home` only on `/`, and `globals.css` styles it by that (the other pages' bar: see Layout).
   - Its light lanes, motion and pause button come from `src/components/lanes/` (next point).
   - `LandingGlow` wraps the panels and the plans; never give it `overflow-hidden`, which would stop the plan card from sticking on phones.
 - Light lanes (`src/components/lanes/`), on `/` and on the membership card (`CardLanes`); no other page has motion that runs by itself.
@@ -229,6 +228,15 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     Its speed is one number, `CARD_PACE`, in px a second at every size of the card; `createClock` turns it into the time a canvas draws.
   - Motion that replaces something still asks `useMotionAllowed()`: false before the script runs and with reduced motion, so the card keeps its still picture then. The pause button's place on the
     card is kept by CSS (`motion-safe:`), so nothing moves when it arrives.
+- Landing feel on the other pages (plan: "Landing feel" in `docs/plans/tighter-pages.md`). `/` and the pages with the athlete's photo have none of it: the
+  `plain-page:` variant and the same selector in `globals.css` leave them out.
+  - `PageGlow` (root layout): the still light behind the header and the title, `glow-*` tokens, weaker above the admin area (`above-admin:`). Its lines are `GlowLines`, shared with `LandingGlow`. After
+    a change, measure the contrast again; `glow-text`, `glow-link` and `glow-white` hold the lightest pixel behind a text.
+  - Parts rise in when a page opens: the children of `data-rises` (`PageParts`, `PageSections`, the member pages), by CSS alone, a later group from `--rise-from` on. `Main` settles the page (`openPage`,
+    `data-settled`) after 3 s, or at the first navigation or submitted form, so nothing rises after a search or an action. A section in its own `<Suspense>` is a `StreamedSection`, which rises once.
+  - `PointerEffects` (root layout) has one set of listeners for the mouse effects of every page, also the landing page's buttons: `hover-fill` (orange buttons), `lit-edge` (a panel's warm edge) and `data-tilts` (`PassCard`), at most one update a frame,
+    with a mouse only and not with reduced motion. New mouse effects go there.
+  - `useLinkVisit()` (`src/lib/link-visit.ts`) is true once per visit by a link, never for a page load: `LinkedSection` scrolls with it, `DaysCount` counts the days left up, once per page load.
 - Business logic goes in `src/lib/services/`; route handlers stay thin.
 - Audit rows: `audit(tx, entry)` from `src/lib/services/audit.ts`, always with the
   transaction of the change.
@@ -588,7 +596,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `StatusBadge` (+ `MembershipStatusBadge`, `InviteStatusBadge`; each status enum
   gets a typed tone/label map there; also `FreezeStatusBadge`, `PaymentStatusBadge`. Tones name a look, each with
   its decorative `StatusSign`: bright `ice`, `problem`, `waiting` ask for a look, grey `good`, `over`, `stopped`,
-  `refunded` are fine or over; `inRow` leaves only the green sign of Active in a stacked list, with the word for screen readers), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
+  `refunded` are fine or over; `inRow` leaves only the green sign of Active in a stacked list, with the word for screen readers, and `inRow="phone"` does so on phones in rows
+  that aren't a `DataTable`'s), `ConfirmDialog` (destructive or irreversible actions; posts its own hidden form to `action`, or
   submits an existing form via `form` (id); pass `finalFocus` when the action can remove its own
   trigger, and show row-action results above the list, not in the row. `fields(formId)` renders
   inputs in the dialog body; give each control `form={formId}` (the dialog is a portal).
@@ -653,18 +662,22 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   place of the first letter, then the rest of the parts (the second `text-primary`), all `aria-hidden`
   next to the whole name in `sr-only` text; the mark is a drawn R, so a test fails if `APP_NAME` starts
   with another letter. `LogoMark` is an inline SVG with the detailed dumbbell (`label` where no name
-  stands next to it); only the icon files in `src/app/` use the simpler one. `SiteHeader` (near-black bar; user
-  part behind `<Suspense>` via `getCurrentUser()`): from `md` a grid of wordmark, a centered pill
-  `<nav aria-label="Main">` (`MAIN_NAV`, active item a filled pill) and `AccountPill` (decorative
+  stands next to it); only the icon files in `src/app/` use the simpler one. `SiteHeader` (user
+  part behind `<Suspense>` via `getCurrentUser()`; its classes are the plain bar that prints, its look on screen is in `globals.css`): see-through at the
+  top of the page, filled after 8 px of scrolling, 740 px wide after 60 (`HeaderLook`'s marker, whose script also runs before React). It is sticky only with
+  the script and not in `short:` windows; `scroll-padding-top` keeps focused controls and linked sections clear of it. Above the admin area it scrolls away. Over
+  the athlete's photo it has no bar. From `md` it is a grid of wordmark, a centered pill
+  `<nav aria-label="Main">` (`MAIN_NAV`; the current link is white, never orange, and its fill slides from link to link: `HeaderNavLinks` with `useSlidingFill`, which
+  `SegmentedControl` uses too) and `AccountPill` (decorative
   `InitialsAvatar` + `shortName`, from `src/lib/display-name.ts`; Account is not in the center
   group). Signed out, `SignedOutLinks` shows "Sign in" and a filled "Join", each left out on its
   own page; it reads `usePathname`, so keep it in `<Suspense>`. `MobileNav` (Sheet below `md`):
   `SheetHeader` holds the account row (avatar, short name, "View account"), then one scroll area
   (`data-slot="mobile-nav-scroll"`, `py-1 scroll-py-1`) with the main `<nav>` and, for admins, the
   admin `<nav>` below a divider, then `SheetFooter` with Sign out; the account row and Sign out
-  stay pinned (decision 16). `AdminNav` (sidebar from `md`, a labelled list per group) and `AdminTabBar` (`admin-tab-bar.tsx`, below `md`: the
+  stay pinned (decision 16). `AdminNav` (a floating panel from `md`, 12 px from the window's top while scrolling, a labelled list per group) and `AdminTabBar` (`admin-tab-bar.tsx`, below `md`: the
   front desk's links, sticky at the bottom, not in `short:` windows) are rendered by `AdminArea` in `src/app/admin/admin-area.tsx`;
-  admin pages render their own `Main`. The sidebar is 190 px, or 60 px of icons with tooltips (`ui/tooltip.tsx`, for the eye only: the links keep their names)
+  admin pages render their own `Main`. The panel is 190 px wide, or 60 px of icons with tooltips (`ui/tooltip.tsx`, for the eye only: the links keep their names)
   once its "Full menu" button shrinks it. The choice is in the cookie `fitgate-admin-menu` (`admin-menu.ts`; `full` or `icons`, anything else is no choice), which
   `AdminArea` reads, so a reload doesn't jump; without one it is shrunk below 1000 px by CSS alone (the `menu-icons:` variant, the same width as `MENU_WIDE_QUERY`). The admin area is up to 1366 px wide (`max-w-admin`); its `data-admin-area` widens the header
   through `globals.css`, which also keeps focused controls above the bottom bar (`scroll-padding-bottom`). `NavLinks` reads `usePathname`, which suspends under
@@ -706,7 +719,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
     id), so on click `SkipLink` focuses the first visible one (`firstVisible`: `checkVisibility`,
     else `offsetParent`); without script its `href="#main-content"` still works.
   - Reduced motion: one `prefers-reduced-motion: reduce` block in `globals.css` shortens all
-    animations and transitions; new motion needs no per-component handling.
+    animations and transitions; new motion needs no per-component handling, except an animation with a delay, which it doesn't shorten:
+    that goes inside `prefers-reduced-motion: no-preference`.
   - Print: every page prints black on white through the tokens' `@media print` block, which also turns the plain header white and its logo dark (not on `/` and
     the photo pages). Admin pages print only the logo of the header and no controls: `Button`, `SearchForm`, selects, `Pagination`'s links and the filters that aren't chosen are
     `print:hidden`; the chosen filter stays as text, and the search, selects and dates print through `PrintOnly`. A new admin control or filter does the same. A `DataTable` row is
@@ -726,7 +740,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   - Dev only: in `next dev`, an email typed just as an auth page loads can be cleared, because React
     Strict Mode remounts `ResetWhenHidden`'s children once. Production keeps the value; no fix.
   - Stale `.next`: after token or class changes `next dev` can keep serving old CSS. Stop the dev
-    server, delete `.next` (`Remove-Item -Recurse -Force .next`), and start it again.
+    server, delete `.next` (`Remove-Item -Recurse -Force .next`), and start it again. `next build` can do the same right after an edit of `globals.css`;
+    editing the file once more helps too.
 - With `cacheComponents`, a route the user leaves stays mounted in a hidden `<Activity>` (up to
   3 routes) and comes back with its React state and DOM input values. The auth forms (signed-out)
   and the invite accept forms (signed-in, matching email) are rendered inside `<ResetWhenHidden>`
