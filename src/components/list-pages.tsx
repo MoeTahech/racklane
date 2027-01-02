@@ -12,8 +12,8 @@ type ListPagesProps = {
 };
 
 /**
- * Where a long list is and the arrows to its other pages, for `PageHeader`'s `pages`: "1 to 25 of 42". Nothing for a single
- * page. The list's `Pagination` stays at its end.
+ * Where a long list is and the arrows to its other pages, for the `pages` of `PageHeader` and `SectionHeader`: "1 to 25 of
+ * 42". Nothing for a single page. The list's `Pagination` stays at its end.
  */
 export function ListPages({ page, pageCount, pageSize, total, hrefFor }: ListPagesProps) {
   const range = pageRange(page, total, pageSize);

@@ -1,6 +1,7 @@
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { HighlightedText } from "@/components/highlighted-text";
+import { ListPages } from "@/components/list-pages";
 import { NoMatches } from "@/components/no-matches";
 import { SectionHeader } from "@/components/page-header";
 import { PageSections } from "@/components/page-parts";
@@ -15,7 +16,7 @@ import { countText, foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay } from "@/lib/memberships-ui/display";
 import { parseListPage } from "@/lib/services/memberships/queries";
-import { listTrainerInvites, type TrainerInviteListItem } from "@/lib/services/trainer-invites";
+import { listTrainerInvites, TRAINER_INVITES_PAGE_SIZE, type TrainerInviteListItem } from "@/lib/services/trainer-invites";
 import { listTrainers, parseListSearch } from "@/lib/services/users";
 import { formatLocal } from "@/lib/time";
 import { InviteActions, InviteActionsProvider, InviteResults } from "./invite-forms";
@@ -98,9 +99,21 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
         )}
       </section>
 
-      <section id={INVITES_ID}>
+      <section id={INVITES_ID} className="scroll-mt-2">
         <InviteActionsProvider address={address}>
-          <SectionHeader title="Invites" count={waiting > 0 ? `${waiting} waiting` : undefined} />
+          <SectionHeader
+            title="Invites"
+            count={waiting > 0 ? `${waiting} waiting` : undefined}
+            pages={
+              <ListPages
+                page={page}
+                pageCount={pageCount}
+                pageSize={TRAINER_INVITES_PAGE_SIZE}
+                total={total}
+                hrefFor={(target) => trainersHref(query, target)}
+              />
+            }
+          />
           <InviteResults />
           {query && total === 0 ? (
             <NoMatches before="No invites match" query={query} link={everyone} />

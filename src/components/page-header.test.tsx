@@ -91,6 +91,15 @@ describe("SectionHeader", () => {
     expect(classesOf(find(heading, byTag("span")))).toEqual(expect.arrayContaining(["font-sans", "normal-case"]));
   });
 
+  it("has room for a page switch from md up, outside the heading, and none on phones and paper", () => {
+    const root = renderMarkup(<SectionHeader title="Invites" count="2 waiting" pages={<p>1 to 10 of 12</p>} />);
+    const pages = find(root, byAttr("data-slot", "header-pages"))!;
+    expect(textOf(pages)).toBe("1 to 10 of 12");
+    expect(classesOf(pages)).toEqual(expect.arrayContaining(["hidden", "md:block", "print:hidden"]));
+    expect(textOf(find(root, byTag("h2"))!)).toBe("Invites 2 waiting");
+    expect(find(renderMarkup(<SectionHeader title="Invites" />), byAttr("data-slot", "header-pages"))).toBeUndefined();
+  });
+
   it("shows the count as a grey chip, and in orange when it waits for the admin", () => {
     const chip = (waiting?: boolean) =>
       classesOf(find(renderMarkup(<SectionHeader title="Freeze requests" count="2 waiting" waiting={waiting} />), byAttr("data-slot", "count-chip")));

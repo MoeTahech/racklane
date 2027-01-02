@@ -25,6 +25,16 @@ type PageHeaderProps = HeaderProps & {
   pages?: ReactNode;
 };
 
+/** The place of a `ListPages` at the end of a title's row. */
+function HeaderPages({ children }: { children: ReactNode }) {
+  return (
+    // The negative margin takes the 44 px arrows of a touch screen out of the row's height.
+    <div data-slot="header-pages" className="-my-1 hidden shrink-0 self-center md:block print:hidden">
+      {children}
+    </div>
+  );
+}
+
 /** The page's `<h1>`, with optional eyebrow, note, description, actions and page switch. */
 export function PageHeader({ title, back, person = false, eyebrow, note, description, actions, pages }: PageHeaderProps) {
   const heading = (
@@ -70,12 +80,7 @@ export function PageHeader({ title, back, person = false, eyebrow, note, descrip
           heading
         )}
         {actions ? <div className={cn("flex shrink-0 flex-wrap gap-2", person && "max-sm:*:flex-1")}>{actions}</div> : null}
-        {pages ? (
-          // The negative margin takes the 44 px arrows of a touch screen out of the row's height.
-          <div data-slot="header-pages" className="-my-1 hidden shrink-0 self-center md:block print:hidden">
-            {pages}
-          </div>
-        ) : null}
+        {pages ? <HeaderPages>{pages}</HeaderPages> : null}
       </div>
     </>
   );
@@ -86,12 +91,19 @@ type SectionHeaderProps = HeaderProps & {
   count?: string;
   /** The count is of things that wait for the admin, so its chip is orange: "2 waiting". */
   waiting?: boolean;
+  /** The section's list has pages: its `ListPages`, shown as in `PageHeader`. Pass it for a single page too, so the row keeps its height. */
+  pages?: ReactNode;
 };
 
 /** A section `<h2>` within a page. */
-export function SectionHeader({ title, description, actions, count, waiting }: SectionHeaderProps) {
+export function SectionHeader({ title, description, actions, count, waiting, pages }: SectionHeaderProps) {
   return (
-    <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between compact:mb-2">
+    <div
+      className={cn(
+        "mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between compact:mb-2",
+        pages && "md:min-h-9 md:items-center",
+      )}
+    >
       <div className="min-w-0">
         <h2 className="display-heading text-2xl wrap-anywhere text-foreground compact:text-[1.375rem]">
           {title}
@@ -105,6 +117,7 @@ export function SectionHeader({ title, description, actions, count, waiting }: S
         {description ? <p className="mt-1.5 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
+      {pages ? <HeaderPages>{pages}</HeaderPages> : null}
     </div>
   );
 }

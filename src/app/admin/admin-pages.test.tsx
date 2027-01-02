@@ -865,22 +865,34 @@ describe("admin trainers", () => {
     const visit = async (searchParams: Record<string, string> = {}) => {
       const root = renderMarkup(await trainers(searchParams));
       const nav = find(root, byAttr("aria-label", "Pagination"));
+      const section = find(root, byAttr("id", "trainer-invites"))!;
+      const top = find(find(section, byAttr("data-slot", "header-pages"))!, byAttr("aria-label", "Pagination, top of the list"));
       return {
         root,
         rows: findAll(find(root, byAttr("aria-label", "Trainer invites"))!, byAttr("role", "row")).length - 1,
         links: nav && findAll(nav, byTag("a")).map((link) => [textOf(link), link.attrs.href]),
+        // The arrows don't scroll, so their addresses don't point at the section.
+        arrows: top && [textOf(find(top, byTag("p"))!), ...findAll(top, byTag("a")).map((link) => [link.attrs["aria-label"], link.attrs.href])],
       };
     };
 
     await send(0, 10);
-    expect(await visit()).toMatchObject({ rows: 10, links: undefined });
+    expect(await visit()).toMatchObject({ rows: 10, links: undefined, arrows: undefined });
     await send(10, 11);
     const first = await visit();
-    expect(first).toMatchObject({ rows: 10, links: [["Next", "/admin/trainers?invites=2#trainer-invites"]] });
+    expect(first).toMatchObject({
+      rows: 10,
+      links: [["Next", "/admin/trainers?invites=2#trainer-invites"]],
+      arrows: ["1 to 10 of 11", ["Next page", "/admin/trainers?invites=2"]],
+    });
     expect(find(first.root, byAttr("id", "trainer-invites"))?.tag).toBe("section");
 
     const second = await visit({ q: "COACH", invites: "2" });
-    expect(second).toMatchObject({ rows: 1, links: [["Previous", "/admin/trainers?q=COACH#trainer-invites"]] });
+    expect(second).toMatchObject({
+      rows: 1,
+      links: [["Previous", "/admin/trainers?q=COACH#trainer-invites"]],
+      arrows: ["11 of 11", ["Previous page", "/admin/trainers?q=COACH"]],
+    });
     // Counted over all pages, and the search itself doesn't send the page along.
     expect(textOf(second.root)).toContain("Invites 11 waiting");
     expect(hiddenInputs(second.root)).toEqual([]);

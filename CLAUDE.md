@@ -371,6 +371,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   email's advisory lock (`lockInviteEmail`), then invite rows. Code that has only an invite id reads
   the email without a lock first and checks the status again under both locks. `listTrainerInvites({ q, page })` gives a page of 10, newest first
   (`?invites=2` on `/admin/trainers`; past the end it is the last page), with the total and how many wait counted in the database; the team above has no pages.
+  The links under the list end in `#trainer-invites`, so the "Invites" title comes into view and not the team; the arrows beside that title don't scroll, so theirs don't.
 - `src/lib/memberships-ui/` (client-safe): `labels.ts` (incl. `FREEZE_CATEGORY_LABELS`); `display.ts`
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show
@@ -597,7 +598,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
   nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`,
-  `Pagination` (Previous and Next at a list's end) with `ListPages` ("1 to 25 of 42" and two arrows at the end of the title's row, from `md` up: `PageHeader`'s `pages`; the client part `PageSwitch` keeps the focus), `EmptyState` (`headingLevel`
+  `Pagination` (Previous and Next at a list's end) with `ListPages` ("1 to 25 of 42" and two arrows at the end of the title's row, from `md` up and not on paper: the `pages` of `PageHeader`, or of `SectionHeader` for a list that is one section, like the trainer invites; the client part `PageSwitch` keeps the focus), `EmptyState` (`headingLevel`
   makes its title a heading when it stands in for a section, e.g. level 2 on the membership page),
   `CountBadge` (a count after a link's label: nothing at 0, "99+" above 99, an `aria-hidden` inverse
   chip `bg-foreground text-background` plus sr-only ", {description}", inverted in a current nav
