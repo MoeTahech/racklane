@@ -83,6 +83,15 @@ describe("MembershipStatusBadge", () => {
     expect(word("ACTIVE", false)).toBeUndefined();
     for (const status of Object.values(MembershipStatus).filter((name) => name !== "ACTIVE")) expect(word(status)).toBeUndefined();
   });
+
+  it("does the same on a phone in rows that aren't a table's", () => {
+    const word = (status: MembershipStatus) =>
+      find(renderMarkup(<MembershipStatusBadge status={status} inRow="phone" />), (element) =>
+        classesOf(element).includes("not-print:max-md:sr-only"),
+      );
+    expect(textOf(word("ACTIVE")!)).toBe("Active");
+    for (const status of Object.values(MembershipStatus).filter((name) => name !== "ACTIVE")) expect(word(status)).toBeUndefined();
+  });
 });
 
 describe("InviteStatusBadge", () => {

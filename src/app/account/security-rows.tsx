@@ -19,7 +19,11 @@ export function SecurityRows({ user, emailConfirmed }: SecurityRowsProps) {
       <LinkRow
         icon={LockIcon}
         title="Password"
-        detail="We email you a link to choose a new one"
+        detail={
+          <>
+            We email you a link<span className="max-md:hidden"> to choose a new one</span>
+          </>
+        }
         end={
           <Link href="/forgot-password" className={buttonVariants({ variant: "secondary", size: "sm" })}>
             Reset password

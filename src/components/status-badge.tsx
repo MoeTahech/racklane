@@ -8,18 +8,29 @@ export type { StatusTone };
 
 type StatusDisplay = { tone: StatusTone; label: string };
 
+/** Where a label is only its sign: in a `DataTable` while it is stacked, or anywhere on a phone. */
+const SIGN_ONLY = {
+  stacked: {
+    badge: "relative not-print:@max-2xl/data-table:w-6.5 not-print:@max-2xl/data-table:rounded-full not-print:@max-2xl/data-table:p-0",
+    word: "not-print:@max-2xl/data-table:sr-only",
+  },
+  phone: {
+    badge: "relative not-print:max-md:w-6.5 not-print:max-md:rounded-full not-print:max-md:p-0",
+    word: "not-print:max-md:sr-only",
+  },
+};
+
+type SignOnly = keyof typeof SIGN_ONLY;
+
 /**
  * Status label: a sign and always a word, so neither the color nor the sign is the only signal. `signOnly` leaves the word
- * to screen readers in a `DataTable` that is stacked on a phone; the sign has its own shape, and paper keeps the word.
+ * to screen readers where a list has little room; the sign has its own shape, and paper keeps the word.
  */
-export function StatusBadge({ tone, signOnly = false, children }: { tone: StatusTone; signOnly?: boolean; children: ReactNode }) {
+export function StatusBadge({ tone, signOnly, children }: { tone: StatusTone; signOnly?: SignOnly; children: ReactNode }) {
   return (
-    <Badge
-      variant={`status-${tone}`}
-      className={cn(signOnly && "relative not-print:@max-2xl/data-table:w-6.5 not-print:@max-2xl/data-table:rounded-full not-print:@max-2xl/data-table:p-0")}
-    >
+    <Badge variant={`status-${tone}`} className={cn(signOnly && SIGN_ONLY[signOnly].badge)}>
       <StatusSign tone={tone} />
-      {signOnly ? <span className="not-print:@max-2xl/data-table:sr-only">{children}</span> : children}
+      {signOnly ? <span className={SIGN_ONLY[signOnly].word}>{children}</span> : children}
     </Badge>
   );
 }
@@ -42,11 +53,15 @@ export function membershipStatusLabel(status: MembershipStatus): string {
   return MEMBERSHIP_STATUS[status].label;
 }
 
-/** `inRow`: in a list, where "Active" is the usual case and only its sign shows on a phone. Every other status keeps its word. */
-export function MembershipStatusBadge({ status, inRow = false }: { status: ShownMembershipStatus; inRow?: boolean }) {
+/**
+ * `inRow`: in a list, where "Active" is the usual case and only its sign shows on a phone. Every other status keeps its word.
+ * `phone` is for rows that aren't a `DataTable`'s.
+ */
+export function MembershipStatusBadge({ status, inRow = false }: { status: ShownMembershipStatus; inRow?: boolean | "phone" }) {
   const { tone, label } = MEMBERSHIP_STATUS[status];
+  const place = inRow === "phone" ? "phone" : "stacked";
   return (
-    <StatusBadge tone={tone} signOnly={inRow && status === "ACTIVE"}>
+    <StatusBadge tone={tone} signOnly={inRow && status === "ACTIVE" ? place : undefined}>
       {label}
     </StatusBadge>
   );

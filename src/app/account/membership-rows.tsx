@@ -32,7 +32,7 @@ export function MembershipRows({ view: { current: running, payments, timeZone },
             title={membership.plan.name}
             detail={membershipLineText(membership, timeZone, now)}
             href={MEMBERSHIP_PATH}
-            end={<MembershipStatusBadge status={isUsedUp(membership) ? "USED_UP" : membership.status} />}
+            end={<MembershipStatusBadge status={isUsedUp(membership) ? "USED_UP" : membership.status} inRow="phone" />}
           />
         ))
       )}

@@ -21,6 +21,11 @@ describe("SecurityRows", () => {
     expect(filled(root)).toEqual([]);
   });
 
+  it("says less about the password on a phone", () => {
+    const rest = find(render("MEMBER"), (el) => classesOf(el).includes("max-md:hidden"));
+    expect(textOf(rest!)).toBe(" to choose a new one");
+  });
+
   it("says when the email isn't confirmed", () => {
     expect(textOf(findAll(render("MEMBER", false, false), byTag("li"))[0])).toBe("Emailpat@example.testNot confirmed");
   });

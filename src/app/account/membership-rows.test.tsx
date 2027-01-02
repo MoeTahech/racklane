@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MyMembership, MyPayment, PlanSummary } from "@/lib/services/memberships/queries";
-import { byAttr, byTag, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
+import { byAttr, byTag, classesOf, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
 import { MembershipRows } from "./membership-rows";
 
 const TZ = "Asia/Beirut";
@@ -101,6 +101,14 @@ describe("MembershipRows", () => {
       { text: "Premium30 days left, ends 26 Dec 2026Active", links: [["Premium", "/account/membership"]] },
       { text: "Class Pack8 of 10 credits left, ends 3 Dec 2026Active", links: [["Class Pack", "/account/membership"]] },
     ]);
+  });
+
+  it("shows only the sign of Active on a phone, with the word for screen readers", () => {
+    const view = { current: [membership("m1")], payments: [], timeZone: TZ };
+    const words = findAll(renderMarkup(<MembershipRows view={view} now={NOW} />), (element) =>
+      classesOf(element).includes("not-print:max-md:sr-only"),
+    );
+    expect(words.map(textOf)).toEqual(["Active"]);
   });
 
   it("calls a pack without credits used up", () => {
