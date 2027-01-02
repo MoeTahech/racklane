@@ -187,7 +187,7 @@ describe.each([
     render: () => MembershipsList({ searchParams: Promise.resolve({ q: "gina", status: "ended", source: "MANUAL", page: "3" }) }),
     next: "/admin/memberships?q=gina&status=ended&source=MANUAL&page=3",
   },
-  { name: "trainers", render: () => trainers({ q: "gina" }), next: "/admin/trainers?q=gina" },
+  { name: "trainers", render: () => trainers({ q: "gina", invites: "2" }), next: "/admin/trainers?q=gina&invites=2" },
   { name: "today, search", render: () => findMember({ q: "gina", freezes: "all" }), next: "/admin/today?q=gina&freezes=all" },
   {
     name: "users",
@@ -846,6 +846,46 @@ describe("admin trainers", () => {
     expect(noMatchesOf(team)).toEqual([["No invites match “theo”.Show everyone", "/admin/trainers"]]);
     const invites = renderMarkup(await trainers({ q: "tamer" }));
     expect(noMatchesOf(invites)).toEqual([["No trainers match “tamer”.Show everyone", "/admin/trainers"]]);
+  });
+
+  it("has pages of 10 invites, whose links keep the search and lead back to the invites", async () => {
+    const admin = await createUser({ role: "ADMIN", name: "Ada Admin" });
+    session.user = sessionUser(admin);
+    await createUser({ role: "TRAINER", name: "Tara Trainer", email: "tara@example.test" });
+    const send = (from: number, to: number) =>
+      db.trainerInvite.createMany({
+        data: Array.from({ length: to - from }, (_, i) => ({
+          email: `coach${from + i}@example.test`,
+          tokenHash: `hash-${from + i}`,
+          invitedById: admin.id,
+          createdAt: new Date(Date.now() - 60_000 + (from + i) * 1000),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        })),
+      });
+    const visit = async (searchParams: Record<string, string> = {}) => {
+      const root = renderMarkup(await trainers(searchParams));
+      const nav = find(root, byAttr("aria-label", "Pagination"));
+      return {
+        root,
+        rows: findAll(find(root, byAttr("aria-label", "Trainer invites"))!, byAttr("role", "row")).length - 1,
+        links: nav && findAll(nav, byTag("a")).map((link) => [textOf(link), link.attrs.href]),
+      };
+    };
+
+    await send(0, 10);
+    expect(await visit()).toMatchObject({ rows: 10, links: undefined });
+    await send(10, 11);
+    const first = await visit();
+    expect(first).toMatchObject({ rows: 10, links: [["Next", "/admin/trainers?invites=2#trainer-invites"]] });
+    expect(find(first.root, byAttr("id", "trainer-invites"))?.tag).toBe("section");
+
+    const second = await visit({ q: "COACH", invites: "2" });
+    expect(second).toMatchObject({ rows: 1, links: [["Previous", "/admin/trainers?q=COACH#trainer-invites"]] });
+    // Counted over all pages, and the search itself doesn't send the page along.
+    expect(textOf(second.root)).toContain("Invites 11 waiting");
+    expect(hiddenInputs(second.root)).toEqual([]);
+    // The team stays one list, whatever page the invites are on.
+    expect(textOf(find((await visit({ invites: "2" })).root, byAttr("aria-label", "Team"))!)).toContain("Tara Trainer");
   });
 
   it("links to the Users page with a plain URL for role changes", async () => {

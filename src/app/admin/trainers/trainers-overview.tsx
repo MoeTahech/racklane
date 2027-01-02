@@ -4,6 +4,7 @@ import { HighlightedText } from "@/components/highlighted-text";
 import { NoMatches } from "@/components/no-matches";
 import { SectionHeader } from "@/components/page-header";
 import { PageSections } from "@/components/page-parts";
+import { Pagination } from "@/components/pagination";
 import { PersonCell } from "@/components/person-cell";
 import { SearchForm } from "@/components/search-form";
 import { InviteStatusBadge } from "@/components/status-badge";
@@ -13,6 +14,7 @@ import { db } from "@/lib/db";
 import { countText, foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay } from "@/lib/memberships-ui/display";
+import { parseListPage } from "@/lib/services/memberships/queries";
 import { listTrainerInvites, type TrainerInviteListItem } from "@/lib/services/trainer-invites";
 import { listTrainers, parseListSearch } from "@/lib/services/users";
 import { formatLocal } from "@/lib/time";
@@ -33,20 +35,26 @@ function inviteStanding({ status, expiresAt, acceptedAt, revokedAt }: TrainerInv
 }
 
 const PATH = "/admin/trainers";
+const INVITES_ID = "trainer-invites";
+
+/** This page's address with its search, on the given page of the invites. */
+function trainersHref(q: string | undefined, invitesPage: number): string {
+  return listHref(PATH, { q, invites: invitesPage > 1 ? String(invitesPage) : null });
+}
 
 /** The trainers and the invites, or those a search finds: trainers by name or email, invites by the email they went to. */
 export async function TrainersOverview({ searchParams }: { searchParams: PageProps<"/admin/trainers">["searchParams"] }) {
-  const { q } = singleParams(await searchParams, ["q"]);
-  const address = listHref(PATH, { q });
+  const raw = await searchParams;
+  const { q } = singleParams(raw, ["q"]);
+  const address = trainersHref(q, parseListPage(raw.invites));
   await requirePageUser(address, "ADMIN");
   const query = parseListSearch(q);
-  const [trainers, invites, settings] = await Promise.all([
+  const [trainers, { invites, total, waiting, page, pageCount }, settings] = await Promise.all([
     listTrainers({ q }),
-    listTrainerInvites({ q }),
+    listTrainerInvites({ q, page: raw.invites }),
     db.gymSettings.findUnique({ where: { id: 1 }, select: { timeZone: true } }),
   ]);
   const timeZone = settings?.timeZone ?? "Asia/Beirut";
-  const waiting = invites.filter((invite) => invite.status === "PENDING").length;
   const everyone = { href: PATH, label: "Show everyone" };
 
   return (
@@ -55,7 +63,7 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
         label="Search trainers and invites"
         path={PATH}
         query={query}
-        found={`${foundText(trainers.length, "trainer", "trainers")}, ${foundText(invites.length, "invite", "invites").toLowerCase()}`}
+        found={`${foundText(trainers.length, "trainer", "trainers")}, ${foundText(total, "invite", "invites").toLowerCase()}`}
       />
       <section>
         <SectionHeader
@@ -90,13 +98,13 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
         )}
       </section>
 
-      <section>
+      <section id={INVITES_ID}>
         <InviteActionsProvider address={address}>
           <SectionHeader title="Invites" count={waiting > 0 ? `${waiting} waiting` : undefined} />
           <InviteResults />
-          {query && invites.length === 0 ? (
+          {query && total === 0 ? (
             <NoMatches before="No invites match" query={query} link={everyone} />
-          ) : invites.length === 0 ? (
+          ) : total === 0 ? (
             <EmptyState title="No invites yet" description="Invites you send appear here." />
           ) : (
             <DataTable
@@ -139,6 +147,11 @@ export async function TrainersOverview({ searchParams }: { searchParams: PagePro
               ]}
             />
           )}
+          {pageCount > 1 ? (
+            <div className="mt-3">
+              <Pagination page={page} pageCount={pageCount} hrefFor={(target) => `${trainersHref(query, target)}#${INVITES_ID}`} />
+            </div>
+          ) : null}
         </InviteActionsProvider>
       </section>
     </PageSections>

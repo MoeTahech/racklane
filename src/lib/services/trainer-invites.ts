@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { sendEmail, trainerInviteEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { audit } from "@/lib/services/audit";
+import { parseListPage } from "@/lib/services/memberships/queries";
 import { parseListSearch } from "@/lib/services/users";
 import type { InviteStatus, Prisma } from "@/generated/prisma/client";
 
@@ -270,15 +271,35 @@ export type TrainerInviteListItem = {
   invitedByName: string;
 };
 
-/** The latest 100 invites, or the latest 100 whose email contains `q`. */
-export async function listTrainerInvites({ q }: { q?: unknown } = {}): Promise<TrainerInviteListItem[]> {
+export const TRAINER_INVITES_PAGE_SIZE = 10;
+
+export type TrainerInviteList = {
+  /** Those of the page, newest first. */
+  invites: TrainerInviteListItem[];
+  /** How many there are on all pages, and how many of them are waiting. */
+  total: number;
+  waiting: number;
+  /** The page shown: the last one for a page past the end. */
+  page: number;
+  pageCount: number;
+};
+
+/** A page of the invites, or of those whose email contains `q`. */
+export async function listTrainerInvites({ q, page: asked }: { q?: unknown; page?: unknown } = {}): Promise<TrainerInviteList> {
   await requireRole("ADMIN");
   const query = parseListSearch(q);
+  const where: Prisma.TrainerInviteWhereInput = query ? { email: { contains: query.toLowerCase() } } : {};
   await db.$transaction((tx) => expirePending(tx));
-  const invites = await db.trainerInvite.findMany({
-    where: query ? { email: { contains: query.toLowerCase() } } : {},
+  const counts = await db.trainerInvite.groupBy({ by: ["status"], where, _count: { _all: true } });
+  const total = counts.reduce((sum, { _count }) => sum + _count._all, 0);
+  const waiting = counts.find(({ status }) => status === "PENDING")?._count._all ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / TRAINER_INVITES_PAGE_SIZE));
+  const page = Math.min(parseListPage(asked), pageCount);
+  const rows = await db.trainerInvite.findMany({
+    where,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 100,
+    skip: (page - 1) * TRAINER_INVITES_PAGE_SIZE,
+    take: TRAINER_INVITES_PAGE_SIZE,
     select: {
       id: true,
       email: true,
@@ -290,7 +311,8 @@ export async function listTrainerInvites({ q }: { q?: unknown } = {}): Promise<T
       invitedBy: { select: { name: true } },
     },
   });
-  return invites.map(({ invitedBy, ...invite }) => ({ ...invite, invitedByName: invitedBy.name }));
+  const invites = rows.map(({ invitedBy, ...invite }) => ({ ...invite, invitedByName: invitedBy.name }));
+  return { invites, total, waiting, page, pageCount };
 }
 
 export function trainerInviteUrl(token: string): string {

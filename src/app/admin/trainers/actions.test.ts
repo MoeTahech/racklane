@@ -144,7 +144,7 @@ describe("listTrainerInvites", () => {
     await invite("maya@example.test");
     await invite("omar@example.test");
 
-    const emails = async (q: unknown) => (await listTrainerInvites({ q })).map((row) => row.email);
+    const emails = async (q: unknown) => (await listTrainerInvites({ q })).invites.map((row) => row.email);
     expect(await emails(" MAYA@ ")).toEqual(["maya@example.test"]);
     // Not by who sent it: the search is for the person invited.
     expect(await emails("coach")).toEqual([]);
@@ -154,7 +154,54 @@ describe("listTrainerInvites", () => {
   it("lists the invites for an admin", async () => {
     const { inviteId } = await pendingInvite();
     await signIn({ role: "ADMIN" });
-    expect((await listTrainerInvites()).map(({ id }) => id)).toEqual([inviteId]);
+    expect(await listTrainerInvites()).toMatchObject({ invites: [{ id: inviteId }], total: 1, waiting: 1, page: 1, pageCount: 1 });
+  });
+
+  /** `count` invites, `coach0` the oldest, of which every second one was withdrawn. */
+  async function invites(count: number) {
+    const sender = await signIn({ role: "ADMIN" });
+    const start = Date.now() - 60_000;
+    await db.trainerInvite.createMany({
+      data: Array.from({ length: count }, (_, i) => ({
+        email: `coach${i}@example.test`,
+        tokenHash: `hash-${i}`,
+        invitedById: sender.id,
+        ...(i % 2 ? { status: "REVOKED" as const, revokedAt: new Date(), revokedById: sender.id } : {}),
+        createdAt: new Date(start + i * 1000),
+        expiresAt: new Date(start + 24 * 60 * 60 * 1000),
+      })),
+    });
+  }
+
+  it("has 10 on one page, and the 11th on a second one", async () => {
+    await invites(10);
+    const ten = await listTrainerInvites();
+    expect([ten.invites.length, ten.page, ten.pageCount]).toEqual([10, 1, 1]);
+
+    await resetDatabase();
+    await invites(11);
+    const first = await listTrainerInvites();
+    expect(first.invites.map((row) => row.email)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((i) => `coach${i}@example.test`));
+    const second = await listTrainerInvites({ page: "2" });
+    expect(second.invites.map((row) => row.email)).toEqual(["coach0@example.test"]);
+    expect([second.page, second.pageCount]).toEqual([2, 2]);
+  });
+
+  it("reaches the oldest of more than 100, and counts them all on every page", async () => {
+    await invites(125);
+    for (const [page, length] of [["1", 10], ["13", 5]] as const) {
+      const list = await listTrainerInvites({ page });
+      expect([list.invites.length, list.total, list.waiting, list.pageCount]).toEqual([length, 125, 63, 13]);
+    }
+    expect((await listTrainerInvites({ page: "13" })).invites.at(-1)?.email).toBe("coach0@example.test");
+    // 1, 10 to 19 and 100 to 124, of which the even ones wait.
+    expect(await listTrainerInvites({ q: "coach1", page: "4" })).toMatchObject({ total: 36, waiting: 18, page: 4, pageCount: 4 });
+  });
+
+  it("shows the last page for one past the end, and the first for anything that is no page", async () => {
+    await invites(11);
+    expect((await listTrainerInvites({ page: "9" })).page).toBe(2);
+    for (const page of [undefined, "", "0", "-1", "1.5", "x", ["2", "3"]]) expect((await listTrainerInvites({ page })).page, String(page)).toBe(1);
   });
 
   it.each([

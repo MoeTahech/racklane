@@ -369,7 +369,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   (`revokeInvitesOnRoleChange`, audit reason `role_changed`).
 - Trainer invites (`src/lib/services/trainer-invites.ts`): the lock order is user rows, then the
   email's advisory lock (`lockInviteEmail`), then invite rows. Code that has only an invite id reads
-  the email without a lock first and checks the status again under both locks.
+  the email without a lock first and checks the status again under both locks. `listTrainerInvites({ q, page })` gives a page of 10, newest first
+  (`?invites=2` on `/admin/trainers`; past the end it is the last page), with the total and how many wait counted in the database; the team above has no pages.
 - `src/lib/memberships-ui/` (client-safe): `labels.ts` (incl. `FREEZE_CATEGORY_LABELS`); `display.ts`
   (period, freeze and correction text, record-payment notice; show a period end only through
   `formatPeriodEnd`/`formatPeriodEndDay`, never `formatDay(end)`, since a midnight end would show
@@ -643,7 +644,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `listHref` (`src/lib/list-href.ts`), which leaves out empty values and page 1. `SearchForm` is a GET form without a button that searches while typing, 250 ms after the
   last key, with `router.replace`. **Typing is never interrupted:** the field is uncontrolled and owns its text, so never give it a `value` or a `key` that follows the
   address, and keep it at one place in the tree whatever the list shows. The rules are in `LiveSearch` (`src/lib/forms/live-search.ts`, no DOM, tested with fake timers):
-  another navigation or form drops a waiting search, and the next one builds on its address. A word still being composed is searched too (Android
+  another navigation or form drops a waiting search, and the next one builds on its address, without `page` and `invites`: a list whose page has another name adds
+  it in `parseAddress`, or a search would start on that page. A word still being composed is searched too (Android
   composes every word), but nothing writes into the field before it is finished, and Enter then only ends it. A list a search found nothing in shows `NoMatches` (the
   sentence and one link); `HighlightedText` marks the matching letters with `<mark>`. Tests that render a `SearchForm` need `withTestRouter`. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
   `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; `wide` is a 480 px dialog; known gap:

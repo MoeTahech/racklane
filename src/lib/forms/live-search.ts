@@ -15,8 +15,9 @@ type ListAddress = { path: string; text: string; keep: Record<string, string> };
 function parseAddress(address: string): ListAddress {
   const url = new URL(address, "http://localhost");
   const { q = "", ...keep } = Object.fromEntries(url.searchParams);
-  // A new search starts at page 1.
+  // A new search starts at page 1, also of the trainer invites, whose page has its own name.
   delete keep.page;
+  delete keep.invites;
   return { path: url.pathname, text: q.trim(), keep };
 }
 

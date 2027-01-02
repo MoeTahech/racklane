@@ -45,6 +45,17 @@ describe("LiveSearch, typing", () => {
     expect(went).toHaveLength(1);
   });
 
+  it("starts at page 1 of the trainer invites too, also after going to another page of them", () => {
+    const { live, went, wait } = searchAt(`${PATH}?invites=2`);
+    live.typed("may");
+    wait();
+    expect(went).toEqual([`${PATH}?q=may`]);
+    live.navigating(`${PATH}?q=may&invites=3#trainer-invites`);
+    live.typed("maya");
+    wait();
+    expect(went.at(-1)).toBe(`${PATH}?q=maya`);
+  });
+
   it("never touches the field for its own answers, however late they are", () => {
     const { live, went, shown, wait } = searchAt(PATH);
     live.typed("may");
