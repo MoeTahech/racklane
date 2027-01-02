@@ -126,9 +126,9 @@ function FormDialogShell({
         <SheetContent
           finalFocus={finalFocus}
           showCloseButton={false}
-          className="scroll-py-6 gap-6 overflow-y-auto overscroll-contain p-5 outline-none *:shrink-0 data-[side=right]:w-full sm:p-8 data-[side=right]:sm:max-w-120"
+          className="scroll-py-6 gap-4 overflow-y-auto overscroll-contain px-(--form-x) pt-5 pb-(--form-bottom) outline-none [--form-bottom:--spacing(5)] [--form-x:--spacing(5)] data-[side=right]:w-full sm:pt-5.5 sm:[--form-x:--spacing(7)] data-[side=right]:sm:max-w-120"
         >
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex shrink-0 items-start justify-between gap-4">
             <div className="min-w-0">
               <SheetTitle className="display-heading text-3xl wrap-anywhere">{title}</SheetTitle>
               {description ? <SheetDescription className="mt-1 text-[0.9375rem] wrap-anywhere">{description}</SheetDescription> : null}
@@ -144,7 +144,11 @@ function FormDialogShell({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger ? <DialogTrigger render={trigger}>{triggerText}</DialogTrigger> : null}
-      <DialogContent finalFocus={finalFocus}>
+      {/* A form with a footer (`FootedForm`) takes the height that is left, so its fields are what scrolls. */}
+      <DialogContent
+        finalFocus={finalFocus}
+        className="[--form-bottom:--spacing(6)] [--form-x:--spacing(6)] has-data-[slot=form-footer]:flex has-data-[slot=form-footer]:flex-col"
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}

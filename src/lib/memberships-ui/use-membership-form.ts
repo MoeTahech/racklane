@@ -1,7 +1,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { settleAction, withoutMessage, type RowAction } from "@/components/action-results";
-import { firstInvalidControl, showFieldErrors } from "@/lib/forms/field-errors";
+import { firstInvalidControl, focusInvalid, showFieldErrors } from "@/lib/forms/field-errors";
 import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { parseForm, type ActionResult } from "./forms";
 
@@ -48,7 +48,7 @@ export function useMembershipForm<S extends z.ZodType>(action: RowAction, schema
     if (!form || handled.current === state) return;
     handled.current = state;
     if (state.status === "success") form.reset();
-    else if (state.fieldErrors) firstInvalidControl(namedControls(form), state.fieldErrors)?.focus();
+    else if (state.fieldErrors) focusInvalid(firstInvalidControl(namedControls(form), state.fieldErrors));
   }, [state]);
 
   function validate(form: HTMLFormElement): boolean {

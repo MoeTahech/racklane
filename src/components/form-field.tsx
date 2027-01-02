@@ -23,6 +23,11 @@ type FieldProps = {
 /** The id of a text elsewhere in the form that describes the control too, read after its error and hint. */
 type DescribedBy = { describedBy?: string };
 
+/** "(optional)" after a name, e.g. in a field's label. */
+export function OptionalMark() {
+  return <span className="font-normal text-muted-foreground">(optional)</span>;
+}
+
 /**
  * Label, control, hint and error with the ids and ARIA wiring between them. The hint stays while
  * an error shows (it often says how to fix it); the control is described by the error first.
@@ -43,7 +48,7 @@ export function FormField({
       <FieldLabel htmlFor={id}>
         {optional ? (
           <span>
-            {label} <span className="font-normal text-muted-foreground">(optional)</span>
+            {label} <OptionalMark />
           </span>
         ) : (
           label

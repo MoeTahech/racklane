@@ -1,5 +1,6 @@
 import { ChoiceField } from "@/components/choice-field";
-import { InputField, TextareaField } from "@/components/form-field";
+import { InputField } from "@/components/form-field";
+import { NoteField } from "@/components/note-field";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import {
   FREE_TEXT_MAX_LENGTH,
@@ -35,18 +36,15 @@ export function PaymentFields({ idPrefix, errors, onMethodChange }: PaymentField
       <InputField
         id={`${idPrefix}-reference`}
         name="reference"
-        label="Reference"
+        label="Receipt or transaction number"
         optional
-        hint="The receipt or transaction number."
         error={errors.reference}
         maxLength={REFERENCE_MAX_LENGTH}
         autoComplete="off"
       />
-      <TextareaField
+      <NoteField
         id={`${idPrefix}-note`}
         name="note"
-        label="Note"
-        optional
         hint="For staff only. No email addresses, links or other personal data."
         error={errors.note}
         maxLength={FREE_TEXT_MAX_LENGTH}

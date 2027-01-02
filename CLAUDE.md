@@ -583,8 +583,9 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `focusTitle` on a success view that replaces a form without a page load so focus moves to its
   heading),
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
-  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label; `InputField`'s `describedBy` is the id of a text elsewhere that describes the field too),
-  `ChoiceField` (one of a few, as native radios that look like tiles), `SubmitButton`, `FormAlert` (form-level messages),
+  `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label (`OptionalMark`, for anything else that says it); `InputField`'s `describedBy` is the id of a text elsewhere that describes the field too),
+  `NoteField` (an optional note behind an "Add a note (optional)" button, which it replaces and focuses; an error opens it; closed, the empty field
+  still submits), `ChoiceField` (one of a few, as native radios that look like tiles, 42 px high with a mouse and 48 px otherwise; each as wide as its words or wider, wrapping), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
   nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`,
@@ -635,8 +636,13 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   sentence and one link); `HighlightedText` marks the matching letters with `<mark>`. Tests that render a `SearchForm` need `withTestRouter`. `FormDialog` (a button that opens a form in a dialog: `close({ focus })`,
   `setBusy` keeps it open while the action runs; `look="panel"` is a side panel, full width on phones; known gap: without JavaScript it
   can't be opened) and `FormPanel` (that panel around a `useMembershipForm` form, inside an `ActionResultsProvider`: hand its options to the
-  hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. Tests that need
-  the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`). `OpenedFormDialog` is the same dialog without its own button, for one a
+  hook. Success closes it and focuses the page's message, an error keeps it open; `ExtendButton` and `RecordPaymentButton` use it. The panel has
+  three parts: the title with Close, the fields, and a footer with the submit button, so its form is a `FootedForm`. Tests that need
+  the form mock `@/components/form-dialog` open, see `src/app/admin/admin-panels.test.tsx`). `FootedForm` (`footed-form.tsx`, a direct child of a
+  `FormDialog`'s popup, either look: only the fields scroll, and only when they don't fit; in a `short:` window the whole popup scrolls. The footer
+  has a line above it and holds `button` across its width, the server's `error` above it and a centered `note` under it; `errorRef` is the error's
+  place for a confirm dialog's `finalFocus`. The form reaches the popup's edges through `--form-x` and `--form-bottom`, which both looks set, and
+  the dialog look turns into a column only when it holds a footer. It sets `method="post"` itself). `OpenedFormDialog` is the same dialog without its own button, for one a
   `RowMenu` opens (the "…" button of a row, on `ui/dropdown-menu.tsx`): it takes `open`, `onOpenChange` and the `opener` that gets the focus back (`UserActions` on the Users page);
   `Button` `secondary` is the quiet button for an action repeated on every row; `SectionHeader` takes `count`, words made with `countText` ("5 people") in a `CountChip`, and `waiting`, which makes it orange because the admin has to act; `PageHeader` takes `note` (a fact beside the title, e.g. the date), puts its `actions` below the title where both don't fit, and takes `back` (the link to its list), `person` (initials beside a name) and `eyebrow` (inside the h1); `Card` sizes `sm` and
   `lg` (more room, 24 px title: member pages); membership and account page
@@ -701,7 +707,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `dark:` or a `ui/table` import in `src/app` and `src/components` (`src/components/ui/` excluded).
 - Validate all external input with Zod. Client forms show Zod field errors with
   `showFieldErrors(form, errors, setErrors)` from `src/lib/forms/field-errors.ts` (flushes the
-  errors, then focuses the first invalid field so its error is read out).
+  errors, then focuses the first invalid field so its error is read out). Code that focuses an invalid field itself uses `focusInvalid` from the
+  same file: above a `FootedForm`'s footer it brings the whole field into view, where the browser alone can leave part of it under the footer.
 - A form with `onSubmit` always has `method="post"`, so a submit before its script loads can't put
   the fields in the address (`tests/ui/form-method.test.ts`).
 - Focus after a result: when a result replaces the control the user acted on (a form that unmounts

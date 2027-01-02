@@ -118,4 +118,16 @@ describe("the record payment panel", () => {
     expect(find(element, byAttr("name", "confirmSwitch"))).toBeUndefined();
     expect(textOf(find(element, byAttr("type", "submit"))!)).toBe("Record payment");
   });
+
+  it("scrolls the fields above a footer with the button and the receipt sentence", async () => {
+    await createPlan();
+    const [{ element }] = await panelsOf(memberPage(await createUser({ name: "Sami Khan" })));
+    const fields = find(element, byAttr("data-slot", "form-fields"))!;
+    const footer = find(element, byAttr("data-slot", "form-footer"))!;
+    for (const name of ["userId", "planId", "method", "reference", "note"]) {
+      expect(find(fields, byAttr("name", name)), name).toBeDefined();
+    }
+    expect(textOf(footer)).toBe("Record paymentSami gets a receipt by email.");
+    expect(find(element, byTag("form"))?.attrs.method).toBe("post");
+  });
 });

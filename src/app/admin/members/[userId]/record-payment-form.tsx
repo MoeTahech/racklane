@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FootedForm } from "@/components/footed-form";
 import { FormAlert } from "@/components/form-alert";
 import { SelectField } from "@/components/form-field";
 import { FormPanel } from "@/components/form-panel";
@@ -25,14 +26,20 @@ export type RecordPaymentPlanOption = {
   notice: RecordPaymentNotice | null;
 };
 
-type RecordPaymentFormProps = { userId: string; plans: readonly RecordPaymentPlanOption[]; options?: MembershipFormOptions };
+type RecordPaymentFormProps = {
+  userId: string;
+  plans: readonly RecordPaymentPlanOption[];
+  options?: MembershipFormOptions;
+  /** Said under the button. */
+  receipt?: ReactNode;
+};
 
 /**
  * Records a front-desk payment for a plan. The selected plan's notice says what recording it does
  * to the member's open base; a switch submits only through its confirm dialog, whose confirm button
  * adds `confirmSwitch` (the form never holds it), and a blocked plan can't be submitted.
  */
-export function RecordPaymentForm({ userId, plans, options }: RecordPaymentFormProps) {
+export function RecordPaymentForm({ userId, plans, options, receipt }: RecordPaymentFormProps) {
   const formId = useId();
   const resultRef = useRef<HTMLDivElement>(null);
   const [planId, setPlanId] = useState("");
@@ -66,7 +73,41 @@ export function RecordPaymentForm({ userId, plans, options }: RecordPaymentFormP
   }
 
   return (
-    <form id={formId} ref={formRef} method="post" noValidate onSubmit={onSubmit} onReset={onReset} className="flex flex-col gap-5">
+    <FootedForm
+      id={formId}
+      ref={formRef}
+      noValidate
+      onSubmit={onSubmit}
+      onReset={onReset}
+      error={state.status === "error" ? state.message : undefined}
+      errorRef={resultRef}
+      note={receipt}
+      button={
+        notice?.needsConfirm ? (
+          <ConfirmDialog
+            triggerLabel={submitLabel}
+            pendingLabel="Recording…"
+            triggerVariant="default"
+            triggerSize="lg"
+            title={notice.confirmTitle ?? "Switch membership?"}
+            description={notice.confirmText}
+            confirmLabel="Switch and record"
+            tone="destructive"
+            form={formId}
+            validate={validate}
+            submitValue={CONFIRM_SWITCH}
+            open={confirmOpen}
+            onOpenChange={setConfirmOpen}
+            pending={pending}
+            finalFocus={resultRef}
+          />
+        ) : (
+          <SubmitButton pending={pending} disabled={notice?.blocked} size="lg">
+            {pending ? "Recording…" : submitLabel}
+          </SubmitButton>
+        )
+      }
+    >
       <input type="hidden" name="userId" value={userId} />
       <SelectField
         id={`${formId}-plan`}
@@ -89,33 +130,7 @@ export function RecordPaymentForm({ userId, plans, options }: RecordPaymentFormP
       </SelectField>
       <FormAlert tone={notice?.tone ?? "info"}>{notice?.text}</FormAlert>
       <PaymentFields idPrefix={formId} errors={errors} onMethodChange={setMethod} />
-      <div ref={resultRef} tabIndex={-1} className="outline-none">
-        <FormAlert tone="error">{state.status === "error" ? state.message : undefined}</FormAlert>
-      </div>
-      {notice?.needsConfirm ? (
-        <ConfirmDialog
-          triggerLabel={submitLabel}
-          pendingLabel="Recording…"
-          triggerVariant="default"
-          triggerSize="lg"
-          title={notice.confirmTitle ?? "Switch membership?"}
-          description={notice.confirmText}
-          confirmLabel="Switch and record"
-          tone="destructive"
-          form={formId}
-          validate={validate}
-          submitValue={CONFIRM_SWITCH}
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          pending={pending}
-          finalFocus={resultRef}
-        />
-      ) : (
-        <SubmitButton pending={pending} disabled={notice?.blocked} size="lg">
-          {pending ? "Recording…" : submitLabel}
-        </SubmitButton>
-      )}
-    </form>
+    </FootedForm>
   );
 }
 
@@ -130,10 +145,7 @@ export function RecordPaymentButton({ userId, plans, payer, label, ...panel }: R
         plans.length === 0 ? (
           <p className="text-muted-foreground">No plans are on offer right now.</p>
         ) : (
-          <>
-            <RecordPaymentForm userId={userId} plans={plans} options={options} />
-            <ReceiptNote payer={payer} />
-          </>
+          <RecordPaymentForm userId={userId} plans={plans} options={options} receipt={<ReceiptNote payer={payer} />} />
         )
       }
     </FormPanel>

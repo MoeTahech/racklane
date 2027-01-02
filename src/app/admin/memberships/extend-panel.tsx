@@ -38,8 +38,15 @@ export function ExtendPanelBody({
 }: Omit<ExtendTarget, "planName"> & { options?: MembershipFormOptions }) {
   const { currentEnd, newEnd, priceCents, currency } = extension;
   return (
-    <>
-      <Card>
+    <ExtendForm
+      membershipId={membershipId}
+      currentEnd={currentEnd.toISOString()}
+      priceCents={priceCents}
+      currency={currency}
+      options={options}
+      receipt={<ReceiptNote payer={payer} />}
+    >
+      <Card size="sm">
         <CardContent>
           <DetailList
             look="rows"
@@ -50,15 +57,7 @@ export function ExtendPanelBody({
           />
         </CardContent>
       </Card>
-      <ExtendForm
-        membershipId={membershipId}
-        currentEnd={currentEnd.toISOString()}
-        priceCents={priceCents}
-        currency={currency}
-        options={options}
-      />
-      <ReceiptNote payer={payer} />
-    </>
+    </ExtendForm>
   );
 }
 

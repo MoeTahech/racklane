@@ -62,4 +62,23 @@ describe("ExtendPanelBody", () => {
     expect(textOf(body())).toContain("Sami gets a receipt by email.");
     expect(textOf(body({ payer: { ...PAYER, getsEmail: false } }))).not.toContain("receipt by email");
   });
+
+  it("keeps the button and the receipt sentence in the footer, and everything else above it", () => {
+    const root = body();
+    const fields = find(root, byAttr("data-slot", "form-fields"))!;
+    const footer = find(root, byAttr("data-slot", "form-footer"))!;
+    expect(findAll(fields, byTag("dd"))).toHaveLength(2);
+    expect(find(fields, byAttr("name", "method"))).toBeDefined();
+    expect(find(footer, byAttr("type", "submit"))).toBeDefined();
+    expect(textOf(footer)).toBe("Record $81Sami gets a receipt by email.");
+  });
+
+  it("asks for the receipt or transaction number and keeps the note behind a button", () => {
+    const root = body();
+    const label = find(root, byAttr("for", "extend-membership-1-reference"))!;
+    expect(textOf(label)).toBe("Receipt or transaction number (optional)");
+    expect(find(root, byAttr("name", "reference"))?.attrs["aria-describedby"]).toBeUndefined();
+    expect(findAll(root, byTag("button")).map(textOf)).toContain("Add a note (optional)");
+    expect(find(root, byAttr("name", "note"))).toBeDefined();
+  });
 });
