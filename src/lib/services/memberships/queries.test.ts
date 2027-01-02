@@ -1455,6 +1455,7 @@ describe("getMemberDetail", () => {
       seatRole: "OWNER",
       // 10:00 on 2 December to 22:00 on 2 January: 31.5 days, rounded up.
       remainingDays: 32,
+      withoutFreeze: false,
       hasPartner: false,
     });
     expect(await outcomes()).toEqual({

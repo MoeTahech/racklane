@@ -3,6 +3,7 @@ import { ActionResults, ActionResultsProvider } from "@/components/action-result
 import { DataTable } from "@/components/data-table";
 import type { DetailItem } from "@/components/detail-list";
 import { EmptyState } from "@/components/empty-state";
+import { Fold } from "@/components/fold";
 import { PageHeader, SectionHeader } from "@/components/page-header";
 import { PageColumns, PageSections } from "@/components/page-parts";
 import { PaymentAmountCell, PaymentNotes } from "@/components/payment-cells";
@@ -11,18 +12,21 @@ import { MembershipStatusBadge, PaymentStatusBadge } from "@/components/status-b
 import { TextLink } from "@/components/text-link";
 import { ROLE_LABELS } from "@/lib/auth/constants";
 import { requirePageUser } from "@/lib/auth/session";
+import { countText } from "@/lib/found-text";
 import {
   formatDay,
   pastPeriodText,
   planPriceText,
-  pluralDays,
   receiptLinkContext,
   recordPaymentNotice,
+  shortenedPayments,
 } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
+import { remainingDaysText } from "@/lib/memberships-ui/messages";
 import { formatMoney } from "@/lib/money";
 import {
   getMemberDetail,
+  MEMBER_PAYMENTS_LIMIT,
   type AdminMembershipSummary,
   type AdminPaymentListItem,
   type MemberDetail,
@@ -41,7 +45,7 @@ function membershipHref(membershipId: string): string {
 function openBaseText(openBase: OpenBaseView | null): string {
   if (!openBase) return "No gym membership is running.";
   if (openBase.seatRole === "PARTNER") return `Running now: ${openBase.planName}, as the partner on someone else's membership.`;
-  return `Running now: ${openBase.planName}, ${pluralDays(openBase.remainingDays)} left.`;
+  return `Running now: ${openBase.planName}, ${remainingDaysText(openBase)}.`;
 }
 
 /** The running gym membership the page's main button extends; the read model offers an extension only to its owner. */
@@ -128,6 +132,7 @@ function Payments({ payments, timeZone, memberName }: { payments: readonly Admin
           label={`Payments of ${memberName}`}
           look="rows"
           rows={payments}
+          shortened={shortenedPayments(payments.length, MEMBER_PAYMENTS_LIMIT)}
           rowKey={(payment) => payment.id}
           columns={[
             { id: "date", header: "Date", stacked: "hidden", cell: (payment) => paidOn(payment, timeZone) },
@@ -176,13 +181,18 @@ function Payments({ payments, timeZone, memberName }: { payments: readonly Admin
   );
 }
 
+/** Folded while something runs; without that there is nothing newer to read. */
 function EarlierMemberships({ detail, now }: { detail: MemberDetail; now: Date }) {
   const { member, timeZone } = detail;
   const earlier = detail.memberships.flatMap((m) => (m.past ? [{ ...m, past: m.past }] : []));
   if (earlier.length === 0) return null;
   return (
-    <section>
-      <SectionHeader title="Earlier memberships" />
+    <Fold
+      flush
+      title="Earlier memberships"
+      note={countText(earlier.length, "membership", "memberships")}
+      startsOpen={earlier.length === detail.memberships.length}
+    >
       <DataTable
         label={`Earlier memberships of ${member.name}`}
         look="rows"
@@ -210,7 +220,7 @@ function EarlierMemberships({ detail, now }: { detail: MemberDetail; now: Date }
           { id: "status", header: "Status", stacked: "end", cell: (m) => <MembershipStatusBadge status={m.past.status} /> },
         ]}
       />
-    </section>
+    </Fold>
   );
 }
 

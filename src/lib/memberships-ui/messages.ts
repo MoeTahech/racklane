@@ -154,9 +154,20 @@ function pluralDays(days: number): string {
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
+type RemainingDays = {
+  remainingDays: number;
+  /** An approved freeze's days aren't among them, while the page beside it counts to the period's end. */
+  withoutFreeze?: boolean;
+};
+
+/** The days a switch would give up: "12 days left", or "12 days left without the freeze" where the page shows more. */
+export function remainingDaysText({ remainingDays, withoutFreeze = false }: RemainingDays): string {
+  return `${pluralDays(remainingDays)} left${withoutFreeze ? " without the freeze" : ""}`;
+}
+
 /** What a switch gives up, for the confirmation and the stale-page error. */
-export function switchLossText({ fromName, remainingDays, hasPartner }: { fromName: string; remainingDays: number; hasPartner: boolean }): string {
-  const loss = `${fromName} ends now and ${pluralDays(remainingDays)} left will be lost; paid time isn't refunded.`;
+export function switchLossText({ fromName, hasPartner, ...days }: RemainingDays & { fromName: string; hasPartner: boolean }): string {
+  const loss = `${fromName} ends now and ${remainingDaysText(days)} will be lost; paid time isn't refunded.`;
   return hasPartner ? `${loss} The partner will be removed.` : loss;
 }
 

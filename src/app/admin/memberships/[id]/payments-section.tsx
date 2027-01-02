@@ -12,6 +12,7 @@ import {
   paymentCoversText,
   paymentHistoryLines,
   receiptLinkContext,
+  shortenedPayments,
 } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
@@ -79,6 +80,7 @@ export function PaymentsSection({
           label="Payments"
           look="rows"
           rows={payments}
+          shortened={shortenedPayments(payments.length)}
           rowKey={(payment) => payment.id}
           columns={[
             {

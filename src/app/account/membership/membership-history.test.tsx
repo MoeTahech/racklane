@@ -80,6 +80,17 @@ describe("PaymentHistory rows", () => {
     expect(classesOf(find(cells({})[0], (el) => el.tag === "span" && textOf(el) === "Paid"))).toEqual(["sr-only"]);
   });
 
+  it("are all shown up to 4, and from 5 on the newest 3 with a button for the others", () => {
+    const list = (count: number) =>
+      renderMarkup(<PaymentHistory payments={Array.from({ length: count }, (_, i) => payment({ id: `p${i}` }))} timeZone={TZ} />);
+    expect(findAll(list(4), byTag("button"))).toEqual([]);
+    for (const [count, label] of [[5, "Show all 5 payments"], [200, "Show more payments"]] as const) {
+      const root = list(count);
+      expect(findAll(root, byTag("button")).map(textOf)).toEqual([label]);
+      expect(findAll(root, byTag("tr")).slice(1).findIndex((row) => "data-first-more" in row.attrs)).toBe(3);
+    }
+  });
+
   it("is the place the receipts and the account page link to", () => {
     const root = renderMarkup(<PaymentHistory payments={[payment({})]} timeZone={TZ} />);
     expect(find(root, byAttr("id", "payments"))).toBeDefined();

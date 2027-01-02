@@ -4,7 +4,7 @@ import type { FormDialogProps } from "@/components/form-dialog";
 import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { resetDatabase } from "../../../tests/support/database";
-import { createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
+import { createFreeze, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
 import { byAttr, byTag, find, findAll, renderMarkup, textOf } from "../../../tests/support/markup";
 import { extendFromCurrentEnd } from "../../../tests/support/memberships";
 import { sessionUser } from "../../../tests/support/session-user";
@@ -15,8 +15,9 @@ vi.mock("next/navigation", async (importOriginal) => (await import("../../../tes
 
 // Every panel stands open: its button's text, then its form, as it is once the button is pressed.
 vi.mock("@/components/form-dialog", () => ({
-  FormDialog: ({ label, title, variant, children }: FormDialogProps) => (
+  FormDialog: ({ label, title, description, variant, children }: FormDialogProps) => (
     <section data-panel={label} data-variant={variant ?? "default"} aria-label={title}>
+      <p data-description="">{description}</p>
       {children({ close: () => {}, setBusy: () => {} })}
     </section>
   ),
@@ -68,7 +69,7 @@ describe("the extend panel", () => {
     const member = await createUser();
     const membership = await createOwnedMembership(member, await createPlan({ priceCents: 8100 }));
     const extendPanel = async () => {
-      const panel = (await panelsOf(render(member, membership))).find(({ label }) => label === "Extend, $81")!;
+      const panel = (await panelsOf(render(member, membership))).find(({ label }) => label === "Extend for $81")!;
       expect(panel.variant).toBe("default");
       return find(panel.element, byAttr("name", "shownEnd"))?.attrs;
     };
@@ -91,7 +92,7 @@ describe("the member page's main action", () => {
     const member = await createUser();
     await createOwnedMembership(member, await createPlan({ priceCents: 8100 }));
     expect((await panelsOf(memberPage(member))).map(({ label, variant }) => [label, variant])).toEqual([
-      ["Extend, $81", "default"],
+      ["Extend for $81", "default"],
       ["Change or add plan", "outline"],
     ]);
   });
@@ -105,6 +106,36 @@ describe("the member page's main action", () => {
   it("is missing for an anonymized person", async () => {
     await createPlan();
     expect(await panelsOf(memberPage(await createUser({ anonymizedAt: new Date() })))).toEqual([]);
+  });
+});
+
+describe("the days left in the change plan panel", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  /** The panel's description for a membership that ends in about 20 days, with a freeze of 7 days. */
+  async function descriptionWith(freeze: Parameters<typeof createFreeze>[2] | null) {
+    const member = await createUser({ name: "Sami Khan" });
+    const now = Date.now();
+    const membership = await createOwnedMembership(member, await createPlan({ name: "Quarterly" }), {
+      startsAt: new Date(now - 48 * HOUR),
+      currentPeriodEnd: new Date(now + (20 * 24 - 1) * HOUR),
+    });
+    if (freeze) await createFreeze(membership.id, member.id, freeze);
+    const panel = (await panelsOf(memberPage(member))).find(({ label }) => label === "Change or add plan")!;
+    return textOf(find(panel.element, byAttr("data-description"))!);
+  }
+
+  it("say that an approved freeze ahead or running is left out", async () => {
+    const without = /^Sami Khan\. Running now: Quarterly, \d+ days left without the freeze\.$/;
+    expect(await descriptionWith({ status: "APPROVED" })).toMatch(without);
+    expect(await descriptionWith({ status: "APPROVED", startsAt: new Date(Date.now() - 24 * HOUR) })).toMatch(without);
+  });
+
+  it("say nothing of a freeze otherwise", async () => {
+    const past = { startsAt: new Date(Date.now() - 40 * HOUR), endsAt: new Date(Date.now() - 16 * HOUR) };
+    for (const freeze of [null, { status: "REQUESTED" }, { status: "REJECTED" }, { status: "APPROVED", ...past }] as const) {
+      expect(await descriptionWith(freeze)).toBe("Sami Khan. Running now: Quarterly, 20 days left.");
+    }
   });
 });
 

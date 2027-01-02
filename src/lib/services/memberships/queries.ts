@@ -57,7 +57,8 @@ import { userIdSchema } from "./schemas";
 import { trialEligibility, type TrialEligibility } from "./trials";
 
 export const LIST_PAGE_SIZE = 25;
-const MEMBER_PAYMENTS_LIMIT = 200;
+/** The most payments `getMyMemberships` and `getMemberDetail` return. With as many there may be more. */
+export const MEMBER_PAYMENTS_LIMIT = 200;
 const PENDING_FREEZES_LIMIT = 100;
 export const AUDIT_PAGE_SIZE = 50;
 
@@ -956,6 +957,8 @@ export type OpenBaseView = {
   planName: string;
   seatRole: MemberRole;
   remainingDays: number;
+  /** An approved freeze is ahead or running, and `remainingDays` leaves its days out. */
+  withoutFreeze: boolean;
   /** The member owns the base and a partner holds its second seat (a switch would end it). */
   hasPartner: boolean;
 };
@@ -1079,6 +1082,7 @@ export async function getMemberDetail(userId: string): Promise<MemberDetail | nu
         planName: baseSeat.membership.plan.name,
         seatRole: baseSeat.role,
         remainingDays: remainingUsableDays(baseSeat.membership, baseSeat.membership.freezes, now, clock.timeZone),
+        withoutFreeze: baseSeat.membership.freezes.some((freeze) => freezeDisplayStatus(freeze, now) === "APPROVED"),
         hasPartner: baseSeat.role === "OWNER" && baseSeat.membership._count.members > 0,
       }
     : null;

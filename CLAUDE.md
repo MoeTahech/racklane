@@ -331,6 +331,11 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   Admin: `/admin/today`
   (`ADMIN_HOME`, the start; the only list of freeze requests, `?freezes=all` for all of them), `/admin/members[/[userId]]`,
   `/admin/memberships[/[id]]`, `/admin/payments`.
+  The payments on My membership, a member's page and a membership's page show the 3 newest from 5 on (`shortenedPayments` in `display.ts`, for `DataTable`'s
+  `shortened`; at the read models' `MEMBER_PAYMENTS_LIMIT` the button doesn't say "all"). A member's Earlier memberships and a membership's Freezes and
+  Invites are a `Fold`. **What needs the admin is never closed away:** `freezesFold` and `invitesFold` (`display.ts`) open it while one is waiting, approved
+  and ahead, or running, and give its note ("1 waiting, 2 past freezes"). `remainingDaysText` (`messages.ts`) adds "without the freeze" to the days a plan
+  change would lose while an approved freeze is ahead or running (`openBase.withoutFreeze`), since the page's own number includes the freeze.
   Each part of Today is its own component in its own `<Suspense>`, checks the admin itself
   and loads through `loadOrNull(message, load)` (`src/lib/load-or-null.ts`: null and one log line on a failure, null without one on an
   auth error, Next's own errors go on), so one failed part never breaks the page; a new part does the same. With `?q=` Today shows `FindMember`'s results in place
@@ -587,7 +592,7 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   `ResetWhenHidden` (remounts its children when Activity hides the route; see Conventions),
   `FormField`/`InputField`/`SelectField`/`TextareaField`/`CheckboxField` (native, submits without script; `optional` adds "(optional)" to the label (`OptionalMark`, for anything else that says it)),
   `NoteField` (an optional note behind an "Add a note (optional)" button (`Button` `quiet-link`: link
-  colour, underlined only on hover, no side padding), which it replaces and focuses; an error opens it; closed, the empty field still submits), `ChoiceField` (one of a few, as native radios that look like tiles, 42 px high with a mouse and 48 px otherwise; each as wide as its words or wider, wrapping), `SubmitButton`, `FormAlert` (form-level messages),
+  colour, underlined only on hover, no side padding), which it replaces and focuses; an error opens it; closed, the empty field still submits), `ChoiceField` (one of a few, as native radios that look like tiles, 42 px high with a mouse and 48 px otherwise; each as wide as its words or wider, up to 160 px, wrapping), `SubmitButton`, `FormAlert` (form-level messages),
   `InlineStatus` (result line next to a row action; both are always-mounted live regions built
   on `LiveRegions`: in client components render them unconditionally and pass the message or
   nothing, and keep them at the same tree position when a success view replaces a form), `TextLink`,
@@ -624,7 +629,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   under the main column as muted extra lines, not extra columns, with `stackedLabel: false` on
   it. `look="rows"` is one panel with a compact row per record while stacked: `stacked: "end"` puts a cell beside the
   grow column, `"hidden"` leaves it out where the grow column says it; `wideOnly` shows a column only from `@4xl`, or from 46rem with `"46rem"`; `headless` keeps the header row for screen readers only;
-  `groups` in place of `rows` gives each group its own `<tbody>` under a title, which is its row header and an `<h2>`; `stacked` may be a function of the row), `RowButtons` (a row's
+  `groups` in place of `rows` gives each group its own `<tbody>` under a title, which is its row header and an `<h2>`; `stacked` may be a function of the row; `shortened` shows only the first rows, with a button at the panel's end for the rest: every row is in the
+  HTML and on paper, and the client part `MoreRows` only holds the open state, so the table stays a server component), `RowButtons` (a row's
   buttons in that look: equal columns below the text while stacked, above the row's link), `PersonCell` (that column for a person: initials, left out below 360 px, linked name, a
   second line, `phoneDetail` for phones, `narrowDetail` for a table without its `wideOnly` columns, `highlight` for the searched text, which also keeps a matching email on
   phones; the link covers the whole row there) with `OpenRowLink` (the arrow, for the mouse only),
@@ -655,7 +661,8 @@ Leave the AGENTS.md block in place (auto-written by `next dev`).
   which axe can't check over a picture: after changing either, or the lanes, measure again, over at least 10 seconds of motion and with the still picture), `StatValue` (a figure; `stat-value.tsx`), `ProgressBar` (ARIA progressbar, text always shown beside it,
   transparent borders for forced colours; `tone` `over` is grey, `ice` blue; `look="ticks"` is cut into 40 ticks by the `mask-ticks` utility),
   `SidePanel` with `SidePanelPart`, `SidePanelLines` and `SidePanelLine` (one card of things to do beside the page's main one), `Fold` (a section that
-  starts closed: native `<details>`, so it opens before the script has loaded; its `note` says what is inside, `startsOpen` opens it, and on paper it is open), `PlanGroups` (the front
+  starts closed: native `<details>`, so it opens before the script has loaded; its `note` says what is inside, `startsOpen` opens it, and on paper it is open; `flush` lets a table reach its edges. Its
+  client part `FoldDetails` keeps a refresh from closing it: `startsOpen` turning true opens it, turning false leaves it as it is), `PlanGroups` (the front
   desk's plans from `planGroups`), `DateTiles` (two calendar pages, for the eye only), `LinkedSection` (a streamed `<section>` that a link with `#id` from another page
   scrolls to), `LinkRows`/`LinkRow` (rows of different things, a whole row as the link), `ProfileHeader` and `StatusPanel` (muted inset panel: the receipt's notice); plus
   primitives `Button`/`buttonVariants` (links styled as buttons), `Card`, `Skeleton` (Suspense

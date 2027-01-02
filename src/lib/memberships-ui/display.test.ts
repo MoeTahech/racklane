@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FreezeStatus, MembershipStatus, PaymentStatus } from "@/generated/prisma/client";
+import type { FreezeStatus, InviteStatus, MembershipStatus, PaymentStatus } from "@/generated/prisma/client";
 import {
   computePeriod,
   extendPeriod,
@@ -22,11 +22,13 @@ import {
   freezeDayCount,
   freezeDaysText,
   freezeLastDay,
+  freezesFold,
   freezeTiles,
   formatPeriodEnd,
   formatPeriodEndDay,
   endsSoonText,
   groupFreezes,
+  invitesFold,
   lastPayment,
   membershipEndText,
   membershipLineText,
@@ -57,6 +59,7 @@ import {
   receiptPath,
   recordPaymentNotice,
   refundEffectText,
+  shortenedPayments,
 } from "./display";
 import { CONFLICT_REASON_MESSAGES } from "./messages";
 
@@ -934,7 +937,7 @@ describe("paymentHistoryLines", () => {
 });
 
 describe("recordPaymentNotice", () => {
-  const openBase = { planName: "Basic", remainingDays: 12, hasPartner: false };
+  const openBase = { planName: "Basic", remainingDays: 12, withoutFreeze: false, hasPartner: false };
   const plan = (replacement: OpenBaseReplacement, closedForToday = false) => ({ name: "Premium", replacement, closedForToday });
 
   it("says nothing when no open base is affected", () => {
@@ -956,6 +959,11 @@ describe("recordPaymentNotice", () => {
       confirmTitle: "Switch Basic to Premium?",
       confirmText: "Basic ends now and 12 days left will be lost; paid time isn't refunded.",
     });
+  });
+
+  it("switch: says that the days leave out an approved freeze, whose days the page counts", () => {
+    const text = "Basic ends now and 12 days left without the freeze will be lost; paid time isn't refunded.";
+    expect(recordPaymentNotice(plan({ action: "switch" }), { ...openBase, withoutFreeze: true })).toMatchObject({ text, confirmText: text });
   });
 
   it("switch: mentions the partner who will be removed", () => {
@@ -1065,6 +1073,21 @@ describe("a member's freezes", () => {
     expect(groupFreezes([], NOW)).toEqual({ running: false, open: [], past: [] });
   });
 
+  it("stand open on the admin's page while one waits, is approved and ahead, or runs", () => {
+    const now = of("APPROVED", freeze({ year: 2026, month: 12, day: 1 }, { year: 2026, month: 12, day: 7 }));
+    const past = [of("REJECTED", ahead), of("COMPLETED")];
+    expect(freezesFold([of("REQUESTED", ahead)], NOW)).toEqual({ startsOpen: true, note: "1 waiting" });
+    expect(freezesFold([...past, of("REQUESTED", ahead)], NOW)).toEqual({ startsOpen: true, note: "1 waiting, 2 past freezes" });
+    expect(freezesFold([of("APPROVED", ahead), ...past], NOW)).toEqual({ startsOpen: true, note: "1 approved, 2 past freezes" });
+    expect(freezesFold([now], NOW)).toEqual({ startsOpen: true, note: "1 running now" });
+  });
+
+  it("are folded there once all are over, with how many there are", () => {
+    for (const over of [of("COMPLETED"), of("APPROVED"), of("REJECTED", ahead), of("CANCELLED", ahead), of("REQUESTED")]) {
+      expect(freezesFold([over], NOW), over.status).toEqual({ startsOpen: false, note: "1 past freeze" });
+    }
+  });
+
   it("are counted with how many were used", () => {
     expect(pastFreezesText([of("REJECTED"), of("CANCELLED")], NOW)).toBe("2 requests, none used");
     expect(pastFreezesText([of("REJECTED"), of("COMPLETED"), of("APPROVED")], NOW)).toBe("3 requests, 2 used");
@@ -1077,6 +1100,34 @@ describe("a member's freezes", () => {
     expect(freezeTiles(window, TZ, NOW)).toEqual({ first: { day: "28", month: "Nov" }, last: { day: "29", month: "Nov" }, year: null });
     expect(freezeTiles(window, TZ, new Date("2027-11-27T08:00:00.000Z")).year).toBeNull();
     expect(freezeTiles(window, TZ, new Date("2027-11-28T08:00:00.000Z")).year).toBe("2026");
+  });
+});
+
+describe("invitesFold", () => {
+  const of = (...statuses: InviteStatus[]) => invitesFold(statuses.map((status) => ({ status })));
+
+  it("stands open while an invite waits, whatever else is there", () => {
+    expect(of("PENDING")).toEqual({ startsOpen: true, note: "1 waiting" });
+    expect(of("ACCEPTED", "PENDING", "REVOKED")).toEqual({ startsOpen: true, note: "1 waiting, 2 past invites" });
+  });
+
+  it("is closed otherwise, with how many there were", () => {
+    expect(of("ACCEPTED")).toEqual({ startsOpen: false, note: "1 past invite" });
+    expect(of("EXPIRED", "REVOKED")).toEqual({ startsOpen: false, note: "2 past invites" });
+  });
+});
+
+describe("shortenedPayments", () => {
+  it("leaves up to 4 payments as they are, and shows 3 of 5 or more", () => {
+    for (const total of [1, 3, 4]) expect(shortenedPayments(total)).toBeNull();
+    expect(shortenedPayments(5)).toEqual({ count: 3, more: "Show all 5 payments" });
+    expect(shortenedPayments(9, 200)).toEqual({ count: 3, more: "Show all 9 payments" });
+  });
+
+  it("doesn't promise all of them where the read model may have stopped", () => {
+    expect(shortenedPayments(199, 200)?.more).toBe("Show all 199 payments");
+    expect(shortenedPayments(200, 200)?.more).toBe("Show more payments");
+    expect(shortenedPayments(200)?.more).toBe("Show all 200 payments");
   });
 });
 

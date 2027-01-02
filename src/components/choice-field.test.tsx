@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byAttr, byTag, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import { ChoiceField } from "./choice-field";
 
 const CHOICES = [
@@ -26,6 +26,10 @@ describe("ChoiceField", () => {
       expect(radio.attrs).not.toHaveProperty("checked");
       expect(radio.attrs).not.toHaveProperty("aria-describedby");
     }
+  });
+
+  it("lets a tile grow with its row, but not over a whole one it has to itself", () => {
+    for (const label of findAll(render(), byTag("label"))) expect(classesOf(label)).toEqual(expect.arrayContaining(["grow", "max-w-40"]));
   });
 
   it("reads the error out with the radio that gets the focus", () => {

@@ -3,6 +3,7 @@
    semantics in some browsers. */
 import { useId, type Key, type ReactNode } from "react";
 import { CountChip } from "@/components/count-chip";
+import { MoreRows } from "@/components/more-rows";
 import { cn } from "@/lib/utils";
 
 type StackedPlace = "end" | "hidden";
@@ -43,9 +44,10 @@ function wideOnlyClass(wideOnly: DataTableColumn<unknown>["wideOnly"]): string |
 
 export type DataTableLook = "cards" | "rows";
 
-// In a `Fold` it is a lighter panel, like what the other folds hold: a card with an edge there would draw the fold's twice.
+// In a `Fold` it is a lighter panel, like what the other folds hold, or with `flush` a part of the fold: a card with an edge
+// there would draw the fold's twice.
 const PANEL =
-  "plain-page:lit-edge overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 ring-border in-data-[slot=fold]:bg-panel in-data-[slot=fold]:ring-0";
+  "plain-page:lit-edge overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 ring-border in-data-[fold-content=padded]:bg-panel in-data-[slot=fold]:ring-0 in-data-[fold-content=flush]:rounded-t-none";
 const PANEL_FROM_2XL =
   "@2xl/data-table:overflow-hidden @2xl/data-table:rounded-2xl @2xl/data-table:bg-card @2xl/data-table:text-card-foreground @2xl/data-table:ring-1 @2xl/data-table:ring-border";
 
@@ -58,6 +60,10 @@ const ROW_LOOK: Record<DataTableLook, string> = {
   // Positioned only while stacked: not every browser positions a real table row.
   rows: "relative flex flex-wrap items-center gap-3 border-b px-4 py-3.5 last:border-b-0 @2xl/data-table:static compact:@max-2xl/data-table:min-h-14 compact:@max-2xl/data-table:gap-y-2 compact:@max-2xl/data-table:px-3.5 compact:@max-2xl/data-table:py-2",
 };
+
+// A row behind the button of `MoreRows`. The focus outline is inside the row, since the panel cuts off what is around it.
+const MORE_ROW =
+  "outline-none group-data-shortened/more-rows:not-print:hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
 
 export type DataTableGroup<T> = {
   id: string;
@@ -74,74 +80,85 @@ type DataTableProps<T> = {
   rowKey: (row: T) => Key;
   columns: readonly DataTableColumn<T>[];
 } & (
-  | { rows: readonly T[]; groups?: undefined; look?: DataTableLook }
+  | { rows: readonly T[]; groups?: undefined; look?: DataTableLook; shortened?: undefined }
+  | { rows: readonly T[]; groups?: undefined; look: "rows"; shortened?: ShortenedRows | null }
   /** The rows in groups, each under its title, in place of `rows`. */
-  | { groups: readonly DataTableGroup<T>[]; rows?: undefined; look: "rows" }
+  | { groups: readonly DataTableGroup<T>[]; rows?: undefined; look: "rows"; shortened?: undefined }
 );
+
+/**
+ * Shows the first `count` rows, and the others with the button `more` at the end of the panel. All rows are in the page, so
+ * paper has them all.
+ */
+export type ShortenedRows = { count: number; more: string };
 
 /**
  * Record list that is a table when its container is at least 42rem wide and stacked below that: `cards`, one per
  * record with a label above each value, or `rows`, one panel with a compact row per record, for the lists whose
  * growing column says it all on a phone. Explicit roles keep table semantics while stacked, where the display changes.
  */
-export function DataTable<T>({ label, rows, groups, rowKey, columns, look = "cards", headless = false }: DataTableProps<T>) {
+export function DataTable<T>({ label, rows, groups, rowKey, columns, look = "cards", headless = false, shortened }: DataTableProps<T>) {
   const id = useId();
   const titleId = (group: DataTableGroup<T>) => `${id}-${group.id}`;
+  const shownRows = shortened?.count ?? Infinity;
   const bodyRows = (items: readonly T[]) =>
-    items.map((row) => (
-      <tr key={rowKey(row)} role="row" className={cn(ROW_LOOK[look], ROW)}>
+    items.map((row, index) => (
+      <tr
+        key={rowKey(row)}
+        role="row"
+        className={cn(ROW_LOOK[look], ROW, index >= shownRows && MORE_ROW)}
+        {...(index === shownRows ? { "data-first-more": "", tabIndex: -1 } : undefined)}
+      >
         {columns.map((column) => (
           <DataTableCell key={column.id} column={column} row={row} look={look} />
         ))}
       </tr>
     ));
 
+  const table = (
+    <table role="table" aria-label={label} className="block w-full text-sm @2xl/data-table:table @2xl/data-table:text-[0.9375rem]">
+      <thead role="rowgroup" className={cn("sr-only", !headless && "@2xl/data-table:not-sr-only @2xl/data-table:table-header-group")}>
+        <tr role="row" className="border-b">
+          {columns.map((column) => (
+            <th
+              key={column.id}
+              role="columnheader"
+              scope="col"
+              className={cn(
+                "h-12 px-5 text-left align-middle text-sm font-semibold whitespace-nowrap text-muted-foreground compact:h-8.5 compact:px-4 compact:text-[0.8125rem]",
+                column.align === "end" && "text-right",
+                wideOnlyClass(column.wideOnly),
+              )}
+            >
+              {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      {groups ? (
+        groups.map((group) => (
+          <tbody
+            key={group.id}
+            role="rowgroup"
+            aria-labelledby={titleId(group)}
+            className="block border-t first-of-type:border-t-0 @2xl/data-table:table-row-group"
+          >
+            <GroupTitle id={titleId(group)} group={group} columnCount={columns.length} />
+            {bodyRows(group.rows)}
+          </tbody>
+        ))
+      ) : (
+        <tbody role="rowgroup" className={cn("@2xl/data-table:table-row-group", look === "rows" ? "block" : "flex flex-col gap-3")}>
+          {bodyRows(rows)}
+        </tbody>
+      )}
+    </table>
+  );
+
   return (
     <div className="@container/data-table">
       <div className={look === "rows" ? PANEL : PANEL_FROM_2XL}>
-        <table role="table" aria-label={label} className="block w-full text-sm @2xl/data-table:table @2xl/data-table:text-[0.9375rem]">
-          <thead
-            role="rowgroup"
-            className={cn("sr-only", !headless && "@2xl/data-table:not-sr-only @2xl/data-table:table-header-group")}
-          >
-            <tr role="row" className="border-b">
-              {columns.map((column) => (
-                <th
-                  key={column.id}
-                  role="columnheader"
-                  scope="col"
-                  className={cn(
-                    "h-12 px-5 text-left align-middle text-sm font-semibold whitespace-nowrap text-muted-foreground compact:h-8.5 compact:px-4 compact:text-[0.8125rem]",
-                    column.align === "end" && "text-right",
-                    wideOnlyClass(column.wideOnly),
-                  )}
-                >
-                  {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          {groups ? (
-            groups.map((group) => (
-              <tbody
-                key={group.id}
-                role="rowgroup"
-                aria-labelledby={titleId(group)}
-                className="block border-t first-of-type:border-t-0 @2xl/data-table:table-row-group"
-              >
-                <GroupTitle id={titleId(group)} group={group} columnCount={columns.length} />
-                {bodyRows(group.rows)}
-              </tbody>
-            ))
-          ) : (
-            <tbody
-              role="rowgroup"
-              className={cn("@2xl/data-table:table-row-group", look === "rows" ? "block" : "flex flex-col gap-3")}
-            >
-              {bodyRows(rows)}
-            </tbody>
-          )}
-        </table>
+        {shortened ? <MoreRows more={shortened.more}>{table}</MoreRows> : table}
       </div>
     </div>
   );

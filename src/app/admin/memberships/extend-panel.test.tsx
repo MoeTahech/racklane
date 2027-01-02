@@ -29,7 +29,7 @@ describe("ExtendButton", () => {
         <ExtendButton membershipId="membership-1" planName="Basic" payer={PAYER} extension={EXTENSION} timeZone="Asia/Beirut" context=", Basic" />
       </ActionResultsProvider>,
     );
-    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Extend, $81, Basic"]);
+    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Extend for $81, Basic"]);
     expect(find(root, byTag("form"))).toBeUndefined();
   });
 });

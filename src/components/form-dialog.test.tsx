@@ -30,11 +30,11 @@ describe("FormDialog", () => {
 
   it("renders only its button as a panel too", () => {
     const root = renderMarkup(
-      <FormDialog label="Extend, $81" title="Extend" look="panel">
+      <FormDialog label="Extend for $81" title="Extend" look="panel">
         {() => <form method="post" />}
       </FormDialog>,
     );
-    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Extend, $81"]);
+    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Extend for $81"]);
     expect(find(root, byTag("form"))).toBeUndefined();
     expect(find(root, byTag("button"))?.attrs).toMatchObject({ "aria-haspopup": "dialog", "aria-expanded": "false" });
   });

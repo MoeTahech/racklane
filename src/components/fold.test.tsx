@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byAttr, byTag, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
 import { Fold } from "./fold";
 
 describe("Fold", () => {
@@ -23,6 +23,16 @@ describe("Fold", () => {
       </Fold>,
     );
     expect(find(open, byTag("details"))!.attrs).toHaveProperty("open");
+  });
+
+  it("lets a table reach its edges when flush, and pads what it holds otherwise", () => {
+    const flush = renderMarkup(
+      <Fold flush title="Invites" note="1 past invite">
+        <p>Inside</p>
+      </Fold>,
+    );
+    expect(classesOf(find(flush, byAttr("data-fold-content", "flush")))).toEqual(["border-t"]);
+    expect(classesOf(find(root, byAttr("data-fold-content", "padded")))).toContain("px-4");
   });
 
   it("has its title as a heading directly in the summary, then the note", () => {

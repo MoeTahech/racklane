@@ -5,10 +5,10 @@ import { SectionHeader } from "@/components/page-header";
 import { ReceiptLink } from "@/components/receipt-link";
 import { MembershipStatusBadge, PaymentStatusBadge, paymentStatusLabel } from "@/components/status-badge";
 import { countText } from "@/lib/found-text";
-import { formatDay, pastPeriodText, paymentCoversText, receiptLinkContext } from "@/lib/memberships-ui/display";
+import { formatDay, pastPeriodText, paymentCoversText, receiptLinkContext, shortenedPayments } from "@/lib/memberships-ui/display";
 import { PAYMENT_METHOD_LABELS } from "@/lib/memberships-ui/labels";
 import { formatMoney } from "@/lib/money";
-import type { MyPayment, PastMembership } from "@/lib/services/memberships/queries";
+import { MEMBER_PAYMENTS_LIMIT, type MyPayment, type PastMembership } from "@/lib/services/memberships/queries";
 import { hasReceipt } from "@/lib/services/memberships/rules";
 
 const DETAIL = "text-sm text-muted-foreground";
@@ -60,6 +60,7 @@ export function PaymentHistory({ payments, timeZone }: { payments: readonly MyPa
         look="rows"
         headless
         rows={payments}
+        shortened={shortenedPayments(payments.length, MEMBER_PAYMENTS_LIMIT)}
         rowKey={(payment) => payment.id}
         columns={[
           { id: "payment", header: "Payment", grow: true, cell: (payment) => <PaymentCell payment={payment} timeZone={timeZone} /> },

@@ -131,6 +131,44 @@ describe("DataTable with groups", () => {
   });
 });
 
+describe("DataTable with shortened rows", () => {
+  const rows = ["a", "b", "c", "d", "e"].map((id) => ({ ...ROWS[0], id, email: `${id}@example.com` }));
+  const root = renderMarkup(
+    <DataTable label="Invites" look="rows" rows={rows} rowKey={(row) => row.id} columns={COLUMNS} shortened={{ count: 3, more: "Show all 5 invites" }} />,
+  );
+  const body = elements(find(root, byTag("tbody"))!);
+  const HIDDEN = "group-data-shortened/more-rows:not-print:hidden";
+
+  it("has every row in the page, and hides those after the first ones on the screen only", () => {
+    expect(body.map((row) => textOf(elements(row)[0]))).toEqual(rows.map((row) => row.email));
+    expect(body.map((row) => classesOf(row).includes(HIDDEN))).toEqual([false, false, false, true, true]);
+    const list = find(root, byAttr("data-shortened"));
+    expect(find(list!, byTag("table"))).toBeDefined();
+  });
+
+  it("can focus the first row that appears, and no other", () => {
+    expect(body.map((row) => [row.attrs.tabindex, "data-first-more" in row.attrs])).toEqual([
+      [undefined, false],
+      [undefined, false],
+      [undefined, false],
+      ["-1", true],
+      [undefined, false],
+    ]);
+  });
+
+  it("ends the panel with the button, which isn't printed", () => {
+    const button = findAll(root, byTag("button")).at(-1)!;
+    expect(textOf(button)).toBe("Show all 5 invites");
+    expect(classesOf(button.parent!)).toContain("print:hidden");
+  });
+
+  it("has no button and hides nothing without it", () => {
+    const whole = renderMarkup(<DataTable label="Invites" look="rows" rows={rows} rowKey={(row) => row.id} columns={COLUMNS} shortened={null} />);
+    expect(find(whole, byAttr("data-shortened"))).toBeUndefined();
+    expect(elements(find(whole, byTag("tbody"))!).some((row) => classesOf(row).includes(HIDDEN))).toBe(false);
+  });
+});
+
 describe("DataTable with the rows look", () => {
   const columns: DataTableColumn<Row>[] = [
     { ...COLUMNS[0] },

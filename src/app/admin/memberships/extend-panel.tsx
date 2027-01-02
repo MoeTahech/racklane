@@ -63,12 +63,12 @@ export function ExtendPanelBody({
 
 type ExtendButtonProps = ExtendTarget & Pick<ComponentProps<typeof FormPanel>, "variant" | "size" | "context">;
 
-/** "Extend, $81": opens the payment form for one more billing period in a panel. Needs the page's `ActionResults`. */
+/** "Extend for $81": opens the payment form for one more billing period in a panel. Needs the page's `ActionResults`. */
 export function ExtendButton({ variant, size = "lg", context, ...target }: ExtendButtonProps) {
   const { payer, planName, extension } = target;
   return (
     <FormPanel
-      label={`Extend, ${formatMoney(extension.priceCents, extension.currency)}`}
+      label={`Extend for ${formatMoney(extension.priceCents, extension.currency)}`}
       context={context}
       variant={variant}
       size={size}

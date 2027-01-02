@@ -90,7 +90,7 @@ describe("the memberships by end date", () => {
     ]);
     expect(textOf(groups[0].rows[0])).toContain("Sat 2 Jan 2027");
     expect(textOf(groups[1].rows[0])).not.toContain("Fri 8 Jan");
-    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Extend, $30, Fadi Karam, Basic"]);
+    expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Extend for $30, Fadi Karam, Basic"]);
     expect(findAll(root, byAttr("data-slot", "ends-soon")).every((element) => textOf(element) === "2 days left")).toBe(true);
   });
 

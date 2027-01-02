@@ -3,6 +3,7 @@ import { ActionResults, ActionResultsProvider } from "@/components/action-result
 import { DataTable } from "@/components/data-table";
 import type { DetailItem } from "@/components/detail-list";
 import { EmptyState } from "@/components/empty-state";
+import { Fold } from "@/components/fold";
 import { MembershipEndDetail } from "@/components/membership-end";
 import { PageHeader, SectionHeader } from "@/components/page-header";
 import { PageColumns } from "@/components/page-parts";
@@ -15,6 +16,8 @@ import {
   formatDay,
   freezeDayCount,
   freezeDaysText,
+  freezesFold,
+  invitesFold,
   membershipPeriodText,
   pluralDays,
 } from "@/lib/memberships-ui/display";
@@ -133,8 +136,7 @@ function Invites({ detail }: { detail: MembershipDetail }) {
   const { invites, membership, timeZone } = detail;
   if (invites.length === 0) return null;
   return (
-    <section>
-      <SectionHeader title="Invites" />
+    <Fold flush title="Invites" {...invitesFold(invites)}>
       <DataTable
         label="Partner invites"
         look="rows"
@@ -164,7 +166,7 @@ function Invites({ detail }: { detail: MembershipDetail }) {
           },
         ]}
       />
-    </section>
+    </Fold>
   );
 }
 
@@ -182,8 +184,7 @@ function Freezes({ detail, now }: { detail: MembershipDetail; now: Date }) {
     );
   }
   return (
-    <section>
-      <SectionHeader title="Freezes" />
+    <Fold flush title="Freezes" {...freezesFold(freezes, now)}>
       <DataTable
         label="Freezes"
         look="rows"
@@ -243,7 +244,7 @@ function Freezes({ detail, now }: { detail: MembershipDetail; now: Date }) {
           },
         ]}
       />
-    </section>
+    </Fold>
   );
 }
 

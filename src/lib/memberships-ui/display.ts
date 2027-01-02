@@ -1,4 +1,5 @@
-import type { FreezeStatus, MembershipStatus, PaymentMethod, PaymentStatus, TrialKind } from "@/generated/prisma/client";
+import type { FreezeStatus, InviteStatus, MembershipStatus, PaymentMethod, PaymentStatus, TrialKind } from "@/generated/prisma/client";
+import { countText } from "@/lib/found-text";
 import { formatMoney, formatReceiptMoney } from "@/lib/money";
 import type {
   BaseSummary,
@@ -380,6 +381,40 @@ export function groupFreezes<F extends FreezeWindow>(freezes: readonly F[], now:
     else groups.past.push(freeze);
   }
   return groups;
+}
+
+/** How a folded section of the admin's membership page starts, and what its summary says is inside. */
+export type FoldStart = { startsOpen: boolean; note: string };
+
+const noteOf = (parts: readonly (string | false)[]) => parts.filter(Boolean).join(", ");
+
+/**
+ * The admin's Freezes section: open while a request waits or an approved freeze is ahead or running, e.g. "1 waiting, 2 past
+ * freezes", otherwise closed with "1 past freeze".
+ */
+export function freezesFold(freezes: readonly FreezeWindow[], now: Date): FoldStart {
+  const { running, open, past } = groupFreezes(freezes, now);
+  const waiting = open.filter((f) => f.status === "REQUESTED").length;
+  const ahead = open.length - waiting;
+  return {
+    startsOpen: running || open.length > 0,
+    note: noteOf([
+      waiting > 0 && `${waiting} waiting`,
+      running && "1 running now",
+      ahead > 0 && `${ahead} approved`,
+      past.length > 0 && countText(past.length, "past freeze", "past freezes"),
+    ]),
+  };
+}
+
+/** The admin's Invites section: open while an invite waits for its answer. */
+export function invitesFold(invites: readonly { status: InviteStatus }[]): FoldStart {
+  const waiting = invites.filter((invite) => invite.status === "PENDING").length;
+  const past = invites.length - waiting;
+  return {
+    startsOpen: waiting > 0,
+    note: noteOf([waiting > 0 && `${waiting} waiting`, past > 0 && countText(past, "past invite", "past invites")]),
+  };
 }
 
 /** How many past freeze requests there are and what came of them: "2 requests, none used", "3 requests, 1 used", "1 request, not used". */
@@ -785,6 +820,19 @@ export function paidText(amountCents: number, currency: string, method: PaymentM
   return `${formatMoney(amountCents, currency)}${method ? PAID_HOW[method] : ""}`;
 }
 
+/** A list of payments this long shows only its first `PAYMENTS_SHOWN`, so the button never stands for a single one. */
+const PAYMENTS_SHORTENED_FROM = 5;
+const PAYMENTS_SHOWN = 3;
+
+/**
+ * How a member's or a membership's list of payments is cut short (`DataTable`'s `shortened`), null when it shows them all.
+ * `limit` is the most its read model returns: with as many there may be more, so the button doesn't promise all of them.
+ */
+export function shortenedPayments(total: number, limit = Infinity): { count: number; more: string } | null {
+  if (total < PAYMENTS_SHORTENED_FROM) return null;
+  return { count: PAYMENTS_SHOWN, more: total >= limit ? "Show more payments" : `Show all ${total} payments` };
+}
+
 export type RecordPaymentNotice = {
   tone: "info" | "warning" | "error";
   text: string;
@@ -797,7 +845,7 @@ export type RecordPaymentNotice = {
 };
 
 type NoticePlan = Pick<RecordablePlan, "name" | "replacement" | "closedForToday">;
-type NoticeOpenBase = Pick<OpenBaseView, "planName" | "remainingDays" | "hasPartner">;
+type NoticeOpenBase = Pick<OpenBaseView, "planName" | "remainingDays" | "withoutFreeze" | "hasPartner">;
 
 function notice(tone: RecordPaymentNotice["tone"], text: string, blocked: boolean): RecordPaymentNotice {
   return { tone, text, blocked, needsConfirm: false, confirmTitle: null, confirmText: null };
@@ -824,6 +872,7 @@ export function recordPaymentNotice(plan: NoticePlan, openBase: NoticeOpenBase |
       const text = switchLossText({
         fromName: openBase?.planName ?? "The current membership",
         remainingDays: openBase?.remainingDays ?? 0,
+        withoutFreeze: openBase?.withoutFreeze,
         hasPartner: openBase?.hasPartner ?? false,
       });
       const confirmTitle = openBase ? `Switch ${openBase.planName} to ${plan.name}?` : `Switch to ${plan.name}?`;

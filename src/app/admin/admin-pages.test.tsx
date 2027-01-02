@@ -4,7 +4,15 @@ import type { SessionUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { formatLocalDateInWords, localDateOf, startOfZonedDay } from "@/lib/time";
 import { resetDatabase } from "../../../tests/support/database";
-import { createClassPackPlan, createFreeze, createManualPayment, createOwnedMembership, createPlan, createUser } from "../../../tests/support/factories";
+import {
+  createClassPackPlan,
+  createFreeze,
+  createManualPayment,
+  createMembershipInvite,
+  createOwnedMembership,
+  createPlan,
+  createUser,
+} from "../../../tests/support/factories";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../tests/support/markup";
 import { extendFromCurrentEnd } from "../../../tests/support/memberships";
 import { accessOf, sessionUser } from "../../../tests/support/session-user";
@@ -306,6 +314,77 @@ describe("a membership that ended early", () => {
     const earlier = textOf(find(root, byAttr("aria-label", "Earlier memberships of Early Ender"))!);
     expect(earlier).toContain("3 to 20 Jan 2026");
     expect(earlier).not.toContain("until");
+  });
+});
+
+describe("what an admin page keeps folded", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const memberPage = async (userId: string) => renderMarkup(await MemberDetailView({ params: Promise.resolve({ userId }) }));
+  const membershipPage = async () => renderMarkup(await membershipDetail(target.membershipId));
+
+  /** The section's summary and whether it starts open; undefined when it isn't a fold. */
+  function fold(root: ReturnType<typeof renderMarkup>, title: string) {
+    const details = findAll(root, byTag("details")).find((element) => textOf(find(element, byTag("summary"))!).startsWith(title));
+    return details && { summary: textOf(find(details, byTag("summary"))!), open: "open" in details.attrs };
+  }
+
+  beforeEach(() => {
+    session.user = userWithRole("ADMIN");
+  });
+
+  it("is a member's earlier memberships, closed while something runs", async () => {
+    const plan = await createPlan({ name: "Basic" });
+    for (let i = 1; i <= 4; i++) {
+      const startsAt = new Date(Date.now() - (i + 1) * 40 * DAY);
+      await createOwnedMembership({ id: target.memberId }, plan, { status: "EXPIRED", startsAt, endedAt: new Date(startsAt.getTime() + 30 * DAY) });
+    }
+    expect(fold(await memberPage(target.memberId), "Earlier memberships")).toEqual({ summary: "Earlier memberships4 memberships", open: false });
+  });
+
+  it("is nothing of them when nothing runs", async () => {
+    const member = await createUser();
+    await createOwnedMembership(member, await createPlan(), { status: "CANCELLED", startsAt: new Date(Date.now() - 10 * DAY) });
+    expect(fold(await memberPage(member.id), "Earlier memberships")).toEqual({ summary: "Earlier memberships1 membership", open: true });
+  });
+
+  it("is never a freeze that waits, is approved and ahead, or runs", async () => {
+    const started = new Date(Date.now() - DAY);
+    await createFreeze(target.membershipId, target.memberId, { status: "REJECTED" });
+    for (const [overrides, summary] of [
+      [{ status: "REQUESTED" }, "Freezes1 waiting, 1 past freeze"],
+      [{ status: "APPROVED" }, "Freezes1 approved, 1 past freeze"],
+      [{ status: "APPROVED", startsAt: started }, "Freezes1 running now, 1 past freeze"],
+    ] as const) {
+      const freeze = await createFreeze(target.membershipId, target.memberId, overrides);
+      expect(fold(await membershipPage(), "Freezes")).toEqual({ summary, open: true });
+      await db.membershipFreeze.delete({ where: { id: freeze.id } });
+    }
+    expect(fold(await membershipPage(), "Freezes")).toEqual({ summary: "Freezes1 past freeze", open: false });
+  });
+
+  it("is never an invite that waits", async () => {
+    await createMembershipInvite(target.membershipId, target.memberId, { createdAt: new Date(Date.now() - 20 * DAY), expiresAt: new Date(Date.now() - 13 * DAY) });
+    expect(fold(await membershipPage(), "Invites")).toEqual({ summary: "Invites1 past invite", open: false });
+
+    await db.membershipInvite.updateMany({ data: { status: "EXPIRED" } });
+    await createMembershipInvite(target.membershipId, target.memberId);
+    expect(fold(await membershipPage(), "Invites")).toEqual({ summary: "Invites1 waiting, 1 past invite", open: true });
+  });
+
+  it("isn't the sentence about a plan without freezes", async () => {
+    const root = await membershipPage();
+    expect(fold(root, "Freezes")).toBeUndefined();
+    expect(textOf(root)).toMatch(/can't be frozen/);
+  });
+
+  it("is a long list of payments after the first three, on both pages", async () => {
+    const membership = await db.membership.findUniqueOrThrow({ where: { id: target.membershipId } });
+    const buttons = async () =>
+      [await memberPage(target.memberId), await membershipPage()].map((root) => findAll(root, byTag("button")).map(textOf).filter((text) => text.startsWith("Show")));
+    for (let i = 0; i < 3; i++) await createManualPayment(membership, target.memberId, { status: "VOIDED" });
+    expect(await buttons()).toEqual([[], []]);
+    await createManualPayment(membership, target.memberId, { status: "VOIDED" });
+    expect(await buttons()).toEqual([["Show all 5 payments"], ["Show all 5 payments"]]);
   });
 });
 
@@ -820,7 +899,7 @@ describe("admin today", () => {
     const table = find(root, byAttr("aria-label", "Memberships ending in the next 7 days"))!;
     const buttons = findAll(table, byTag("button")).map(textOf);
     expect(buttons).toHaveLength(5);
-    expect(buttons[0]).toMatch(/^Extend, \$30, Ends \d, Basic$/);
+    expect(buttons[0]).toMatch(/^Extend for \$30, Ends \d, Basic$/);
     expect(textOf(table)).toMatch(/Basic, ends \w+/);
     expect(findAll(table, byAttr("data-slot", "ends-soon")).map(textOf)).toEqual(Array(5).fill("2 days left"));
     expect(find(root, byAttr("href", "/admin/memberships"))).toBeDefined();
