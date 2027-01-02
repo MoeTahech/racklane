@@ -2,6 +2,7 @@
 
 import { createContext, startTransition, use, useActionState, useOptimistic, useRef, type ReactNode, type RefObject } from "react";
 import { useFocusOnResult } from "@/lib/forms/focus-on-result";
+import { useLeftAddress } from "@/lib/forms/left-address";
 import { useStaleAfterNavigation } from "@/lib/forms/stale-after-navigation";
 import { cn } from "@/lib/utils";
 import { FormAlert } from "./form-alert";
@@ -122,14 +123,17 @@ export function useActionResults(): ActionResultsValue {
  * Owns the state of row actions above the rows they act on, so the result and the focus target
  * survive the refresh that moves or removes the row (and its trigger). Render `<ActionResults />`
  * once inside it, above the list. A result already shown before the user left is gone when they
- * come back with a link (`useStaleAfterNavigation`); one that settles meanwhile still shows.
+ * come back with a link (`useStaleAfterNavigation`); one that settles meanwhile still shows. A list with filters, a
+ * search or pages passes its `address`, so a result also goes when the list shows other rows (`useLeftAddress`).
  */
-export function ActionResultsProvider({ children }: { children: ReactNode }) {
+export function ActionResultsProvider({ address, children }: { address?: string; children: ReactNode }) {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [result, dispatch] = useActionState(runRowAction, IDLE);
   const [pending, setPending] = useOptimistic<PendingAction | null>(null);
   const focusResults = useFocusOnResult(resultsRef, pending === null && describeActionResult(result, null) !== null);
-  const shownResult = useStaleAfterNavigation(result) ? IDLE : result;
+  const stale = useStaleAfterNavigation(result);
+  const left = useLeftAddress(result, address);
+  const shownResult = stale || left ? IDLE : result;
 
   function run({ key, pendingMessage, action, formData }: RunOptions) {
     startTransition(() => {

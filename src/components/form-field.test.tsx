@@ -63,6 +63,16 @@ describe("CheckboxField", () => {
   });
 });
 
+describe("InputField", () => {
+  it("is described by a text elsewhere too, after its own error and hint", () => {
+    const describedBy = (field: ReactElement) => find(renderMarkup(field), byTag("input"))?.attrs["aria-describedby"];
+    expect(describedBy(<InputField id="day" label="Day" describedBy="both-days" />)).toBe("both-days");
+    expect(describedBy(<InputField id="day" label="Day" hint="Soon" error="Enter a date" describedBy="both-days" />)).toBe(
+      "day-error day-hint both-days",
+    );
+  });
+});
+
 describe("TextareaField", () => {
   it("labels the textarea and passes its props through", () => {
     const root = renderMarkup(<TextareaField id="note" name="note" label="Note" rows={4} maxLength={500} defaultValue="Paid in cash" />);

@@ -1,4 +1,4 @@
-import type { ClassAccess } from "@/generated/prisma/client";
+import type { ClassAccess, Plan } from "@/generated/prisma/client";
 import { formatDollars } from "@/lib/money";
 
 /** One plan of the public offer. */
@@ -35,6 +35,11 @@ export type PlanView = {
 const PEOPLE = [1, 2];
 const CLASS_ACCESS = ["NONE", "UNLIMITED"] as const;
 
+/** What a plan costs per month, in cents, rounded up. */
+function monthlyPrice(priceCents: number, months: number): number {
+  return Math.ceil(priceCents / months);
+}
+
 /** The whole percent saved against paying monthly, rounded down; null below 1%. */
 function savingAgainst(plan: PublicPlan, monthly: PublicPlan | undefined): number | null {
   if (!monthly) return null;
@@ -70,7 +75,7 @@ export function buildPlanView(plans: readonly PublicPlan[], wanted: Readonly<Pla
   return {
     choice: { people, classAccess, months: shown.intervalMonths },
     title: monthly?.name ?? shown.name,
-    monthlyCents: Math.ceil(shown.priceCents / shown.intervalMonths),
+    monthlyCents: monthlyPrice(shown.priceCents, shown.intervalMonths),
     totalCents: shown.priceCents,
     savingPercent: savingAgainst(shown, monthly),
     freezeDaysPerYear: shown.maxFreezeDaysPerYear,
@@ -95,6 +100,109 @@ export function buildPlanView(plans: readonly PublicPlan[], wanted: Readonly<Pla
 /** "1 month", "3 months". */
 export function lengthText(months: number): string {
   return months === 1 ? "1 month" : `${months} months`;
+}
+
+// ─── The member page's groups ────────────────────────────────────────────────
+
+/** What the groups need of a plan sold at the front desk. */
+export type GroupedPlan = Pick<
+  Plan,
+  "id" | "name" | "description" | "type" | "billing" | "openAccess" | "classAccess" | "intervalMonths" | "maxMembers" | "priceCents" | "currency"
+>;
+
+export type PlanOption = {
+  id: string;
+  /** The length ("3 months"), or the plan's name where a length wouldn't tell it from the others. */
+  label: string;
+  description: string | null;
+  priceCents: number;
+  currency: string;
+  /** The price per month, for plans of two months and longer. */
+  monthlyCents: number | null;
+  /** The member has this plan now. */
+  yours: boolean;
+};
+
+export type PlanGroupKind = "basic" | "premium" | "couples" | "other";
+export type PlanGroup = { kind: PlanGroupKind; title: string; detail: string | null; options: PlanOption[] };
+
+const GROUP_KINDS: readonly PlanGroupKind[] = ["basic", "premium", "couples", "other"];
+const CLASS_TITLES = { NONE: "Basic", UNLIMITED: "Premium" } as const;
+const GROUP_TEXT: Readonly<Record<Exclude<PlanGroupKind, "other">, { title: string; detail: string }>> = {
+  basic: { title: CLASS_TITLES.NONE, detail: "Gym" },
+  premium: { title: CLASS_TITLES.UNLIMITED, detail: "Gym and all classes" },
+  couples: { title: "Couples", detail: "Two people, one plan" },
+};
+
+type GymPlan = GroupedPlan & { intervalMonths: number; classAccess: keyof typeof CLASS_TITLES };
+
+/** A gym membership paid for a number of months, with all classes or none. */
+function isGymPlan(plan: GroupedPlan): plan is GymPlan {
+  return plan.type === "BASE" && plan.billing === "RECURRING" && plan.openAccess && plan.intervalMonths !== null && plan.classAccess !== "CREDITS";
+}
+
+function groupOf(plan: GroupedPlan): PlanGroupKind {
+  if (!isGymPlan(plan)) return "other";
+  if (plan.maxMembers > 1) return "couples";
+  return plan.classAccess === "UNLIMITED" ? "premium" : "basic";
+}
+
+/** "1 month", "3 months", "1 year". */
+function planLengthText(months: number): string {
+  if (months % 12 !== 0) return lengthText(months);
+  return months === 12 ? "1 year" : `${months / 12} years`;
+}
+
+function optionLabel(plan: GroupedPlan, kind: PlanGroupKind): string {
+  if (kind === "other" || !isGymPlan(plan)) return plan.name;
+  const length = planLengthText(plan.intervalMonths);
+  return kind === "couples" ? `${CLASS_TITLES[plan.classAccess]}, ${length}` : length;
+}
+
+/**
+ * Plans in groups by what they give, not by their names: the gym, the gym and all classes, two people. What is none of
+ * these (a Day Pass, a Class Pack) goes last, under its own name. The shortest comes first in a group; `plans` is in display order.
+ */
+export function planGroups(plans: readonly GroupedPlan[], yourPlanId: string | null): PlanGroup[] {
+  return GROUP_KINDS.flatMap((kind): PlanGroup[] => {
+    const members = plans.filter((plan) => groupOf(plan) === kind);
+    if (members.length === 0) return [];
+    // Couples has both kinds: the ones without classes first.
+    const withClasses = (plan: GroupedPlan) => (plan.classAccess === "UNLIMITED" ? 1 : 0);
+    const sorted =
+      kind === "other"
+        ? members
+        : [...members].sort((a, b) => withClasses(a) - withClasses(b) || (a.intervalMonths ?? 0) - (b.intervalMonths ?? 0));
+    const labels = sorted.map((plan) => optionLabel(plan, kind));
+    const options = sorted.map((plan, index): PlanOption => ({
+      id: plan.id,
+      label: labels.indexOf(labels[index]) === labels.lastIndexOf(labels[index]) ? labels[index] : plan.name,
+      description: plan.description,
+      priceCents: plan.priceCents,
+      currency: plan.currency,
+      monthlyCents:
+        plan.billing === "RECURRING" && plan.intervalMonths !== null && plan.intervalMonths > 1
+          ? monthlyPrice(plan.priceCents, plan.intervalMonths)
+          : null,
+      yours: plan.id === yourPlanId,
+    }));
+    if (kind !== "other") return [{ kind, ...GROUP_TEXT[kind], options }];
+    return [{ kind, title: members.every((plan) => plan.billing === "ONE_TIME") ? "Passes and packs" : "More plans", detail: null, options }];
+  });
+}
+
+/**
+ * The least somebody can pay for one month: the cheapest plan of one month, or without one the cheapest price per month. Null
+ * without a recurring plan, or when the plans are in different currencies.
+ */
+export function lowestMonthPrice(plans: readonly GroupedPlan[]): { cents: number; currency: string } | null {
+  const recurring = plans.flatMap(({ billing, intervalMonths, priceCents, currency }) =>
+    billing === "RECURRING" && intervalMonths !== null ? [{ months: intervalMonths, cents: monthlyPrice(priceCents, intervalMonths), currency }] : [],
+  );
+  const currency = recurring.at(0)?.currency;
+  if (currency === undefined || recurring.some((plan) => plan.currency !== currency)) return null;
+  const monthly = recurring.filter(({ months }) => months === 1);
+  return { cents: Math.min(...(monthly.length > 0 ? monthly : recurring).map(({ cents }) => cents)), currency };
 }
 
 /** The result in one sentence, for screen readers. One month has no total: it is the price itself. */

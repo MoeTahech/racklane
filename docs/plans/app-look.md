@@ -32,7 +32,7 @@ The branches are stacked: each starts from the end of the one before. The owner 
    autofill are dark too.
 3. **What stays black on white:** the printed receipt, the two-factor QR code, the paper receipt in the landing page's story, all emails.
 4. **WCAG 2.2 AA** stays the target. Every new pair goes into `theme-contrast.test.ts`.
-5. **Colour has a job.** Orange: the main action, links, the current page. Bright status colours: look at this.
+5. **Colour has a job.** Orange: the main action, links, the current page, what waits for you. Bright status colours: look at this.
    Grey status: it is fine, or it is over.
 
 ## PR 1: dark look
@@ -165,12 +165,12 @@ Pictures: `Member`, `MemberExtend`, `MemberPhone`, `MembershipDetail`, `Payments
 
 Pictures: `Today`, `TodayPhone`. New page `/admin/today`; `ADMIN_HOME`, the header's Admin link and the start after two-factor setup go there.
 
-1. **Find a member:** a search form that opens the members list with `?q=`.
+1. **Find a member:** a search form that opens the members list with `?q=`. (Since `tighter-pages.md` PR 1 the results show on Today.)
 2. **Freeze requests:** soonest start first, Approve and Reject with today's actions and dialogs. The badge moves from Memberships to Today. The Memberships
    page shows one line with a link instead of the list.
 3. **Ending in the next 7 days:** running front-desk memberships of recurring base plans, soonest first, each with "Extend, $x" (the panel from PR 6).
 4. **New, without a membership:** members who joined in the last 14 days and never had a membership; "Start a membership" opens their page.
-5. **Taken today:** the totals from PR 6 for today, and the latest payments.
+5. **Taken today:** the totals from PR 6 for today, and the latest payments. (Since `tighter-pages.md` PR 3 the payments panel, without the latest payments.)
 6. Each list shows at most 5 and links to the full list with the total. Each part has its own `<Suspense>` and a short empty text ("No freeze requests").
    One failed part never breaks the page. All read models check the admin first and are tested for the wrong roles.
 
@@ -212,6 +212,8 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 
 ### PR 4
 
+(Since `tighter-pages.md` PR 5 the page is tighter: one side panel in place of the two cards and the tiles, no added days on the bar, and lanes that end higher. Since PR 6 there the lanes move, with a button that stops them. That plan has the details.)
+
 - **"Manage" is two cards now:** the freeze card ("Need a break?", "On a break" while frozen, else "Freezes") and the partner card
   ("Partner", or "Shared membership" for a partner). One card titled "Need a break?" couldn't also hold the partner. Each action keeps its
   place, text and dialog.
@@ -234,6 +236,7 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **The members list still shows everyone,** trainers and admins too, as today.
 - **"Karim Nassar's partner" stands under the plan,** not under the end date, where it would replace the days left. Dates keep their year.
 - **The search keeps a "Search" button** inside the field: the plan and source selects need "Apply" for the same reason, without JavaScript nothing else sends them.
+  (Since `tighter-pages.md` PR 1 the search has no button: it searches while typing, and Enter sends the form.)
 - **Memberships rows keep the email, the source and the seats** as second lines, since the old list had them and names repeat.
 - **Trainers show "Joined",** the day the account was made: when someone became a trainer isn't stored on the user. The buttons keep today's
   words, "Resend" and "Withdraw", which the results and emails use, and each invite still says who sent it and when.
@@ -260,7 +263,9 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **Payments keep the reference and who recorded them** as muted lines, and voided payments keep their receipt, as today.
 - **Payments start with the last 7 days,** not with everything. Pending and failed payments have no paid date, so they show only under All. An address
   with `from` or `to` alone still works; typed dates win over a named range. Method and status stay selects with "Apply", which works without JavaScript.
+  (Since `tighter-pages.md` PR 3 the method is chosen in the panel, and the status select has no "Apply".)
 - **The range stands in the totals' last line** ("24 to 30 Dec 2026: 6 payments, …"), not under the page title, which is sent before the dates are known.
+  (Since `tighter-pages.md` PR 3 it is the panel's title, "25 to 31 December".)
 - **Without JavaScript** neither payment form can be opened now; both worked without it before. Accepted for the admin area (point 3).
 - A confirmation opened from a panel dims the panel too (`forceRender` on its backdrop).
 
@@ -274,7 +279,9 @@ Built in one run without questions; where this plan was silent or wrong, the saf
 - **"New" is 14 local days, today included,** and only people with the member role. Any membership, a trial or a partner's seat takes them off the list.
 - **"Taken today" is one card, not five rows and a table:** the latest five payments, then "See all payments". It counts
   what was paid today, less what of that was refunded; a refund today of an older payment lowers that older day, as on the payments page.
+  (Since `tighter-pages.md` PR 3 it is a section with the payments panel, whose boxes and "See all" lead to today's payments.)
 - **The search says "Member's name or email"** and keeps its button; the longer text of the picture is the field's name, and was cut off on phones.
+  (Since `tighter-pages.md` PR 1 every search says "Name or email" and has no button.)
 - **A part that can't be loaded says so** and logs only the error's name (`loadOrNull`, which the menu's count uses too).
 - **On the Memberships page the line shows only while requests wait.** If the count can't be loaded it stays away; the menu works the same way.
 - **Page titles no longer shrink beside their buttons:** at 768 px a member's name from PR 6 stood one letter per line. The buttons go below when both don't fit.

@@ -76,6 +76,31 @@
 }
 
 /*
+ * The sizes of the admin area and the member's own pages (`data-compact` on `admin-area.tsx` and `PageContainer`), written
+ * into the shared components so every other page keeps its own: `compact` anywhere in it, `compact-row` for the buttons and
+ * fields of a list row or a filter form. What is only for the admin area goes by `in-data-admin-area:`.
+ * Heights of controls add `pointer-fine:`, so touch keeps its larger ones. Dialogs and menus are portals, outside it.
+ */
+@custom-variant compact (&:where([data-compact], [data-compact] *));
+@custom-variant compact-row (&:where([data-compact] :is(tr, form[role="search"]) *));
+
+/*
+ * The admin menu shrunk to its icons (`data-menu` in `admin-nav.tsx`): chosen by the admin, or without a choice in a
+ * window below 1000 px (`MENU_WIDE_QUERY` in `admin-menu.ts`), which needs no script.
+ */
+@custom-variant menu-icons {
+  &:where([data-menu="icons"], [data-menu="icons"] *) {
+    @slot;
+  }
+
+  @media (width < 1000px) {
+    &:where([data-menu="auto"], [data-menu="auto"] *) {
+      @slot;
+    }
+  }
+}
+
+/*
  * The landing page's membership story while it is pinned (`story-steps.tsx`): the section and
  * everything in it, and what is inside a step other than the shown one. Print gets the plain list.
  */
@@ -100,7 +125,10 @@
  * WCAG AA contrast by tests/ui/theme-contrast.test.ts; keep values as 6-digit hex.
  * Brand orange is only primary, link, ring and header-active. Status colors stay separate: a bright
  * `status-*` label asks for a look, a grey one is fine or over, and `-sign` colours the sign in front.
- * `pass-*` is the membership card (`PassCard`): its gradient, warm or cold, and what is on it.
+ * `panel` is the raised panel the payment methods' boxes lie on. A `method-*` colour belongs to its method, whatever it
+ * kept; they stay apart with colour blindness, and a name always stands beside them.
+ * `pass-*` is the membership card (`PassCard`): its gradient, warm or cold, its moving lanes (light, lighter, deep and white,
+ * beside `primary` or `pass-ice`), and what is on it.
  * `landing-*` is for the landing page only. `landing-photo` is the lightest grey allowed behind small
  * text on a photo, `landing-title-photo` behind large titles.
  */
@@ -163,6 +191,14 @@
   --status-refunded-foreground: #d6d6dc;
   --status-refunded-sign: #c4c4cb;
 
+  --panel: #26262c;
+  --method-cash: #fa662a;
+  --method-whish: #3987e5;
+  --method-omt: #d55181;
+  --method-bank: #c98500;
+  --method-card: #199e70;
+  --method-other: #8a8a95;
+
   --pass-warm-1: #7a2410;
   --pass-warm-2: #451819;
   --pass-warm-3: #1a1517;
@@ -172,6 +208,14 @@
   --pass-end: #161618;
   --pass-muted: #d9d9de;
   --pass-ice: #7dd3fc;
+  --pass-warm-lane-1: #ff8c42;
+  --pass-warm-lane-2: #ffb878;
+  --pass-warm-lane-3: #e84018;
+  --pass-warm-lane-4: #ffffff;
+  --pass-cold-lane-1: #38bdf8;
+  --pass-cold-lane-2: #bae6fd;
+  --pass-cold-lane-3: #0ea5e9;
+  --pass-cold-lane-4: #ffffff;
 
   --landing: #111113;
   --landing-foreground: #ffffff;
@@ -274,6 +318,13 @@
   --color-status-refunded: var(--status-refunded);
   --color-status-refunded-foreground: var(--status-refunded-foreground);
   --color-status-refunded-sign: var(--status-refunded-sign);
+  --color-panel: var(--panel);
+  --color-method-cash: var(--method-cash);
+  --color-method-whish: var(--method-whish);
+  --color-method-omt: var(--method-omt);
+  --color-method-bank: var(--method-bank);
+  --color-method-card: var(--method-card);
+  --color-method-other: var(--method-other);
   --color-pass-warm-1: var(--pass-warm-1);
   --color-pass-warm-2: var(--pass-warm-2);
   --color-pass-warm-3: var(--pass-warm-3);
@@ -359,6 +410,7 @@
     --status-refunded: #ffffff;
     --status-refunded-foreground: #111113;
     --status-refunded-sign: #52525b;
+    --panel: #ffffff;
     --pass-warm-1: #ffffff;
     --pass-warm-2: #ffffff;
     --pass-warm-3: #ffffff;
@@ -367,6 +419,38 @@
     --pass-cold-3: #ffffff;
     --pass-end: #ffffff;
     --pass-muted: #52525b;
+    --pass-ice: #075985;
+  }
+
+  /* What is folded on the screen is open on paper. */
+  [data-slot="fold"]::details-content {
+    display: block;
+    content-visibility: visible;
+  }
+
+  /*
+   * The header where it is a plain bar, so not over the photo of `/` and of `AthletePage`: its links are controls and
+   * stay on the screen, and the logo, whose dumbbell is white, turns dark with the header's own tokens.
+   */
+  body:not(:has(> header > [data-header-look], main[data-athlete]:not([style*="display: none"]))) > header {
+    --header: #ffffff;
+    --header-foreground: #111113;
+    --header-muted: #52525b;
+    --header-border: #e4e4e7;
+  }
+
+  body:has(> [data-admin-area]:not([style*="display: none"])) > header {
+    border: 0;
+
+    & > div {
+      display: block;
+      height: auto;
+      padding: 0 0 0.75rem;
+    }
+
+    & > div > :not(:first-child) {
+      display: none;
+    }
   }
 }
 
@@ -409,7 +493,7 @@
  */
 @utility mask-pass-lanes {
   mask-image:
-    linear-gradient(to right, transparent 42%, #000 78%), linear-gradient(to bottom, #000 48%, rgb(0 0 0 / 0.28) 74%);
+    linear-gradient(to right, transparent 42%, #000 78%), linear-gradient(to bottom, #000 32%, rgb(0 0 0 / 0.2) 54%);
   mask-composite: intersect;
 }
 

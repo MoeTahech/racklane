@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { LogoMark } from "@/components/layout/logo-mark";
-import { StatValue } from "@/components/stat-tile";
+import { StatValue } from "@/components/stat-value";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PassRow, PassSurface } from "./plan-pass";

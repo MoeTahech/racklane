@@ -65,8 +65,8 @@ const ALLOWED: { file: string; line: string; reason: string }[] = [
     reason: SETUP,
   },
   {
-    file: "app/account/two-factor-card.tsx",
-    line: 'if (user.role !== "ADMIN" && !user.twoFactorEnabled) return null;',
+    file: "app/account/security-rows.tsx",
+    line: '{user.role === "ADMIN" || twoFactorEnabled ? (',
     reason: SETUP,
   },
   {

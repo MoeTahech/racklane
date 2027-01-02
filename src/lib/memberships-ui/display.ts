@@ -11,15 +11,17 @@ import type {
   PastMembership,
   RecordablePlan,
 } from "@/lib/services/memberships/queries";
-import { freezeDisplayStatus, freezeLocalDays, periodLastDay, type FreezeWindow } from "@/lib/services/memberships/rules";
+import { freezeDisplayStatus, freezeLocalDays, isUsedUp, periodLastDay, type FreezeWindow } from "@/lib/services/memberships/rules";
 import { localDateSchema } from "@/lib/services/memberships/schemas";
 import {
   addDaysToDate,
   addDaysZoned,
+  addMonthsToDate,
   formatLocal,
   formatLocalDate,
   formatLocalDateInWords,
   formatLocalDateParts,
+  formatLocalDayMonth,
   formatLocalTime,
   localDateOf,
   localDaysBetween,
@@ -27,6 +29,7 @@ import {
 } from "@/lib/time";
 import { PAYMENT_METHOD_LABELS } from "./labels";
 import { CONFLICT_REASON_MESSAGES, switchLossText } from "./messages";
+import { lowestMonthPrice } from "./plan-builder";
 
 const DATE_ONLY = { dateStyle: "medium" } as const;
 
@@ -155,6 +158,67 @@ export function paymentRangeText({ from, to }: { from: string | null; to: string
   return "All days";
 }
 
+/**
+ * The same days as a title: "25 to 31 December", "28 November to 4 December", "Thursday 31 December" for one day. Days
+ * outside this year keep theirs, and so do open ranges, in the words of `paymentRangeText`.
+ */
+export function paymentDaysTitle(range: { from: string | null; to: string | null }, timeZone: string, now: Date): string {
+  if (!range.from || !range.to) return paymentRangeText(range);
+  const [first, last] = [localDateSchema.parse(range.from), localDateSchema.parse(range.to)];
+  const { year } = localDateOf(now, timeZone);
+  if (first.year !== year || last.year !== year) return paymentRangeText(range);
+  if (range.from === range.to) return formatLocalDateInWords(first);
+  return `${first.month === last.month ? first.day : formatLocalDayMonth(first)} to ${formatLocalDayMonth(last)}`;
+}
+
+/** What the amount kept is the sum of: "kept from 14 payments", "from 2 matching payments" for a search, "no payments". */
+export function keptFromText(count: number, searched: boolean): string {
+  const payments = `${searched ? "matching " : ""}${count === 1 ? "payment" : "payments"}`;
+  if (count === 0) return `no ${payments}`;
+  return `${searched ? "from" : "kept from"} ${count} ${payments}`;
+}
+
+/**
+ * Why the totals have fewer payments than the list, or none: "2 voided or unpaid payments don't count", and "Voided
+ * payments don't count" when `status`, the chosen one's label, is such a kind. Null when every payment counts.
+ */
+export function notCountedText(notCounted: number, status: string | null): string | null {
+  if (notCounted === 0) return null;
+  if (status) return `${status} payments don't count`;
+  return notCounted === 1 ? "1 voided or unpaid payment doesn't count" : `${notCounted} voided or unpaid payments don't count`;
+}
+
+const PAID_BY: Readonly<Record<PaymentMethod, string>> = {
+  CASH: "in cash",
+  WHISH: "by Whish",
+  OMT: "by OMT",
+  BANK_TRANSFER: "by bank transfer",
+  OTHER: "by another method",
+  STRIPE: "by card",
+};
+
+/**
+ * Which filters found nothing while a method is chosen: "No payments in cash", "No partly refunded payments by Whish",
+ * "No payments by Whish match “maya”". `status` is the chosen one's label.
+ */
+export function noPaymentsText({ method, status, query }: { method: PaymentMethod; status: string | null; query: string }): string {
+  const payments = `${status ? `${status.toLowerCase()} ` : ""}payments ${PAID_BY[method]}`;
+  return `No ${payments}${query ? ` match “${query}”` : ""}`;
+}
+
+/** The day hasn't come round again since, so it needs no year. */
+function isWithinLastYear(day: LocalDate, today: LocalDate): boolean {
+  return localDaysBetween(addMonthsToDate(today, -12), day) > 0;
+}
+
+/** When a payment was made, for a list's row: "31 Dec, 13:19", with the year once the day has come round again since. */
+export function paidAtText(paidAt: Date, timeZone: string, now: Date): string {
+  const day = localDateOf(paidAt, timeZone);
+  const { day: date, month } = formatLocalDateParts(day);
+  const withoutYear = isWithinLastYear(day, localDateOf(now, timeZone));
+  return `${withoutYear ? `${date} ${month}` : formatLocalDate(day)}, ${formatLocalTime(paidAt, timeZone)}`;
+}
+
 /** "10 to 17 Jan 2027 (8 days)", "28 Dec 2026 to 3 Jan 2027 (7 days)", or "4 Dec 2026 (1 day)". */
 export function freezeDaysText(f: FreezeDates, timeZone: string): string {
   const { firstDay, lastDay } = freezeLocalDays(f, timeZone);
@@ -250,22 +314,94 @@ export function periodProgress(m: ProgressMembership, timeZone: string, now: Dat
   };
 }
 
-// ─── Stat tiles and the primary action ───────────────────────────────────────
+// ─── The member's own pages ──────────────────────────────────────────────────
 
 const LAST_PAYMENT_STATUSES: readonly PaymentStatus[] = ["SUCCEEDED", "PARTIALLY_REFUNDED"];
 
 /**
- * The latest paid or partly refunded payment on the membership, from the viewer's own payments
- * (`MyMembershipsView.payments`), so a partner never sees the owner's; null without one.
+ * The latest paid or partly refunded one of the viewer's own payments (`MyMembershipsView.payments`), so a partner
+ * never sees the owner's; null without one.
  */
-export function lastPaymentFor<P extends Pick<MyPayment, "membershipId" | "status" | "paidAt">>(
-  membershipId: string,
-  payments: readonly P[],
-): P | null {
+export function lastPayment<P extends Pick<MyPayment, "status" | "paidAt">>(payments: readonly P[]): P | null {
   const paidAt = (p: P) => p.paidAt?.getTime() ?? -Infinity;
   return payments
-    .filter((p) => p.membershipId === membershipId && LAST_PAYMENT_STATUSES.includes(p.status))
+    .filter((p) => LAST_PAYMENT_STATUSES.includes(p.status))
     .reduce<P | null>((latest, p) => (latest === null || paidAt(p) > paidAt(latest) ? p : latest), null);
+}
+
+type OwnMembership = Pick<MyMembership, "status" | "plan" | "creditBalance" | "freezes"> & PeriodView;
+
+/**
+ * An add-on in lines, for the side panel: its credits, then how long they last ("8 of 10 credits left", "28 days left, ends
+ * 29 Jan 2027, until 23:00"). Once used up only that. A trial has no day count: its 7 days start today, so a count would
+ * contradict the offer's "valid 7 days".
+ */
+export function addOnLines(m: OwnMembership, timeZone: string, now: Date): string[] {
+  const credits = m.creditBalance === null ? [] : [creditsText(m.creditBalance, m.plan.credits)];
+  if (isUsedUp(m)) return credits;
+  if (m.endsAtClosing) return [...credits, periodText(m, timeZone, now)];
+  const ends = `ends ${formatPeriodEnd(m.currentPeriodEnd, timeZone)}`;
+  const left = m.plan.trialKind === null ? daysLeftText(m.currentPeriodEnd, timeZone, now) : null;
+  return [...credits, left ? `${left}, ${ends}` : `${ends.charAt(0).toUpperCase()}${ends.slice(1)}`];
+}
+
+/**
+ * A running membership in one line, for the account page: "47 days left, ends 16 Feb 2027", "8 of 10 credits left, ends …",
+ * "All 10 credits used", the closing time of a pass, or when a frozen one starts again.
+ */
+export function membershipLineText(m: OwnMembership, timeZone: string, now: Date): string {
+  const credits = m.creditBalance === null ? null : creditsText(m.creditBalance, m.plan.credits);
+  if (credits && isUsedUp(m)) return credits;
+  if (m.endsAtClosing) return [credits, periodText(m, timeZone, now)].filter(Boolean).join(", ");
+  const note = periodFreezeNote(m.freezes, timeZone, now);
+  const isAddOn = m.plan.type === "ADDON";
+  const left =
+    note?.kind === "frozen" ? `Starts again on ${note.startsAgain}` : isAddOn ? null : daysLeftText(m.currentPeriodEnd, timeZone, now);
+  const parts = [left, credits, `ends ${formatPeriodEndDay(m.currentPeriodEnd, timeZone)}`].filter((part) => part !== null);
+  return parts.map((part, index) => (index === 0 ? part.charAt(0).toUpperCase() : part.charAt(0).toLowerCase()) + part.slice(1)).join(", ");
+}
+
+export type FreezeGroups<F> = {
+  /** A freeze is running now. */
+  running: boolean;
+  /** Requested, or approved and still ahead. */
+  open: F[];
+  /** Over, rejected or cancelled. */
+  past: F[];
+};
+
+/** A membership's freezes by what they mean today. */
+export function groupFreezes<F extends FreezeWindow>(freezes: readonly F[], now: Date): FreezeGroups<F> {
+  const groups: FreezeGroups<F> = { running: false, open: [], past: [] };
+  for (const freeze of freezes) {
+    const status = freezeDisplayStatus(freeze, now);
+    if (status === "APPROVED" && freeze.startsAt.getTime() <= now.getTime()) groups.running = true;
+    else if (status === "REQUESTED" || status === "APPROVED") groups.open.push(freeze);
+    else groups.past.push(freeze);
+  }
+  return groups;
+}
+
+/** How many past freeze requests there are and what came of them: "2 requests, none used", "3 requests, 1 used", "1 request, not used". */
+export function pastFreezesText(freezes: readonly FreezeWindow[], now: Date): string {
+  const used = freezes.filter((f) => freezeDisplayStatus(f, now) === "COMPLETED").length;
+  if (freezes.length === 1) return `1 request, ${used === 1 ? "used" : "not used"}`;
+  return `${freezes.length} requests, ${used === 0 ? "none" : used} used`;
+}
+
+export type FreezeTiles = {
+  first: { day: string; month: string };
+  last: { day: string; month: string };
+  /** The year it began in, once that day has come round again since: the tiles don't say it. */
+  year: string | null;
+};
+
+/** A past freeze's first and last day as two date tiles. */
+export function freezeTiles(f: FreezeDates, timeZone: string, now: Date): FreezeTiles {
+  const { firstDay, lastDay } = freezeLocalDays(f, timeZone);
+  const { year, ...first } = formatLocalDateParts(firstDay);
+  const { day, month } = formatLocalDateParts(lastDay);
+  return { first, last: { day, month }, year: isWithinLastYear(firstDay, localDateOf(now, timeZone)) ? null : year };
 }
 
 export type PrimaryMemberAction = "request_freeze" | `start_trial:${TrialKind}` | "send_invite" | null;
@@ -298,10 +434,10 @@ export function canCancelFreeze(f: FreezeWindow, now: Date): boolean {
 // ─── Change plan ─────────────────────────────────────────────────────────────
 
 /**
- * The plans to show a member who could change plan: the other recurring base plans, when they own
- * a current manual recurring base membership (not a Day Pass or Gym Trial, not a partner seat, not
- * an online subscription, which the front desk can't switch). Trials, the Day Pass and add-ons
- * never appear. Empty for anyone else.
+ * The plans to show a member who could change plan: the recurring base plans, when they own a current manual recurring
+ * base membership (not a Day Pass or Gym Trial, not a partner seat, not an online subscription, which the front desk
+ * can't switch). Their own plan is among them, also when it is no longer sold, to compare with. Trials, the Day Pass and
+ * add-ons never appear. Empty for anyone else, and when there is no other plan to change to.
  */
 export function changePlanOptions(
   plans: readonly JoinablePlan[],
@@ -311,63 +447,109 @@ export function changePlanOptions(
     ({ plan, seat, source }) => seat.role === "OWNER" && source === "MANUAL" && plan.type === "BASE" && plan.billing === "RECURRING",
   );
   if (!owned) return [];
-  return plans.filter(
-    (plan) => plan.id !== owned.plan.id && plan.type === "BASE" && plan.billing === "RECURRING" && plan.trialKind === null,
-  );
+  const offered = plans.filter((plan) => plan.type === "BASE" && plan.billing === "RECURRING" && plan.trialKind === null);
+  if (offered.every((plan) => plan.id === owned.plan.id)) return [];
+  return offered.some((plan) => plan.id === owned.plan.id) ? offered : [...offered, { ...owned.plan, description: null }];
+}
+
+/** What is behind "Change plan", in a few words, from the plans to change to: "At the front desk, from $30 a month". */
+export function changePlanText(plans: readonly JoinablePlan[]): string {
+  const lowest = lowestMonthPrice(plans);
+  return lowest ? `At the front desk, from ${formatMoney(lowest.cents, lowest.currency)} a month` : "At the front desk";
 }
 
 // ─── Admin lists ─────────────────────────────────────────────────────────────
 
-type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "currentPeriodEnd" | "accessUntil" | "frozenUntil">;
+type RowEnd = Pick<BaseSummary, "status" | "endedAt" | "endsAtClosing" | "currentPeriodEnd" | "accessUntil" | "frozenUntil" | "endsSoon">;
 
 /** The last local day of what ended: a partner's seat ends at the moment they left, a membership at its last day's end, which may be the next midnight. */
 function endedLastDay(status: RowEnd["status"], endedAt: Date, timeZone: string): LocalDate {
   return status === "LEFT" ? localDateOf(endedAt, timeZone) : periodLastDay(endedAt, timeZone);
 }
 
+/** Whole local days until a period's last day: "3 days left", "Last day", or null once it is over. */
+export function daysLeftText(end: Date, timeZone: string, now: Date): string | null {
+  const daysLeft = localDaysBetween(localDateOf(now, timeZone), periodLastDay(end, timeZone));
+  if (daysLeft < 0) return null;
+  return daysLeft === 0 ? "Last day" : `${pluralDays(daysLeft)} left`;
+}
+
+/**
+ * `soon`: the detail counts the last 7 days, so it is shown in yellow (`EndsSoon`). Not for a freeze, whose days are paused,
+ * for a past due membership, or for a pass that is over at closing time, which is in its last days from the start.
+ */
+export type MembershipEndText = { day: string; detail: string | null; soon: boolean };
+
 /**
  * A list row's end: its day, and what it means today. "Ended 12 days ago", "Back on 6 Jan 2027" while frozen, "Access until
  * 31 Dec 2026" while past due, else "54 days left", "Last day", or the closing time of a pass that is for today.
  */
-export function membershipEndText(m: RowEnd, timeZone: string, now: Date): { day: string; detail: string | null } {
-  const today = localDateOf(now, timeZone);
+export function membershipEndText(m: RowEnd, timeZone: string, now: Date): MembershipEndText {
   if (m.endedAt) {
     const lastDay = endedLastDay(m.status, m.endedAt, timeZone);
-    const ago = localDaysBetween(lastDay, today);
+    const ago = localDaysBetween(lastDay, localDateOf(now, timeZone));
     const verb = m.status === "LEFT" ? "Left" : "Ended";
-    return { day: formatLocalDate(lastDay), detail: ago <= 0 ? `${verb} today` : `${verb} ${pluralDays(ago)} ago` };
+    return { day: formatLocalDate(lastDay), detail: ago <= 0 ? `${verb} today` : `${verb} ${pluralDays(ago)} ago`, soon: false };
   }
   const { day, time } = periodEndParts(m.currentPeriodEnd, timeZone);
-  if (m.frozenUntil) return { day, detail: `Back on ${formatDay(m.frozenUntil, timeZone)}` };
+  if (m.frozenUntil) return { day, detail: `Back on ${formatDay(m.frozenUntil, timeZone)}`, soon: false };
   if (m.accessUntil) {
     const over = m.accessUntil.getTime() <= now.getTime();
-    return { day, detail: `${over ? "No access since" : "Access until"} ${formatDay(m.accessUntil, timeZone)}` };
+    return { day, detail: `${over ? "No access since" : "Access until"} ${formatDay(m.accessUntil, timeZone)}`, soon: false };
   }
-  const daysLeft = localDaysBetween(today, periodLastDay(m.currentPeriodEnd, timeZone));
-  if (daysLeft < 0) return { day, detail: null };
-  if (daysLeft > 0) return { day, detail: `${pluralDays(daysLeft)} left` };
-  return { day, detail: m.endsAtClosing ? `Today, ${time}` : "Last day" };
+  const left = daysLeftText(m.currentPeriodEnd, timeZone, now);
+  if (m.endsAtClosing) return { day, detail: left === "Last day" ? `Today, ${time}` : left, soon: false };
+  return { day, detail: left, soon: m.endsSoon && left !== null };
 }
 
-/** The plan and what its end means today on one line, for a list on a phone: "Basic 3 months, 54 days left". */
+/** "ends 31 Mar": without the year, unless the day comes round once more before it. */
+function endsText(end: Date, timeZone: string, now: Date): string {
+  const lastDay = periodLastDay(end, timeZone);
+  const { day, month } = formatLocalDateParts(lastDay);
+  const withinAYear = localDaysBetween(lastDay, addMonthsToDate(localDateOf(now, timeZone), 12)) > 0;
+  return `ends ${withinAYear ? `${day} ${month}` : formatLocalDate(lastDay)}`;
+}
+
+/**
+ * The plan and its end on one line, for a list on a phone: "Basic 3 months, ends 31 Mar". A membership that has ended, a
+ * past due one and a pass for today say what that means instead, as in the list's "Ends" column.
+ */
 export function membershipRowText(m: RowEnd & { planName: string }, timeZone: string, now: Date): string {
   const { detail } = membershipEndText(m, timeZone, now);
-  return detail ? `${m.planName}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` : m.planName;
+  if (!detail) return m.planName;
+  if (m.endedAt || m.accessUntil || (m.endsAtClosing && detail.startsWith("Today"))) {
+    return `${m.planName}, ${detail.charAt(0).toLowerCase()}${detail.slice(1)}`;
+  }
+  return `${m.planName}, ${endsText(m.currentPeriodEnd, timeZone, now)}`;
+}
+
+/** "8 of 10 credits left", "All 10 credits used". A balance above the plan's credits, after a correction, stands alone. */
+export function creditsText(balance: number, planCredits: number | null): string {
+  if (balance <= 0) {
+    if (planCredits === null) return "No credits left";
+    return planCredits === 1 ? "The only credit is used" : `All ${planCredits} credits used`;
+  }
+  if (planCredits !== null && planCredits > 1 && balance <= planCredits) return `${balance} of ${planCredits} credits left`;
+  return `${balance} ${balance === 1 ? "credit" : "credits"} left`;
 }
 
 // ─── Past memberships ────────────────────────────────────────────────────────
 
 /**
  * A membership's period, running or ended: `periodText`, unless it ended before the period did (cancelled, switched, voided).
- * Then only the days it ran, without a closing time: "3 to 20 Dec 2026", or "31 Dec 2026" for one day.
+ * Then only the days it ran, without a closing time: "3 to 20 Dec 2026", or "31 Dec 2026" for one day. So does a pass that
+ * is over, which is never called valid, not even on its own day.
  */
 export function membershipPeriodText(
   m: PeriodView & { status: MembershipStatus; endedAt: Date | null },
   timeZone: string,
   now: Date,
 ): string {
-  if (m.endedAt === null || m.endedAt.getTime() >= m.currentPeriodEnd.getTime()) return periodText(m, timeZone, now);
-  return localDateRangeText(localDateOf(m.currentPeriodStart, timeZone), endedLastDay(m.status, m.endedAt, timeZone));
+  if (m.endedAt === null) return periodText(m, timeZone, now);
+  const ranToTheEnd = m.endedAt.getTime() >= m.currentPeriodEnd.getTime();
+  if (ranToTheEnd && !m.endsAtClosing) return periodText(m, timeZone, now);
+  const lastDay = ranToTheEnd ? periodLastDay(m.currentPeriodEnd, timeZone) : endedLastDay(m.status, m.endedAt, timeZone);
+  return localDateRangeText(localDateOf(m.currentPeriodStart, timeZone), lastDay);
 }
 
 /** A former partner's own days ("26 Nov to 10 Dec 2026"), or the ended membership's (`membershipPeriodText`). */

@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import { DisplayTitle } from "@/components/display-title";
+import { LightLanes } from "@/components/lanes/light-lanes";
+import { PauseButton } from "@/components/lanes/pause-button";
 import { LogoMark } from "@/components/layout/logo-mark";
 import { HOW_TO_JOIN } from "@/components/layout/nav";
 import { APP_NAME } from "@/lib/brand";
 import { LandingActions, LandingActionsFallback } from "./landing-actions";
 import { LandingContainer } from "./landing-container";
 import { Entrance } from "./landing-motion";
-import { LightLanes } from "./light-lanes";
-import { PauseButton } from "./pause-button";
 
 const STEPS = [
   { title: "Create your account", text: "Sign up with your email and confirm it." },
@@ -56,7 +56,7 @@ export function Ending() {
           </Suspense>
         </Entrance>
       </LandingContainer>
-      <PauseButton />
+      <PauseButton look="landing" />
     </section>
   );
 }

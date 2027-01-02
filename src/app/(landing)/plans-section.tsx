@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
 import { HOW_TO_JOIN } from "@/components/layout/nav";
 import { SectionLink } from "@/components/section-link";
-import { PriceValue } from "@/components/stat-tile";
+import { PriceValue } from "@/components/stat-value";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
 import { cn } from "@/lib/utils";
 import { LandingActions, LandingActionsFallback, SECOND_BUTTON } from "./landing-actions";

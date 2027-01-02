@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth/guards";
 import { byAttr, byTag, classesOf, find, findAll, renderMarkup, renderServerMarkup, textOf } from "../../../../tests/support/markup";
 import { sessionUser } from "../../../../tests/support/session-user";
-import { TwoFactorCard } from "../two-factor-card";
 import TwoFactorPage from "./page";
 import { ChangeForm, NewCodesForm, TurnOffForm, turnOffCopy } from "./manage-two-factor";
 import { AppStep, changedSinceRender, stepAfterAppChange, TwoFactorScreen } from "./two-factor-setup";
@@ -278,21 +277,5 @@ describe("app step", () => {
   it("moves focus to its heading and asks for the app's code", () => {
     expect(find(root, byTag("h1"))?.attrs.tabindex).toBe("-1");
     expect(find(root, byAttr("name", "code"))?.attrs.autoComplete).toBe("one-time-code");
-  });
-});
-
-describe("TwoFactorCard", () => {
-  it("invites an admin to set it up", () => {
-    const link = find(renderMarkup(<TwoFactorCard user={user("ADMIN", false)} />), byTag("a"))!;
-    expect(link.attrs.href).toBe("/account/two-factor");
-    expect(textOf(link)).toBe("Set up two-factor sign-in");
-  });
-
-  it("shows anyone who has it on that it is on", () => {
-    expect(textOf(renderMarkup(<TwoFactorCard user={user("MEMBER", true)} />))).toContain("On.");
-  });
-
-  it.each(["TRAINER", "MEMBER"] as const)("is not there for a %s without it", (role) => {
-    expect(textOf(renderMarkup(<TwoFactorCard user={user(role, false)} />))).toBe("");
   });
 });

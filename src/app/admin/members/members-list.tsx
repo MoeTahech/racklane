@@ -1,26 +1,41 @@
-import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { FilterChips } from "@/components/filter-chips";
-import { MembershipEndCell } from "@/components/membership-end";
+import { ListPages } from "@/components/list-pages";
+import { ListToolbar } from "@/components/list-toolbar";
+import { NoMatches } from "@/components/no-matches";
+import { PageParts } from "@/components/page-parts";
 import { Pagination } from "@/components/pagination";
-import { OpenRowLink, PersonCell } from "@/components/person-cell";
 import { SearchForm } from "@/components/search-form";
-import { MembershipStatusBadge } from "@/components/status-badge";
 import { requirePageUser } from "@/lib/auth/session";
+import { foundText } from "@/lib/found-text";
 import { listHref, singleParams } from "@/lib/list-href";
-import { membershipRowText } from "@/lib/memberships-ui/display";
 import { MEMBER_FILTER_LABELS } from "@/lib/memberships-ui/labels";
-import { listMembers, MEMBER_FILTERS, parseListPage } from "@/lib/services/memberships/queries";
+import { LIST_PAGE_SIZE, listMembers, MEMBER_FILTERS, parseListPage } from "@/lib/services/memberships/queries";
+import { MembersTable } from "./members-table";
 
 type SearchParams = PageProps<"/admin/members">["searchParams"];
 
 const PATH = "/admin/members";
 
-/** The admin's member list: search, filters by base membership with their counts, and paging. */
-export async function MembersList({ searchParams }: { searchParams: SearchParams }) {
+/** What the page shows, loaded once for `MembersList` and `MembersPages`, after the admin check. */
+export async function loadMembersList(searchParams: SearchParams) {
   const raw = await searchParams;
   await requirePageUser(listHref(PATH, singleParams(raw, ["q", "status"]), parseListPage(raw.page)), "ADMIN");
-  const { members, counts, page, pageCount, query, filter, timeZone, now } = await listMembers(raw);
+  const { counts, page, pageCount, query, filter, ...rest } = await listMembers(raw);
+  const hrefFor = (target: number) => listHref(PATH, { q: query, status: filter }, target);
+  return { ...rest, counts, query, filter, pages: { page, pageCount, pageSize: LIST_PAGE_SIZE, total: counts[filter ?? "all"], hrefFor } };
+}
+
+type ListProps = { list: ReturnType<typeof loadMembersList> };
+
+export async function MembersPages({ list }: ListProps) {
+  return <ListPages {...(await list).pages} />;
+}
+
+/** The admin's member list: search, filters by base membership with their counts, and paging. */
+export async function MembersList({ list }: ListProps) {
+  const { members, counts, pages, query, filter, timeZone, now } = await list;
+  const { total } = pages;
 
   // Nobody is past due most of the time, so that filter shows only when it has someone or is the chosen one.
   const shown = (["all", ...MEMBER_FILTERS] as const).filter((name) => name !== "past_due" || counts.past_due > 0 || filter === "past_due");
@@ -33,74 +48,24 @@ export async function MembersList({ searchParams }: { searchParams: SearchParams
   }));
 
   return (
-    <div className="flex flex-col gap-5">
-      <SearchForm label="Search members" placeholder="Search by name or email" query={query} keep={{ status: filter ?? undefined }} />
-      <FilterChips label="Filter by membership" chips={chips} />
+    <PageParts>
+      <ListToolbar
+        search={
+          <SearchForm label="Search members" path={PATH} query={query} keep={{ status: filter }} found={foundText(total, "person", "people")} />
+        }
+      >
+        <FilterChips label="Filter by membership" chips={chips} />
+      </ListToolbar>
 
-      {members.length === 0 ? (
-        <EmptyState
-          title="No members found"
-          description={query ? "Try a different name or email, or another filter." : filter ? "Nobody is in this list right now." : undefined}
-        />
+      {members.length > 0 ? (
+        <MembersTable label="Members" members={members} query={query} timeZone={timeZone} now={now} />
+      ) : query && total === 0 ? (
+        <NoMatches before="No members match" query={query} link={{ href: listHref(PATH, { status: filter }), label: "Show everyone" }} />
       ) : (
-        <DataTable
-          label="Members"
-          look="rows"
-          rows={members}
-          rowKey={(member) => member.id}
-          columns={[
-            {
-              id: "member",
-              header: "Member",
-              grow: true,
-              cell: (member) => (
-                <PersonCell
-                  name={member.name}
-                  href={`${PATH}/${member.id}`}
-                  detail={member.email}
-                  phoneDetail={member.base ? membershipRowText(member.base, timeZone, now) : "No membership"}
-                />
-              ),
-            },
-            {
-              id: "plan",
-              header: "Plan",
-              stacked: "hidden",
-              cell: ({ base }) =>
-                base ? (
-                  <>
-                    <p>{base.planName}</p>
-                    {base.seatRole === "PARTNER" ? <p className="text-sm text-muted-foreground">{base.ownerName}&apos;s partner</p> : null}
-                  </>
-                ) : (
-                  <p className="text-muted-foreground">No membership</p>
-                ),
-            },
-            {
-              id: "status",
-              header: "Status",
-              stacked: "end",
-              cell: ({ base }) => (base ? <MembershipStatusBadge status={base.status} /> : null),
-            },
-            {
-              id: "ends",
-              header: "Ends",
-              stacked: "hidden",
-              cell: ({ base }) => (base ? <MembershipEndCell membership={base} timeZone={timeZone} now={now} /> : null),
-            },
-            {
-              id: "open",
-              header: "Open",
-              hideHeader: true,
-              stacked: "hidden",
-              align: "end",
-              cell: (member) => <OpenRowLink href={`${PATH}/${member.id}`} />,
-            },
-          ]}
-        />
+        <EmptyState title="No members found" description={filter ? "Nobody is in this list right now." : undefined} />
       )}
 
-      <Pagination page={page} pageCount={pageCount} hrefFor={(target) => listHref(PATH, { q: query, status: filter }, target)} />
-    </div>
+      <Pagination {...pages} />
+    </PageParts>
   );
 }

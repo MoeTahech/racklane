@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { byTag, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
-import { FormDialog } from "./form-dialog";
+import { FormDialog, OpenedFormDialog } from "./form-dialog";
+
+describe("OpenedFormDialog", () => {
+  it("has no button of its own, and nothing until it is opened", () => {
+    const root = renderMarkup(
+      <OpenedFormDialog open={false} onOpenChange={() => {}} opener={{ current: null }} title="Change role">
+        {() => <form method="post" />}
+      </OpenedFormDialog>,
+    );
+    expect(root.children).toEqual([]);
+  });
+});
 
 describe("FormDialog", () => {
   const render = (context?: string) =>

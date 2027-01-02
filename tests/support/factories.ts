@@ -165,7 +165,7 @@ export async function createSeat(
 export async function createManualPayment(
   membership: Pick<Membership, "id" | "ownerId" | "currentPeriodStart" | "currentPeriodEnd">,
   recordedById: string,
-  overrides: { status?: "SUCCEEDED" | "VOIDED"; method?: Exclude<PaymentMethod, "STRIPE">; reference?: string | null; amountCents?: number } = {},
+  overrides: { status?: "SUCCEEDED" | "VOIDED"; method?: Exclude<PaymentMethod, "STRIPE">; reference?: string | null; amountCents?: number; paidAt?: Date } = {},
 ) {
   const status = overrides.status ?? "SUCCEEDED";
   const voided = status === "VOIDED";
@@ -178,7 +178,7 @@ export async function createManualPayment(
       amountCents: overrides.amountCents ?? 3000,
       periodStart: membership.currentPeriodStart,
       periodEnd: membership.currentPeriodEnd,
-      paidAt: membership.currentPeriodStart,
+      paidAt: overrides.paidAt ?? membership.currentPeriodStart,
       reference: overrides.reference ?? null,
       recordedById,
       voidedAt: voided ? new Date() : null,

@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { ROLES, type AppRole } from "@/lib/auth/constants";
-import { requireRole } from "@/lib/auth/session";
+import { requireRole, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { DEFAULT_TIME_ZONE } from "@/lib/services/memberships/internal";
 
@@ -12,6 +12,11 @@ export const userListQuery = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).catch(1).default(1),
 });
+
+/** A `q` search param as the lists read it: trimmed, and empty for one they ignore. */
+export function parseListSearch(value: unknown): string {
+  return userListQuery.shape.q.parse(value) ?? "";
+}
 
 const usersQuery = userListQuery.extend({ role: z.enum(ROLES).optional().catch(undefined) });
 
@@ -28,6 +33,13 @@ export function userSearchWhere(query: string): Prisma.UserWhereInput {
       ? { OR: [{ name: { contains: query, mode: "insensitive" } }, { email: { contains: query.toLowerCase() } }] }
       : {}),
   };
+}
+
+/** Whether the signed-in person has confirmed their email address. */
+export async function isMyEmailConfirmed(): Promise<boolean> {
+  const { id } = await requireUser();
+  const { emailVerified } = await db.user.findUniqueOrThrow({ where: { id }, select: { emailVerified: true } });
+  return emailVerified;
 }
 
 /** The people who can sign in, newest first, by name or email and by role (unknown roles are ignored). */
@@ -78,11 +90,14 @@ export type TrainerListItem = { id: string; name: string; email: string; created
 
 const nameCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
-/** Every active user with the TRAINER role, by name; sorted here so the order doesn't depend on the database collation. */
-export async function listTrainers(): Promise<TrainerListItem[]> {
+/**
+ * Every active user with the TRAINER role, or those `q` finds by name or email. Sorted by name here, so the order
+ * doesn't depend on the database collation.
+ */
+export async function listTrainers({ q }: { q?: unknown } = {}): Promise<TrainerListItem[]> {
   await requireRole("ADMIN");
   const trainers = await db.user.findMany({
-    where: { role: "TRAINER", anonymizedAt: null },
+    where: { ...userSearchWhere(parseListSearch(q)), role: "TRAINER" },
     select: { id: true, name: true, email: true, createdAt: true },
   });
   return trainers.sort((a, b) => nameCollator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

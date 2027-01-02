@@ -128,7 +128,7 @@ New panel: title at least 4.98:1, text at least 7.50:1 (390, 768, 870, 1366 and 
 
 | # | Decision |
 |---|---|
-| 34 | **Pause button** (`pause-button.tsx`) for the lanes: they start by themselves and don't end, so WCAG 2.2.2 asks for a way to stop them, and reduced motion alone isn't one. One `Button` in the opening and one in the ending share the state in `frame-loop.ts`, which lasts until a reload. The name changes ("Pause background motion", "Play background motion"), so there is no `aria-pressed`. |
+| 34 | **Pause button** (`pause-button.tsx`) for the lanes: they start by themselves and don't end, so WCAG 2.2.2 asks for a way to stop them, and reduced motion alone isn't one. One `Button` in the opening and one in the ending share the state in `frame-loop.ts`, which lasts until a reload. The name changes ("Pause background motion", "Play background motion"), so there is no `aria-pressed`. Since PR 6 of `tighter-pages.md` the membership card has the same button and shares that state. |
 | 35 | **Forced colours:** `DisplayTitle` has a line height of 1.2 there, because the background Windows draws behind each line of the headline covered the sentence below it. **Print:** the `pinned` variants apply only `@media not print`, so the story prints as the plain list. |
 
 - **Paused,** both canvases show the frame of the moment it was pressed, also after scrolling away, a resize, or leaving
@@ -181,8 +181,9 @@ Small text in the footer: at least 8.16:1.
   test), `opening.tsx`, `opening-status.tsx`, `gym-panels.tsx`, `plans-section.tsx`,
   `plan-builder.tsx`, `plan-pass.tsx`, `membership-story.tsx` (with `story-steps.tsx`,
   `story-pin.ts` and `example-cards.tsx`), `ending.tsx`, `landing-footer.tsx`,
-  `light-lanes.tsx`, `frame-loop.ts`, `pause-button.tsx`, `landing-motion.tsx`, `photos/` (with `SOURCES.md`),
-  `opengraph-image.*`.
+  `landing-motion.tsx`, `photos/` (with `SOURCES.md`), `opengraph-image.*`.
+- The lanes (`lanes.ts`, `light-lanes.tsx`, `frame-loop.ts`, `pause-button.tsx`) were written here too and moved to
+  `src/components/lanes/` for the membership card (PR 6 of `docs/plans/tighter-pages.md`).
 - New shared: `src/components/{display-title,segmented-control}.tsx`,
   `src/components/layout/header-look.tsx`, `src/lib/opening-hours.ts`,
   `src/lib/memberships-ui/plan-builder.ts`, `src/lib/services/memberships/public-offer.ts`.
@@ -381,8 +382,8 @@ admin pages, a plan or hours editor, new dependencies, and checking previews wit
 - **A plan the builder can't reach.** If plans are switched off so that the only plan for two people differs from the
   start choice (one person, gym floor) in both people and classes, both ways to it are disabled and its price never
   shows. The seeded plans don't have this. A future plan editor has to handle it.
-- **Printed pages repeat the header.** The fixed bar and the "Skip to content" link are on every printed page, over
-  the text there.
+- **Printed pages repeat the header.** The fixed bar is on every printed page, over the text there. The "Skip to
+  content" link isn't printed.
 
 ## Risks
 

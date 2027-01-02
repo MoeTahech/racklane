@@ -2,13 +2,26 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { NAV_ICONS, navLinkVariants, type NavItem, type NavLinkVariant } from "./nav";
 
-/** A nav link's content: its decorative icon when asked for, its label, then its badge if any. */
-export function NavLinkContent({ item, withIcon, badge }: { item: NavItem; withIcon: boolean; badge?: ReactNode }) {
+/**
+ * A nav link's content: its decorative icon when asked for, its label, then its badge if any. In the admin menu the
+ * label stays for screen readers when the menu is shrunk to icons.
+ */
+export function NavLinkContent({
+  item,
+  variant,
+  withIcon,
+  badge,
+}: {
+  item: NavItem;
+  variant: NavLinkVariant;
+  withIcon: boolean;
+  badge?: ReactNode;
+}) {
   const Icon = NAV_ICONS[item.icon];
   return (
     <>
       {withIcon ? <Icon aria-hidden className="size-5 shrink-0" /> : null}
-      {item.label}
+      {variant === "sidebar" ? <span className="menu-icons:sr-only">{item.label}</span> : item.label}
       {badge}
     </>
   );
@@ -36,7 +49,7 @@ export function NavLinksFallback({
   return items.map((item) => (
     <NavLinkItem key={item.href} asListItem={asListItems}>
       <Link href={item.href} data-slot="nav-link" className={navLinkVariants({ variant })}>
-        <NavLinkContent item={item} withIcon={withIcons} />
+        <NavLinkContent item={item} variant={variant} withIcon={withIcons} />
       </Link>
     </NavLinkItem>
   ));

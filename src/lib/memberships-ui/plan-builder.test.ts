@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { buildPlanView, lengthText, resultText, START_CHOICE, type PlanChoice, type PublicPlan } from "./plan-builder";
+import {
+  buildPlanView,
+  lengthText,
+  lowestMonthPrice,
+  planGroups,
+  resultText,
+  START_CHOICE,
+  type GroupedPlan,
+  type PlanChoice,
+  type PublicPlan,
+} from "./plan-builder";
 
 function plan(
   name: string,
@@ -209,6 +219,74 @@ describe("the line under the choices", () => {
 describe("lengthText", () => {
   it("counts months", () => {
     expect([1, 3, 12].map(lengthText)).toEqual(["1 month", "3 months", "12 months"]);
+  });
+});
+
+describe("planGroups", () => {
+  const grouped = (id: string, { name, classAccess, intervalMonths, priceCents, maxMembers }: PublicPlan, more: Partial<GroupedPlan> = {}): GroupedPlan => ({
+    id,
+    name,
+    description: null,
+    type: "BASE",
+    billing: "RECURRING",
+    openAccess: true,
+    classAccess,
+    intervalMonths,
+    maxMembers,
+    priceCents,
+    currency: "USD",
+    ...more,
+  });
+  const OFFER = SEED.map((p) => grouped(p.name, p));
+  const DAY_PASS = grouped("day-pass", plan("Day Pass", "NONE", 1, 800), { billing: "ONE_TIME", intervalMonths: null, description: "One day" });
+  const PACK = grouped("pack", plan("Class Pack", "NONE", 1, 7000), {
+    type: "ADDON",
+    billing: "ONE_TIME",
+    openAccess: false,
+    classAccess: "CREDITS",
+    intervalMonths: null,
+  });
+  const rows = (plans: readonly GroupedPlan[], yours: string | null = null) =>
+    planGroups(plans, yours).map(({ title, detail, options }) => [title, detail, options.map((o) => [o.label, o.priceCents, o.monthlyCents])]);
+
+  it("groups the plans by what they give, each with its lengths and, from two months, its price per month", () => {
+    expect(rows(OFFER)).toEqual([
+      ["Basic", "Gym", [["1 month", 3000, null], ["3 months", 8100, 2700], ["1 year", 28800, 2400]]],
+      ["Premium", "Gym and all classes", [["1 month", 5000, null], ["3 months", 13500, 4500], ["1 year", 48000, 4000]]],
+      ["Couples", "Two people, one plan", [["Basic, 1 month", 5000, null], ["Premium, 1 month", 8500, null]]],
+    ]);
+  });
+
+  it("goes by the plan's fields, not by its name, and sorts by length", () => {
+    const renamed = OFFER.map((p) => ({ ...p, name: `Plan ${p.id.length}` })).reverse();
+    expect(rows(renamed)).toEqual(rows(OFFER));
+  });
+
+  it("marks the member's own plan, and no other", () => {
+    const yours = planGroups(OFFER, "Premium 3 months").flatMap(({ options }) => options.filter((o) => o.yours));
+    expect(yours.map((o) => o.id)).toEqual(["Premium 3 months"]);
+    expect(planGroups(OFFER, null).flatMap(({ options }) => options.filter((o) => o.yours))).toEqual([]);
+  });
+
+  it("tells two plans of one kind and length apart by their names", () => {
+    const old = { ...OFFER[0], id: "old", name: "Old Basic", priceCents: 2500 };
+    expect(rows([OFFER[0], old])).toEqual([["Basic", "Gym", [["Basic", 3000, null], ["Old Basic", 2500, null]]]]);
+  });
+
+  it("puts what is none of these last, under its own name and with its description", () => {
+    const groups = planGroups([DAY_PASS, PACK, ...OFFER], null);
+    expect(groups.map((g) => g.title)).toEqual(["Basic", "Premium", "Couples", "Passes and packs"]);
+    expect(groups.at(-1)?.options.map((o) => [o.label, o.description, o.monthlyCents])).toEqual([["Day Pass", "One day", null], ["Class Pack", null, null]]);
+    const credits = grouped("credits", plan("Gym and 8 classes", "NONE", 1, 4000), { classAccess: "CREDITS" });
+    expect(planGroups([DAY_PASS, credits], null).map((g) => [g.kind, g.title])).toEqual([["other", "More plans"]]);
+    expect(planGroups([], null)).toEqual([]);
+  });
+
+  it("finds the least a month costs: a plan of one month, else the lowest price per month", () => {
+    expect(lowestMonthPrice([DAY_PASS, ...OFFER])).toEqual({ cents: 3000, currency: "USD" });
+    expect(lowestMonthPrice(OFFER.filter((p) => p.intervalMonths !== 1))).toEqual({ cents: 2400, currency: "USD" });
+    expect(lowestMonthPrice([DAY_PASS, PACK])).toBeNull();
+    expect(lowestMonthPrice([OFFER[0], { ...OFFER[1], currency: "EUR" }])).toBeNull();
   });
 });
 

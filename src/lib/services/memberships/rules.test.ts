@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FreezeStatus, MembershipStatus } from "@/generated/prisma/client";
-import { addDaysToDate, startOfZonedDay } from "@/lib/time";
+import { addDaysToDate, localDateOf, localDaysBetween, startOfZonedDay } from "@/lib/time";
 import {
   PARTNER_CHANGE_COOLDOWN_DAYS,
   PAST_DUE_GRACE_MS,
@@ -18,8 +18,11 @@ import {
   hasReceipt,
   isAutoRenewing,
   isEnded,
+  isEndingSoon,
   isOverdue,
   isUsableAt,
+  isUsedUp,
+  latestEndWithin,
   openBaseReplacement,
   overdueEndStatus,
   partnerAvailableFrom,
@@ -30,6 +33,7 @@ import {
   remainingUsableMs,
   runningFreezeEnd,
   shiftPeriodEnd,
+  wholePercents,
   type FreezeWindow,
   type GymClock,
   type MembershipState,
@@ -187,6 +191,79 @@ describe("isOverdue", () => {
 
   it("is false once the membership is marked ended", () => {
     expect(isOverdue(membership({ status: "EXPIRED" }), shift(END, DAY))).toBe(false);
+  });
+});
+
+describe("isEndingSoon", () => {
+  // Periods end at closing time, 22:00 in Beirut on 1 February, or at the midnight after it on a day without opening hours.
+  const atClosing = membership({ currentPeriodEnd: at("2027-02-01T20:00:00Z") });
+  const atMidnight = membership({ currentPeriodEnd: at("2027-02-01T22:00:00Z") });
+
+  it("starts at the midnight that leaves 7 local days, whatever the hour it ends at", () => {
+    // 24 and 25 January meet at 22:00 UTC.
+    const dayBegins = at("2027-01-24T22:00:00Z");
+    for (const m of [atClosing, atMidnight]) {
+      expect(isEndingSoon(m, shift(dayBegins, -1), BEIRUT)).toBe(false);
+      expect(isEndingSoon(m, dayBegins, BEIRUT)).toBe(true);
+    }
+  });
+
+  it("lasts until the period is over: at closing time, or at midnight", () => {
+    for (const m of [atClosing, atMidnight]) {
+      expect(isEndingSoon(m, shift(m.currentPeriodEnd, -1), BEIRUT)).toBe(true);
+      expect(isEndingSoon(m, m.currentPeriodEnd, BEIRUT)).toBe(false);
+    }
+  });
+
+  it("is exactly what the lists show as 7 days left or fewer, every hour of the last days", () => {
+    for (const m of [atClosing, atMidnight]) {
+      for (let hours = 1; hours <= 9 * 24; hours++) {
+        const now = shift(m.currentPeriodEnd, -hours * HOUR);
+        const daysLeft = localDaysBetween(localDateOf(now, BEIRUT), periodLastDay(m.currentPeriodEnd, BEIRUT));
+        expect(isEndingSoon(m, now, BEIRUT), now.toISOString()).toBe(daysLeft <= 7);
+      }
+    }
+  });
+
+  it("goes by the gym's days, not by 24 hours, when the clocks change", () => {
+    // Sunday 28 March 2027 has 23 hours and starts at 01:00.
+    const m = membership({ currentPeriodEnd: at("2027-04-04T19:00:00Z") });
+    const sunday = startOfZonedDay({ year: 2027, month: 3, day: 28 }, BEIRUT);
+    expect(isEndingSoon(m, shift(sunday, -1), BEIRUT)).toBe(false);
+    expect(isEndingSoon(m, sunday, BEIRUT)).toBe(true);
+  });
+
+  it("is false for what renews itself or has ended, and true for a subscription that won't renew", () => {
+    const soon = shift(END, -DAY);
+    expect(isEndingSoon(stripeSubscription(), soon, BEIRUT)).toBe(false);
+    expect(isEndingSoon(stripeSubscription({ cancelAtPeriodEnd: true }), soon, BEIRUT)).toBe(true);
+    expect(isEndingSoon(membership({ status: "CANCELLED" }), soon, BEIRUT)).toBe(false);
+  });
+});
+
+describe("latestEndWithin", () => {
+  it("is the midnight after the last day with that many days left", () => {
+    const now = at("2027-01-31T21:59:00Z");
+    expect(latestEndWithin(0, now, BEIRUT)).toEqual(at("2027-01-31T22:00:00Z"));
+    expect(latestEndWithin(30, now, BEIRUT)).toEqual(at("2027-03-02T22:00:00Z"));
+  });
+});
+
+describe("isUsedUp", () => {
+  const pack = { status: "ACTIVE", creditBalance: 0, plan: { openAccess: false, classAccess: "CREDITS" } } as const;
+
+  it("is an active pack without credits", () => {
+    expect(isUsedUp(pack)).toBe(true);
+    expect(isUsedUp({ ...pack, creditBalance: -1 })).toBe(true);
+    expect(isUsedUp({ ...pack, creditBalance: 1 })).toBe(false);
+    expect(isUsedUp({ ...pack, creditBalance: null })).toBe(false);
+  });
+
+  it("is never one that has ended, or that opens the gym or every class without credits", () => {
+    expect(isUsedUp({ ...pack, status: "EXPIRED" })).toBe(false);
+    expect(isUsedUp({ ...pack, status: "LEFT" })).toBe(false);
+    expect(isUsedUp({ ...pack, plan: { ...pack.plan, openAccess: true } })).toBe(false);
+    expect(isUsedUp({ ...pack, plan: { ...pack.plan, classAccess: "UNLIMITED" } })).toBe(false);
   });
 });
 
@@ -822,6 +899,39 @@ describe("cooldownOutlastsPeriod", () => {
 
   it("is true when the cooldown ends after the period", () => {
     expect(cooldownOutlastsPeriod(availableFrom, new Date(availableFrom.getTime() - 1))).toBe(true);
+  });
+});
+
+describe("wholePercents", () => {
+  it.each([
+    { name: "exact parts", amounts: [5000, 3000, 2000], percents: [50, 30, 20] },
+    { name: "the largest remainder gets the missing percent", amounts: [63100, 8000, 3000], percents: [85, 11, 4] },
+    { name: "thirds, where the first of equal ones gets it", amounts: [100, 100, 100], percents: [34, 33, 33] },
+    { name: "several missing percents, one each", amounts: [1, 1, 1, 1, 1, 1], percents: [17, 17, 17, 17, 16, 16] },
+    { name: "an amount of 0 stays at 0", amounts: [100, 0, 100, 100], percents: [34, 0, 33, 33] },
+    { name: "a tiny part rounds down to 0", amounts: [99999, 1], percents: [100, 0] },
+    { name: "one amount is all of it", amounts: [1], percents: [100] },
+    { name: "nothing kept has no parts", amounts: [0, 0], percents: [0, 0] },
+    { name: "no amounts", amounts: [], percents: [] },
+  ])("$name", ({ amounts, percents }) => {
+    expect(wholePercents(amounts)).toEqual(percents);
+  });
+
+  it("always adds up to 100, and is never a whole percent away from the exact part", () => {
+    for (let a = 1; a <= 40; a++) {
+      for (let b = 0; b <= 40; b++) {
+        const amounts = [a * 100, b * 337, 1999, (a + b) * 81];
+        const sum = amounts.reduce((total, amount) => total + amount, 0);
+        const percents = wholePercents(amounts);
+        expect(percents.reduce((total, percent) => total + percent, 0), amounts.join()).toBe(100);
+        percents.forEach((percent, index) => expect(Math.abs(percent - (amounts[index] * 100) / sum)).toBeLessThan(1));
+      }
+    }
+  });
+
+  it("refuses amounts that can't be kept money", () => {
+    expect(() => wholePercents([100, -1])).toThrow(RangeError);
+    expect(() => wholePercents([0.005])).toThrow(RangeError);
   });
 });
 

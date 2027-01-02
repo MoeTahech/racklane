@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { byAttr, classesOf, find, findAll, renderMarkup, textOf } from "../../tests/support/markup";
+import { byAttr, classesOf, find, renderMarkup, textOf } from "../../tests/support/markup";
 import { ProgressBar } from "./progress-bar";
 
 function bar(props: Partial<Parameters<typeof ProgressBar>[0]> = {}) {
@@ -59,9 +59,14 @@ describe("ProgressBar", () => {
     expect(classesOf(fill)).toContain("bg-primary");
   });
 
-  describe("as ticks", () => {
-    const added = (props: Parameters<typeof bar>[0]) => find(bar({ look: "ticks", ...props }).track, byAttr("data-slot", "progress-added"));
+  it("is grey for something that is used up", () => {
+    const { fill } = bar({ tone: "over", min: 0, value: 1, max: 1 });
+    expect(classesOf(fill)).toContain("bg-muted-foreground");
+    expect(classesOf(fill)).not.toContain("bg-primary");
+    expect(fill.attrs.style).toBe("width:100%");
+  });
 
+  describe("as ticks", () => {
     it("is the same progressbar, and decorates it only with its parts", () => {
       const { track } = bar({ look: "ticks" });
       expect(track.attrs).toMatchObject({
@@ -84,12 +89,11 @@ describe("ProgressBar", () => {
       expect(width(5, 0)).toBe("width:0%");
     });
 
-    it("draws the days a freeze added at the end, under the fill", () => {
-      expect(added({ value: 48, max: 101, added: 8 })?.attrs.style).toBe("width:7.5%");
-      expect(added({ value: 48, max: 732, added: 1 })?.attrs.style).toBe("width:2.5%");
-      expect(added({})).toBeUndefined();
-      const parts = findAll(bar({ look: "ticks", added: 8 }).track, byAttr("data-slot"));
-      expect(parts.map((part) => part.attrs["data-slot"])).toEqual(["progress-added", "progress-fill"]);
+    it("is ice blue for a frozen membership", () => {
+      expect(classesOf(bar({ look: "ticks" }).fill)).toContain("bg-primary");
+      const frozen = classesOf(bar({ look: "ticks", tone: "ice" }).fill);
+      expect(frozen).toContain("bg-pass-ice");
+      expect(frozen).not.toContain("bg-primary");
     });
 
     it("is cut into as many ticks as the stylesheet cuts", () => {

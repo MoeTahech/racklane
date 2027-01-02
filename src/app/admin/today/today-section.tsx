@@ -8,21 +8,23 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type TodaySectionProps = {
   title: string;
-  /** How many there are, not only the rows shown. */
-  total?: number;
+  /** How many there are, not only the rows shown, in words: "4 people". */
+  count?: string;
+  /** They wait for the admin, so the count is orange. */
+  waiting?: boolean;
   /** The way to the full list, when it has more than the rows shown. */
   more?: { href: string; label: string } | null;
   children: ReactNode;
 };
 
-/** One of the lists on Today: its title with the number, a few rows, and a link when there are more. */
-export function TodaySection({ title, total, more, children }: TodaySectionProps) {
+/** One of the lists on Today: its title with the count, a few rows, and a link when there are more. */
+export function TodaySection({ title, count, waiting, more, children }: TodaySectionProps) {
   return (
     <section>
-      <SectionHeader title={title} note={total ? String(total) : undefined} />
+      <SectionHeader title={title} count={count} waiting={waiting} />
       {children}
       {more ? (
-        <p className="mt-3">
+        <p className="mt-2">
           <TextLink href={more.href}>{more.label}</TextLink>
         </p>
       ) : null}
@@ -50,11 +52,14 @@ export function TodayRows<T extends { id: string }>({
   rows,
   person,
   actions,
+  oneAction = false,
 }: {
   label: string;
   rows: readonly T[];
   person: (row: T) => ReactNode;
   actions: (row: T) => ReactNode;
+  /** `actions` is a single short button, which stays beside the text on phones; several go below it. */
+  oneAction?: boolean;
 }) {
   return (
     <DataTable
@@ -65,7 +70,15 @@ export function TodayRows<T extends { id: string }>({
       rowKey={(row) => row.id}
       columns={[
         { id: "person", header: "Person", grow: true, cell: person },
-        { id: "actions", header: "Actions", hideHeader: true, align: "end", cell: (row) => <RowButtons>{actions(row)}</RowButtons> },
+        {
+          id: "actions",
+          header: "Actions",
+          hideHeader: true,
+          align: "end",
+          stacked: oneAction ? "end" : undefined,
+          // Above the name's link, which covers the whole row on phones.
+          cell: (row) => (oneAction ? <div className="relative">{actions(row)}</div> : <RowButtons>{actions(row)}</RowButtons>),
+        },
       ]}
     />
   );

@@ -1,20 +1,20 @@
 import { notFound } from "next/navigation";
 import { ActionResults, ActionResultsProvider } from "@/components/action-results";
 import { DataTable } from "@/components/data-table";
-import { DetailList, type DetailItem } from "@/components/detail-list";
+import type { DetailItem } from "@/components/detail-list";
 import { EmptyState } from "@/components/empty-state";
+import { MembershipEndDetail } from "@/components/membership-end";
 import { PageHeader, SectionHeader } from "@/components/page-header";
+import { PageColumns } from "@/components/page-parts";
 import { PersonCell } from "@/components/person-cell";
 import { RowButtons } from "@/components/row-buttons";
 import { FreezeStatusBadge, InviteStatusBadge, MembershipStatusBadge, membershipStatusLabel } from "@/components/status-badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/session";
 import {
   canCancelFreeze,
   formatDay,
   freezeDayCount,
   freezeDaysText,
-  membershipEndText,
   membershipPeriodText,
   pluralDays,
 } from "@/lib/memberships-ui/display";
@@ -26,7 +26,9 @@ import {
   type MembershipDetailInvite,
   type MembershipDetailSeat,
 } from "@/lib/services/memberships/queries";
+import { isUsedUp } from "@/lib/services/memberships/rules";
 import { formatLocal } from "@/lib/time";
+import { DetailsSection } from "../../details-section";
 import { ExtendButton } from "../extend-panel";
 import { CancelFreezeButton, FreezeDecisionButtons, RemovePartnerButton, RevokeInviteButton } from "../row-actions";
 import { HistorySection } from "./history-section";
@@ -46,14 +48,18 @@ function isRunning(m: Membership): boolean {
 
 /** The status, the period, and what its end means today. A pass's period says that itself while it runs. */
 function Standing({ detail, now }: { detail: MembershipDetail; now: Date }) {
-  const { membership: m, timeZone } = detail;
+  const { membership: m, credits, timeZone } = detail;
   const saysItself = m.endsAtClosing && isRunning(m);
-  const end = saysItself ? null : membershipEndText(m, timeZone, now).detail;
+  const usedUp = isUsedUp({ ...m, creditBalance: credits?.balance ?? null });
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-base">
-      <MembershipStatusBadge status={m.status} />
+      <MembershipStatusBadge status={usedUp ? "USED_UP" : m.status} />
       <span>{membershipPeriodText(m, timeZone, now)}</span>
-      {end ? <strong className="font-semibold text-foreground">{end}</strong> : null}
+      {saysItself ? null : (
+        <strong className="font-semibold text-foreground">
+          <MembershipEndDetail membership={m} timeZone={timeZone} now={now} />
+        </strong>
+      )}
     </span>
   );
 }
@@ -246,7 +252,7 @@ function Credits({ detail }: { detail: MembershipDetail }) {
   if (!credits) return null;
   return (
     <section>
-      <SectionHeader title="Credits" note={`${credits.balance} left`} />
+      <SectionHeader title="Credits" count={`${credits.balance} left`} />
       {credits.entries.length === 0 ? (
         <EmptyState title="No credit changes yet" />
       ) : (
@@ -308,33 +314,25 @@ export async function MembershipDetailView({ params, searchParams }: MembershipD
         }
       />
       <ActionResults />
-      <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_21.5rem]">
-        <div className="flex min-w-0 flex-col gap-7">
-          <Seats detail={detail} />
-          <Invites detail={detail} />
-          <PaymentsSection
-            payments={detail.payments}
-            membership={{ status: membership.status, currentPeriodStart: membership.currentPeriodStart }}
-            timeZone={timeZone}
-            now={now}
-          />
-          <Freezes detail={detail} now={now} />
-          <Credits detail={detail} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-7">
-          <Card size="lg">
-            <CardHeader>
-              <CardTitle role="heading" aria-level={2}>
-                Details
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DetailList look="rows" items={detailItems(detail)} />
-            </CardContent>
-          </Card>
-          <HistorySection detail={detail} hrefFor={(target) => membershipHref(membership.id, target)} />
-        </div>
-      </div>
+      <PageColumns
+        aside={
+          <>
+            <DetailsSection items={detailItems(detail)} />
+            <HistorySection detail={detail} hrefFor={(target) => membershipHref(membership.id, target)} />
+          </>
+        }
+      >
+        <Seats detail={detail} />
+        <Invites detail={detail} />
+        <PaymentsSection
+          payments={detail.payments}
+          membership={{ status: membership.status, currentPeriodStart: membership.currentPeriodStart }}
+          timeZone={timeZone}
+          now={now}
+        />
+        <Freezes detail={detail} now={now} />
+        <Credits detail={detail} />
+      </PageColumns>
     </ActionResultsProvider>
   );
 }

@@ -2,6 +2,8 @@ import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DisplayTitle } from "@/components/display-title";
+import { LightLanes } from "@/components/lanes/light-lanes";
+import { PauseButton } from "@/components/lanes/pause-button";
 import { SectionLink } from "@/components/section-link";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";
 import { cn } from "@/lib/utils";
@@ -9,9 +11,7 @@ import { loadHoursLines, NO_HOURS, NO_SCRIPT_HOURS } from "./gym-hours";
 import { LandingActions, LandingActionsFallback, SECOND_BUTTON } from "./landing-actions";
 import { LandingContainer } from "./landing-container";
 import { OpeningLayers } from "./landing-motion";
-import { LightLanes } from "./light-lanes";
 import { OpeningStatus } from "./opening-status";
-import { PauseButton } from "./pause-button";
 import manRow from "./photos/man-row.webp";
 import wall from "./photos/wall.webp";
 
@@ -164,7 +164,7 @@ export function Opening() {
           </Suspense>
         </div>
       </LandingContainer>
-      <PauseButton />
+      <PauseButton look="landing" />
     </div>
   );
 }

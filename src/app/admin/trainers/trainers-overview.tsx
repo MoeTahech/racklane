@@ -1,14 +1,20 @@
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
+import { HighlightedText } from "@/components/highlighted-text";
+import { NoMatches } from "@/components/no-matches";
 import { SectionHeader } from "@/components/page-header";
+import { PageSections } from "@/components/page-parts";
 import { PersonCell } from "@/components/person-cell";
+import { SearchForm } from "@/components/search-form";
 import { InviteStatusBadge } from "@/components/status-badge";
 import { TextLink } from "@/components/text-link";
 import { requirePageUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { countText, foundText } from "@/lib/found-text";
+import { listHref, singleParams } from "@/lib/list-href";
 import { formatDay } from "@/lib/memberships-ui/display";
 import { listTrainerInvites, type TrainerInviteListItem } from "@/lib/services/trainer-invites";
-import { listTrainers } from "@/lib/services/users";
+import { listTrainers, parseListSearch } from "@/lib/services/users";
 import { formatLocal } from "@/lib/time";
 import { InviteActions, InviteActionsProvider, InviteResults } from "./invite-forms";
 
@@ -26,29 +32,44 @@ function inviteStanding({ status, expiresAt, acceptedAt, revokedAt }: TrainerInv
   }
 }
 
-export async function TrainersOverview() {
-  await requirePageUser("/admin/trainers", "ADMIN");
+const PATH = "/admin/trainers";
+
+/** The trainers and the invites, or those a search finds: trainers by name or email, invites by the email they went to. */
+export async function TrainersOverview({ searchParams }: { searchParams: PageProps<"/admin/trainers">["searchParams"] }) {
+  const { q } = singleParams(await searchParams, ["q"]);
+  const address = listHref(PATH, { q });
+  await requirePageUser(address, "ADMIN");
+  const query = parseListSearch(q);
   const [trainers, invites, settings] = await Promise.all([
-    listTrainers(),
-    listTrainerInvites(),
+    listTrainers({ q }),
+    listTrainerInvites({ q }),
     db.gymSettings.findUnique({ where: { id: 1 }, select: { timeZone: true } }),
   ]);
   const timeZone = settings?.timeZone ?? "Asia/Beirut";
   const waiting = invites.filter((invite) => invite.status === "PENDING").length;
+  const everyone = { href: PATH, label: "Show everyone" };
 
   return (
-    <div className="flex flex-col gap-8">
+    <PageSections>
+      <SearchForm
+        label="Search trainers and invites"
+        path={PATH}
+        query={query}
+        found={`${foundText(trainers.length, "trainer", "trainers")}, ${foundText(invites.length, "invite", "invites").toLowerCase()}`}
+      />
       <section>
         <SectionHeader
           title="Team"
-          note={trainers.length > 0 ? String(trainers.length) : undefined}
-          description={
-            <>
-              Change roles on the <TextLink href="/admin/users">Users page</TextLink>.
-            </>
+          count={trainers.length > 0 ? countText(trainers.length, "person", "people") : undefined}
+          actions={
+            <TextLink href="/admin/users" className="text-sm">
+              Change roles on the Users page
+            </TextLink>
           }
         />
-        {trainers.length === 0 ? (
+        {query && trainers.length === 0 ? (
+          <NoMatches before="No trainers match" query={query} link={everyone} />
+        ) : trainers.length === 0 ? (
           <EmptyState title="No trainers yet" description="People with the trainer role appear here." />
         ) : (
           <DataTable
@@ -61,7 +82,7 @@ export async function TrainersOverview() {
                 id: "trainer",
                 header: "Trainer",
                 grow: true,
-                cell: (trainer) => <PersonCell name={trainer.name} detail={trainer.email} />,
+                cell: (trainer) => <PersonCell name={trainer.name} detail={trainer.email} highlight={query} />,
               },
               { id: "joined", header: "Joined", stacked: "hidden", cell: (trainer) => formatDay(trainer.createdAt, timeZone) },
             ]}
@@ -70,10 +91,12 @@ export async function TrainersOverview() {
       </section>
 
       <section>
-        <InviteActionsProvider>
-          <SectionHeader title="Invites" note={waiting > 0 ? `${waiting} waiting` : undefined} />
+        <InviteActionsProvider address={address}>
+          <SectionHeader title="Invites" count={waiting > 0 ? `${waiting} waiting` : undefined} />
           <InviteResults />
-          {invites.length === 0 ? (
+          {query && invites.length === 0 ? (
+            <NoMatches before="No invites match" query={query} link={everyone} />
+          ) : invites.length === 0 ? (
             <EmptyState title="No invites yet" description="Invites you send appear here." />
           ) : (
             <DataTable
@@ -88,10 +111,11 @@ export async function TrainersOverview() {
                   grow: true,
                   cell: (invite) => (
                     <>
-                      <p className="font-semibold">{invite.email}</p>
-                      <p className="text-sm text-muted-foreground">{inviteStanding(invite, timeZone)}</p>
+                      <p className="font-semibold">
+                        <HighlightedText text={invite.email} query={query} />
+                      </p>
                       <p className="text-sm text-muted-foreground">
-                        Invited {formatDay(invite.createdAt, timeZone)} by {invite.invitedByName}
+                        {inviteStanding(invite, timeZone)}. Invited {formatDay(invite.createdAt, timeZone)} by {invite.invitedByName}
                       </p>
                     </>
                   ),
@@ -117,6 +141,6 @@ export async function TrainersOverview() {
           )}
         </InviteActionsProvider>
       </section>
-    </div>
+    </PageSections>
   );
 }

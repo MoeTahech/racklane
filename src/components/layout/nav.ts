@@ -2,13 +2,13 @@ import { cva } from "class-variance-authority";
 import {
   CircleUserIcon,
   ClipboardListIcon,
-  DumbbellIcon,
   HouseIcon,
   IdCardIcon,
   ReceiptTextIcon,
   ShieldCheckIcon,
   UserCogIcon,
   UsersIcon,
+  UserStarIcon,
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -24,7 +24,7 @@ export const NAV_ICONS = {
   memberships: ClipboardListIcon,
   payments: ReceiptTextIcon,
   today: HouseIcon,
-  trainers: DumbbellIcon,
+  trainers: UserStarIcon,
   users: UserCogIcon,
 } as const satisfies Record<string, LucideIcon>;
 
@@ -132,8 +132,9 @@ export const navLinkVariants = cva("flex items-center font-medium transition-col
       pill: "h-9 pointer-coarse:h-11 rounded-full border border-transparent px-4 text-sm text-header-muted hover:bg-header-foreground/10 hover:text-header-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
       // The landing page's bar, signed out: white, because it can lie over the photo.
       bar: "h-11 rounded-full border border-transparent px-3 text-[15px] whitespace-nowrap text-header-foreground hover:bg-header-foreground/10",
+      // Shrunk to icons (`menu-icons`), the badge sits on the icon.
       sidebar:
-        "h-11 gap-3 rounded-xl border border-transparent px-3.5 text-base text-foreground hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover",
+        "relative h-9.5 pointer-coarse:h-11 gap-2.5 rounded-[11px] border border-transparent px-2.5 text-[0.90625rem] text-foreground hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover menu-icons:justify-center menu-icons:px-0 menu-icons:**:data-[slot=count-badge]:absolute menu-icons:**:data-[slot=count-badge]:top-0 menu-icons:**:data-[slot=count-badge]:right-0 menu-icons:**:data-[slot=count-badge]:h-4.5 menu-icons:**:data-[slot=count-badge]:min-w-4.5 menu-icons:**:data-[slot=count-badge]:px-1",
       // The phone's bottom bar: the badge sits on the icon, the focus outline inside the bar.
       tab: "relative h-13.5 min-w-0 flex-auto flex-col justify-center gap-1 rounded-xl border border-transparent px-1 text-[0.8125rem] leading-none -outline-offset-2 text-header-muted aria-[current=page]:font-semibold aria-[current=page]:text-header-active **:data-[slot=count-badge]:absolute **:data-[slot=count-badge]:top-0.5 **:data-[slot=count-badge]:left-1/2 **:data-[slot=count-badge]:ms-1.5",
       // font-semibold is the cue besides the colour.
@@ -162,6 +163,13 @@ export const sheetAccountLinkClass =
  */
 export const menuTriggerClass =
   "flex size-10 pointer-coarse:size-11 items-center justify-center rounded-full border border-header-border text-header-foreground transition-colors hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10";
+
+/**
+ * The round button on the admin menu's edge, half over the page's padding: 27 px for a mouse, larger to touch, and never
+ * wider than the padding, so it covers nothing of the page.
+ */
+export const menuFoldClass =
+  "mt-3 -mr-3.5 flex size-6.75 shrink-0 items-center justify-center rounded-full border border-border-strong bg-accent text-accent-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground pointer-coarse:mt-1.5 pointer-coarse:-mr-4.5 pointer-coarse:size-9";
 
 /** The header capsule holding the initials avatar: the account link (from `md`). */
 export const accountPillClass =

@@ -74,7 +74,7 @@ Edition checked against <https://top10.owasp.org/2025> on 2026-12-02.
 | Error alerting. Proposal: Sentry (`@sentry/nextjs`, a new dependency; free Developer plan, 1 user, about 5K errors/month). It adds instrumentation files, `SENTRY_DSN`, a source-map upload token in the build, and `connect-src` for its ingest host (or a tunnel route). It must scrub: `sendDefaultPii: false`, and a `beforeSend` that strips cookies, headers, query strings and the token segment of `/invite/*` paths | Production deployment |
 | Database backups: Neon Free restores only the last 6 hours (enough for staging; the test restore is recorded in `deploy.md`) | Production deployment (paid Neon plan or a daily `pg_dump`) |
 | Vercel has no build-only env vars, so functions can read `DIRECT_URL` (the owner role) at runtime. The app never reads it (`env.ts` and `db.ts` use `DATABASE_URL`) | Accepted (decision 5 in `plans/staging-deploy.md`) |
-| Vercel request logs hold URL paths and queries: invite tokens, reset tokens (in the emailed link's path, then as `?token=`), admin `?q=`. Tokens are single-use, stored hashed and expire; logs are kept 1 hour | Accepted (decision 15 in `plans/staging-deploy.md`) |
+| Vercel request logs hold URL paths and queries: invite tokens, reset tokens (in the emailed link's path, then as `?token=`), admin `?q=` (names and emails, also in parts, since the search runs while typing). Tokens are single-use, stored hashed and expire; logs are kept 1 hour | Accepted (decision 15 in `plans/staging-deploy.md`) |
 | Whether Vercel Cron requests pass "All Deployments" Vercel Authentication on staging is unverified (Vercel's docs don't say), and a failing cron run raises no alert (the error alerting gap above) | The staging check after the notifications merge (`deploy.md` sections 7 and 11) |
 | Two-factor: **the first setup trusts the password.** Whoever holds the password of an admin without two-factor can set up their own app: right after the deploy, after a promotion, after a reset and during "change app" | Accepted. Set up at once; `auth:reset-2fa` undoes a hostile setup |
 | Two-factor: **password-only sessions** can only end themselves and test whether an email is their own (see below) | Accepted |
@@ -112,10 +112,13 @@ test the current password (10 tries per IP per 15 minutes).
 
 ## Decisions
 
-- **Admin search keeps `?q=` in the URL** (`/admin/members`, `/admin/users`). The GET form works
-  without script, and results can be bookmarked, reloaded and paginated, with a working back
-  button. The value is typed by an admin, not built from stored data. Exposure: the query can
-  reach the browser history, Vercel request logs and the `next` sign-in return path. Browsers
+- **Admin search keeps `?q=` in the URL** (`/admin/today`, `/admin/members`, `/admin/memberships`,
+  `/admin/payments`, `/admin/users`, `/admin/trainers`). The GET form works before its script has
+  loaded, and results can be bookmarked, reloaded and paginated. The value is typed by an admin,
+  not built from stored data. Exposure: the query can reach the browser history, Vercel request
+  logs and the `next` sign-in return path. The search runs while typing (250 ms after the last
+  key), so the logs also hold parts of names and emails, several for one search; the history holds
+  only the last one, because each search replaces the entry before it. Browsers
   already send only the origin cross-site by default, and an explicit
   `Referrer-Policy: strict-origin-when-cross-origin` is sent on every response.
 - **The breached-password check fails open.** HIBP is a hardening layer on top of the length

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { StatValue } from "@/components/stat-tile";
+import { StatValue } from "@/components/stat-value";
 import { buildPlanView, START_CHOICE } from "@/lib/memberships-ui/plan-builder";
 import { formatDollars } from "@/lib/money";
 import { loadPublicOffer } from "@/lib/services/memberships/public-offer";

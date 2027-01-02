@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { z } from "zod";
 import { focusesResults, useActionResults, type RowAction } from "@/components/action-results";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -10,9 +10,13 @@ import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { FreezeCategory } from "@/generated/prisma/enums";
+import { pluralDays } from "@/lib/memberships-ui/display";
 import { freezeRequestFormSchema, inviteFormSchema } from "@/lib/memberships-ui/forms";
-import { FREEZE_CATEGORY_LABELS } from "@/lib/memberships-ui/labels";
+import { dayAfterAnother, freezePreview, type FreezePreviewInput } from "@/lib/memberships-ui/freeze-preview";
+import { FREEZE_CATEGORY_LABELS, TRIAL_KIND_LABELS } from "@/lib/memberships-ui/labels";
 import { useMembershipForm } from "@/lib/memberships-ui/use-membership-form";
+import { localDateSchema } from "@/lib/services/memberships/schemas";
+import { formatLocalDate, type LocalDate } from "@/lib/time";
 import {
   cancelFreezeAction,
   createInviteAction,
@@ -60,13 +64,11 @@ function useMemberForm<S extends z.ZodType>(action: RowAction, schema: S, key: s
 /** `primary` fills the trigger: the page's one filled action (`primaryMemberAction`). */
 export function StartTrialButton({
   kind,
-  label,
   title,
   description,
   primary,
 }: {
   kind: "GYM" | "CLASS";
-  label: string;
   title: string;
   description: string;
   primary: boolean;
@@ -75,9 +77,10 @@ export function StartTrialButton({
   const key = `trial:${kind}`;
   return (
     <ConfirmDialog
-      triggerLabel={label}
+      triggerLabel="Start"
+      triggerContext={` ${TRIAL_KIND_LABELS[kind]}`}
       pendingLabel="Starting…"
-      triggerVariant={primary ? "default" : "outline"}
+      triggerVariant={primary ? "default" : "secondary"}
       title={title}
       description={description}
       confirmLabel="Start trial"
@@ -229,25 +232,51 @@ type FreezeRequestFields = {
   earliestStart: string;
   /** `earliestStart` for reading. */
   earliestLabel: string;
+  /** The last day the membership covers now. */
+  membershipLastDay: LocalDate;
   maxDays: number;
   daysLeft: number;
-  capDays: number;
 };
 
-/**
- * "Request a freeze" opening the request form in place. While open the trigger turns outline and
- * the form's submit carries the fill (when this is the page's primary action), and the form's own
- * Cancel sits beside its submit. While a request is being sent the panel can't be closed: closing
- * would not stop the request, so it would look dropped and still be created.
- */
-export function FreezeRequestDisclosure({
-  primary,
-  actions,
-  lead,
-  ...fields
-}: FreezeRequestFields & { primary: boolean; actions?: ReactNode; lead?: ReactNode }) {
+const NO_DATES = { firstDay: "", lastDay: "" };
+
+/** A date field's value; null while it is empty or not a date. */
+function chosenDay(value: string): LocalDate | null {
+  return localDateSchema.safeParse(value).data ?? null;
+}
+
+function Strong({ children }: { children: string }) {
+  return <span className="font-semibold text-foreground">{children}</span>;
+}
+
+/** What the chosen dates do. It keeps the room of its longest text, two lines or three in a narrow panel, so the form never moves. */
+export function FreezePreviewLine({ id, ...input }: FreezePreviewInput & { id: string }) {
+  const { membershipLastDay, maxDays, daysLeft } = input;
+  const preview = freezePreview(input);
   return (
-    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"} openVariant="outline" actions={actions} lead={lead}>
+    <p id={id} role="status" className="min-h-[3lh] text-sm text-muted-foreground @min-[22rem]/side-panel:min-h-[2lh]">
+      {preview.kind === "no_dates" ? `Up to ${maxDays} days, both days included.` : <Strong>{`${pluralDays(preview.days)}.`}</Strong>}
+      {preview.kind === "over_days_left" ? ` You have ${daysLeft} freeze ${daysLeft === 1 ? "day" : "days"} left.` : null}
+      {preview.kind === "moves_end" ? (
+        <>
+          {" "}
+          If the gym approves, your membership ends <Strong>{formatLocalDate(preview.newLastDay)}</Strong>, not{" "}
+          {dayAfterAnother(membershipLastDay, preview.newLastDay)}.
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+/**
+ * "Request a freeze" opening the request form in its place. While open the form's submit carries the
+ * fill (when this is the page's primary action), and the form's own Cancel sits beside it. While a
+ * request is being sent the panel can't be closed: closing would not stop the request, so it would
+ * look dropped and still be created.
+ */
+export function FreezeRequestDisclosure({ primary, ...fields }: FreezeRequestFields & { primary: boolean }) {
+  return (
+    <Disclosure label="Request a freeze" variant={primary ? "default" : "outline"}>
       {({ close, setBusy }) => <FreezeRequestForm {...fields} primary={primary} onCancel={close} onPendingChange={setBusy} />}
     </Disclosure>
   );
@@ -257,9 +286,9 @@ export function FreezeRequestForm({
   membershipId,
   earliestStart,
   earliestLabel,
+  membershipLastDay,
   maxDays,
   daysLeft,
-  capDays,
   primary,
   onCancel,
   onPendingChange,
@@ -270,6 +299,9 @@ export function FreezeRequestForm({
     `freeze-request:${membershipId}`,
     "Requesting the freeze…",
   );
+  // The fields own their values; this is a copy for the line below them.
+  const [dates, setDates] = useState(NO_DATES);
+  const previewId = `freeze-preview-${membershipId}`;
 
   useEffect(() => {
     if (!onPendingChange) return;
@@ -278,9 +310,17 @@ export function FreezeRequestForm({
   }, [pending, onPendingChange]);
 
   return (
-    <form ref={formRef} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form
+      ref={formRef}
+      method="post"
+      noValidate
+      onSubmit={onSubmit}
+      onReset={() => setDates(NO_DATES)}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="membershipId" value={membershipId} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* A mouse's small text (from `md` up) needs less room than a finger's: a full date fits from 362 px. */}
+      <div className="grid gap-3 @md/side-panel:grid-cols-2 md:pointer-fine:@min-[22.75rem]/side-panel:grid-cols-2">
         <InputField
           id={`freeze-first-${membershipId}`}
           name="firstDay"
@@ -289,6 +329,7 @@ export function FreezeRequestForm({
           hint={`From ${earliestLabel}.`}
           error={errors.firstDay}
           min={earliestStart}
+          onChange={({ target }) => setDates((current) => ({ ...current, firstDay: target.value }))}
           required
         />
         <InputField
@@ -296,12 +337,22 @@ export function FreezeRequestForm({
           name="lastDay"
           type="date"
           label="Last day"
-          hint={`Included. Whole days, up to ${maxDays}.`}
+          describedBy={previewId}
           error={errors.lastDay}
           min={earliestStart}
+          onChange={({ target }) => setDates((current) => ({ ...current, lastDay: target.value }))}
           required
         />
       </div>
+      <FreezePreviewLine
+        id={previewId}
+        firstDay={chosenDay(dates.firstDay)}
+        lastDay={chosenDay(dates.lastDay)}
+        earliestStart={localDateSchema.parse(earliestStart)}
+        membershipLastDay={membershipLastDay}
+        maxDays={maxDays}
+        daysLeft={daysLeft}
+      />
       <SelectField
         id={`freeze-category-${membershipId}`}
         name="category"
@@ -309,7 +360,7 @@ export function FreezeRequestForm({
         defaultValue=""
         error={errors.category}
         required
-        className="w-full sm:w-64"
+        className="w-full @md/side-panel:w-64"
       >
         <NativeSelectOption value="" disabled>
           Choose a reason
@@ -320,9 +371,7 @@ export function FreezeRequestForm({
           </NativeSelectOption>
         ))}
       </SelectField>
-      <p className="text-sm text-muted-foreground">
-        {daysLeft} of {capDays} freeze days left (per 12 months). The gym approves a freeze before it starts.
-      </p>
+      <p className="text-sm text-muted-foreground">The gym approves a freeze before it starts.</p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton pending={pending} variant={primary ? "default" : "outline"}>
           {pending ? "Requesting…" : "Request freeze"}

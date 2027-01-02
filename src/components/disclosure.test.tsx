@@ -38,25 +38,16 @@ describe("Disclosure", () => {
     expect(buttons[0].attrs.type).toBe("button");
   });
 
-  it("takes the cancel label, the variant and extra actions beside the trigger", () => {
-    const { root, trigger } = render({
-      defaultOpen: true,
-      cancelLabel: "Never mind",
-      variant: "default",
-      actions: <a href="#payments">Payment history</a>,
-    });
+  it("takes the cancel label and the variant, with the panel after the trigger", () => {
+    const { root, trigger, panel } = render({ defaultOpen: true, cancelLabel: "Never mind", variant: "default" });
     expect(classesOf(trigger)).toContain("bg-primary");
     expect(findAll(root, byTag("button")).map(textOf)).toEqual(["Request a freeze", "Never mind"]);
-    const row = trigger.parent!;
-    expect(textOf(row)).toBe("Request a freezePayment history");
+    expect(panel!.parent).toBe(trigger.parent);
   });
 
-  it("puts the lead before the buttons and the panel after both", () => {
-    const { root, trigger, panel } = render({ defaultOpen: true, lead: <h2>Need a break?</h2>, actions: <a href="#payments">Payment history</a> });
-    expect(textOf(trigger.parent!)).toBe("Request a freezePayment history");
-    expect(textOf(trigger.parent!.parent!)).toBe("Need a break?Request a freezePayment history");
-    expect(textOf(root).indexOf("Payment history")).toBeLessThan(textOf(root).indexOf("Cancel"));
-    expect(panel!.parent).toBe(trigger.parent!.parent!.parent);
+  it("marks itself while open, for the layout around it", () => {
+    const marked = (defaultOpen: boolean) => "data-expanded" in render({ defaultOpen }).trigger.parent!.attrs;
+    expect([marked(false), marked(true)]).toEqual([false, true]);
   });
 
   it("leaves Cancel to children given as a function, which place their own", () => {
@@ -77,12 +68,14 @@ describe("Disclosure", () => {
     expect(findAll(panel, byTag("button")).map(textOf)).toEqual(["Request freeze", "Back"]);
   });
 
-  it("switches the trigger to the open variant only while open", () => {
-    expect(classesOf(render({ variant: "default", openVariant: "outline" }).trigger)).toContain("bg-primary");
-    const open = render({ variant: "default", openVariant: "outline", defaultOpen: true }).trigger;
-    expect(classesOf(open)).not.toContain("bg-primary");
-    expect(classesOf(open)).toContain("border-border-strong");
-    expect(classesOf(render({ variant: "default", defaultOpen: true }).trigger)).toContain("bg-primary");
+  it("shows either the trigger or the panel, never both, and names the panel after the trigger", () => {
+    const shown = (defaultOpen: boolean) => {
+      const { trigger, panel } = render({ defaultOpen });
+      return [trigger, panel!].map((element) => !("hidden" in element.attrs));
+    };
+    expect(shown(false)).toEqual([true, false]);
+    expect(shown(true)).toEqual([false, true]);
+    expect(render().panel!.attrs).toMatchObject({ role: "group", "aria-label": "Request a freeze" });
   });
 
   it("points the trigger at a panel id that exists exactly once", () => {

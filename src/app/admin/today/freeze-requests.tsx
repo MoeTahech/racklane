@@ -25,9 +25,8 @@ function RequestPerson({ freeze, timeZone }: { freeze: PendingFreeze; timeZone: 
             {freezeDaysText(freeze, timeZone)}, {FREEZE_CATEGORY_LABELS[freeze.category].toLowerCase()}
           </span>
           <span className="block">
-            {freeze.planName}, ends {formatPeriodEndDay(freeze.currentPeriodEnd, timeZone)}
+            {freeze.planName}, ends {formatPeriodEndDay(freeze.currentPeriodEnd, timeZone)}. Asked on {formatDay(freeze.requestedAt, timeZone)}
           </span>
-          <span className="block">Asked on {formatDay(freeze.requestedAt, timeZone)}</span>
         </>
       }
     />
@@ -41,17 +40,19 @@ function RequestPerson({ freeze, timeZone }: { freeze: PendingFreeze; timeZone: 
 export async function FreezeRequests({ searchParams }: { searchParams: PageProps<"/admin/today">["searchParams"] }) {
   const showAll = (await searchParams).freezes === "all";
   const allHref = listHref(ADMIN_HOME, { freezes: "all" });
-  await requirePageUser(showAll ? allHref : ADMIN_HOME, "ADMIN");
+  const address = showAll ? allHref : ADMIN_HOME;
+  await requirePageUser(address, "ADMIN");
   const queue = await loadOrNull("[today] freeze requests unavailable", () =>
     listPendingFreezes(showAll ? {} : { limit: TODAY_LIST_LIMIT }),
   );
   const more = queue && !showAll && queue.total > queue.freezes.length;
 
   return (
-    <ActionResultsProvider>
+    <ActionResultsProvider address={address}>
       <TodaySection
         title={FREEZES_TITLE}
-        total={queue?.total}
+        count={queue?.total ? `${queue.total} waiting` : undefined}
+        waiting
         more={more ? { href: allHref, label: `See all ${queue.total} freeze requests` } : null}
       >
         <ActionResults />

@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonStyles = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 in-data-admin-area:print:hidden",
   {
     variants: {
       variant: {
@@ -21,16 +21,20 @@ const buttonStyles = cva(
           "text-header-foreground hover:bg-header-foreground/10 aria-expanded:bg-header-foreground/10",
         "landing-outline":
           "border-landing-foreground/55 bg-header/45 text-landing-foreground hover:bg-landing-foreground hover:text-landing",
+        // On the membership card's lanes. White around it in focus, since the lanes can be as orange as the ring.
+        pass: "bg-header/72 text-foreground hover:bg-header focus-visible:outline-foreground",
         link: "h-auto px-0 text-link underline underline-offset-4 hover:text-link-hover",
       },
       size: {
         default:
-          "h-10 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 pointer-coarse:h-11",
+          "h-10 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 pointer-coarse:h-11 compact-row:pointer-fine:h-8.5 compact-row:pointer-fine:px-3.5",
         sm: "h-8 gap-1 px-3 text-xs has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-3.5 pointer-coarse:h-10",
         lg: "h-11 gap-2 px-5 text-base has-data-[icon=inline-end]:pr-4 has-data-[icon=inline-start]:pl-4",
         xl: "h-13.5 gap-2.5 px-5 text-[17px] max-[25rem]:px-4 md:px-6.5 [&_svg:not([class*='size-'])]:size-4.5 pointer-coarse:h-13.5",
-        icon: "size-10 pointer-coarse:size-11",
+        icon: "size-10 pointer-coarse:size-11 compact-row:pointer-fine:size-8.5",
         "icon-sm": "size-8 pointer-coarse:size-10",
+        // For one that gives a finger more room itself.
+        "icon-xs": "size-7.5 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: {

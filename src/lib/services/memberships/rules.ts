@@ -58,6 +58,35 @@ export function isOverdue(m: MembershipState, now: Date): boolean {
   return !isEnded(m) && !isAutoRenewing(m) && m.currentPeriodEnd.getTime() <= now.getTime();
 }
 
+/** With this many days left or fewer a membership counts as ending soon, on Today and in every list. */
+export const ENDING_SOON_DAYS = 7;
+
+/**
+ * The latest period end with at most `days` days left, counted as the lists show them: whole local days until the period's last
+ * day (`periodLastDay`). That is the start of the day after it, where a period without a closing time ends.
+ */
+export function latestEndWithin(days: number, now: Date, timeZone: string): Date {
+  return startOfZonedDay(addDaysToDate(localDateOf(now, timeZone), days + 1), timeZone);
+}
+
+/** Running, not auto-renewing, and with 7 days left or fewer. The queries' twin is `endingSoonWhere`. */
+export function isEndingSoon(m: MembershipState, now: Date, timeZone: string): boolean {
+  if (isEnded(m) || isAutoRenewing(m) || isOverdue(m, now)) return false;
+  return m.currentPeriodEnd.getTime() <= latestEndWithin(ENDING_SOON_DAYS, now, timeZone).getTime();
+}
+
+/**
+ * An active membership that only gives class credits and has none left. Only for display: it stays active, and a credit
+ * that comes back (a cancelled booking) makes it usable again.
+ */
+export function isUsedUp(m: {
+  status: MembershipStatus | "LEFT";
+  creditBalance: number | null;
+  plan: Pick<Plan, "openAccess" | "classAccess">;
+}): boolean {
+  return m.status === "ACTIVE" && !m.plan.openAccess && m.plan.classAccess === "CREDITS" && m.creditBalance !== null && m.creditBalance <= 0;
+}
+
 /** The status overdue cleanup writes when it ends an overdue membership. */
 export function overdueEndStatus(m: Pick<Membership, "cancelAtPeriodEnd">): Extract<MembershipStatus, "CANCELLED" | "EXPIRED"> {
   return m.cancelAtPeriodEnd ? "CANCELLED" : "EXPIRED";
@@ -356,6 +385,25 @@ export function computePeriod(plan: PeriodPlan, start: Date, clock: GymClock): P
     default:
       throw new RangeError("One-time plan has no duration mode");
   }
+}
+
+// ─── Payment totals ──────────────────────────────────────────────────────────
+
+/**
+ * Each amount's part of their sum in whole percents that add up to 100. Rounded down, then the percents still missing go
+ * one each to the largest remainders, the first of equal ones; an amount of 0 has none, so it stays at 0. All 0 when the sum is.
+ */
+export function wholePercents(amounts: readonly number[]): number[] {
+  if (amounts.some((amount) => !Number.isSafeInteger(amount * 100) || amount < 0)) throw new RangeError(`Not whole amounts from 0: ${amounts.join(", ")}`);
+  const sum = amounts.reduce((total, amount) => total + amount, 0);
+  if (sum === 0) return amounts.map(() => 0);
+
+  const remainders = amounts.map((amount) => (amount * 100) % sum);
+  const percents = amounts.map((amount, index) => (amount * 100 - remainders[index]) / sum);
+  const missing = 100 - percents.reduce((total, percent) => total + percent, 0);
+  const largestFirst = amounts.map((_, index) => index).sort((a, b) => remainders[b] - remainders[a] || a - b);
+  for (const index of largestFirst.slice(0, missing)) percents[index] += 1;
+  return percents;
 }
 
 // ─── Receipts ────────────────────────────────────────────────────────────────

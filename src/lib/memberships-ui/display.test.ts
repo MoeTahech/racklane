@@ -12,24 +12,36 @@ import {
 import { localDateOf, localDaysBetween, startOfZonedDay, zonedToInstant, type LocalDate } from "@/lib/time";
 import type { JoinablePlan, MyMembership, MyPayment } from "@/lib/services/memberships/queries";
 import {
+  addOnLines,
   canCancelFreeze,
   changePlanOptions,
+  changePlanText,
   closingText,
   correctionEffect,
+  creditsText,
   freezeDayCount,
   freezeDaysText,
   freezeLastDay,
+  freezeTiles,
   formatPeriodEnd,
   formatPeriodEndDay,
   endsSoonText,
-  lastPaymentFor,
+  groupFreezes,
+  lastPayment,
   membershipEndText,
+  membershipLineText,
   membershipPeriodText,
+  pastFreezesText,
   membershipRowText,
   nearDayText,
   pastPeriodText,
   paidText,
   paymentCoversText,
+  keptFromText,
+  noPaymentsText,
+  notCountedText,
+  paidAtText,
+  paymentDaysTitle,
   paymentRangeText,
   periodEndParts,
   periodProgress,
@@ -508,8 +520,21 @@ describe("changePlanOptions", () => {
   ): Pick<MyMembership, "plan" | "seat" | "source">[] => [{ plan: current, seat: { role, joinedAt: NOW, endedAt: null }, source }];
   const ids = (plans: readonly JoinablePlan[]) => plans.map((p) => p.id);
 
-  it("lists the other recurring base plans for an owner, never their own plan", () => {
-    expect(ids(changePlanOptions(all, holding(basic)))).toEqual(["premium", "couples"]);
+  it("lists the recurring base plans for an owner, their own among them", () => {
+    expect(ids(changePlanOptions(all, holding(basic)))).toEqual(["basic", "premium", "couples"]);
+  });
+
+  it("adds the owner's plan when it is no longer sold, to compare with", () => {
+    const old = plan({ id: "old", name: "Old Basic", description: "Not sold any more" });
+    const options = changePlanOptions(all, holding(old));
+    expect(ids(options)).toEqual(["basic", "premium", "couples", "old"]);
+    expect(options.at(-1)?.description).toBeNull();
+    expect(changePlanOptions([dayPass], holding(old))).toEqual([]);
+  });
+
+  it("says where to change and the least a month costs", () => {
+    expect(changePlanText([premium, basic])).toBe("At the front desk, from $30 a month");
+    expect(changePlanText([basic, plan({ id: "euro", currency: "EUR" })])).toBe("At the front desk");
   });
 
   it("leaves out the Day Pass, trials and add-ons", () => {
@@ -567,6 +592,79 @@ describe("paymentRangeText", () => {
     [null, null, "All days"],
   ])("%s to %s → %s", (from, to, expected) => {
     expect(paymentRangeText({ from, to })).toBe(expected);
+  });
+});
+
+describe("paymentDaysTitle", () => {
+  // 1 January 2027, 00:30 in Beirut, while it is still 2026 in UTC.
+  const newYear = new Date("2026-12-31T22:30:00.000Z");
+  const lateDecember = new Date("2026-12-31T12:00:00.000Z");
+
+  it.each([
+    ["2026-12-25", "2026-12-31", "25 to 31 December"],
+    ["2026-11-28", "2026-12-04", "28 November to 4 December"],
+    ["2026-12-31", "2026-12-31", "Thursday 31 December"],
+    ["2025-12-25", "2025-12-31", "25 to 31 Dec 2025"],
+    ["2025-12-31", "2026-01-02", "31 Dec 2025 to 2 Jan 2026"],
+    ["2026-12-01", null, "From 1 Dec 2026"],
+    [null, "2026-12-30", "Up to 30 Dec 2026"],
+    [null, null, "All days"],
+  ])("%s to %s → %s", (from, to, expected) => {
+    expect(paymentDaysTitle({ from, to }, TZ, lateDecember)).toBe(expected);
+  });
+
+  it("goes by the year at the gym", () => {
+    expect(paymentDaysTitle({ from: "2026-12-26", to: "2027-01-01" }, TZ, newYear)).toBe("26 Dec 2026 to 1 Jan 2027");
+    expect(paymentDaysTitle({ from: "2027-01-01", to: "2027-01-01" }, TZ, newYear)).toBe("Friday 1 January");
+  });
+});
+
+describe("keptFromText and notCountedText", () => {
+  it.each([
+    [14, false, "kept from 14 payments"],
+    [1, false, "kept from 1 payment"],
+    [0, false, "no payments"],
+    [2, true, "from 2 matching payments"],
+    [1, true, "from 1 matching payment"],
+    [0, true, "no matching payments"],
+  ])("%i payments, searched %s → %s", (count, searched, expected) => {
+    expect(keptFromText(count, searched)).toBe(expected);
+  });
+
+  it.each([
+    [0, null, null],
+    [1, null, "1 voided or unpaid payment doesn't count"],
+    [3, null, "3 voided or unpaid payments don't count"],
+    [3, "Voided", "Voided payments don't count"],
+    [0, "Voided", null],
+  ])("%i not counted, status %s → %s", (notCounted, status, expected) => {
+    expect(notCountedText(notCounted, status)).toBe(expected);
+  });
+});
+
+describe("noPaymentsText", () => {
+  it.each([
+    ["CASH", null, "", "No payments in cash"],
+    ["WHISH", "Partly refunded", "", "No partly refunded payments by Whish"],
+    ["OMT", null, "maya", "No payments by OMT match “maya”"],
+    ["BANK_TRANSFER", "Voided", "maya", "No voided payments by bank transfer match “maya”"],
+    ["STRIPE", null, "", "No payments by card"],
+    ["OTHER", null, "", "No payments by another method"],
+  ] as const)("%s, status %s, search %j → %s", (method, status, query, expected) => {
+    expect(noPaymentsText({ method, status, query })).toBe(expected);
+  });
+});
+
+describe("paidAtText", () => {
+  const now = new Date("2026-12-31T12:00:00.000Z");
+
+  it.each([
+    ["2026-12-31T11:19:00.000Z", "31 Dec, 13:19"],
+    ["2026-12-30T22:05:00.000Z", "31 Dec, 00:05"],
+    ["2026-01-01T09:00:00.000Z", "1 Jan, 11:00"],
+    ["2025-12-31T09:00:00.000Z", "31 Dec 2025, 11:00"],
+  ])("%s → %s", (paidAt, expected) => {
+    expect(paidAtText(new Date(paidAt), TZ, now)).toBe(expected);
   });
 });
 
@@ -888,33 +986,97 @@ describe("recordPaymentNotice", () => {
   });
 });
 
-describe("lastPaymentFor", () => {
-  const payment = (id: string, overrides: Partial<Pick<MyPayment, "membershipId" | "status" | "paidAt">> = {}) => ({
+describe("lastPayment", () => {
+  const payment = (id: string, overrides: Partial<Pick<MyPayment, "status" | "paidAt">> = {}) => ({
     id,
-    membershipId: "m1",
     status: "SUCCEEDED" as PaymentStatus,
     paidAt: NOW,
     ...overrides,
   });
 
-  it("picks the latest paid or partly refunded payment on the membership", () => {
-    const payments = [
-      payment("older", { paidAt: at(-60 * DAY) }),
-      payment("partly", { status: "PARTIALLY_REFUNDED", paidAt: at(-30 * DAY) }),
-      payment("other-membership", { membershipId: "m2", paidAt: at(-DAY) }),
-    ];
-    expect(lastPaymentFor("m1", payments)?.id).toBe("partly");
-    expect(lastPaymentFor("m2", payments)?.id).toBe("other-membership");
+  it("picks the latest paid or partly refunded payment", () => {
+    const payments = [payment("older", { paidAt: at(-60 * DAY) }), payment("partly", { status: "PARTIALLY_REFUNDED", paidAt: at(-30 * DAY) })];
+    expect(lastPayment(payments)?.id).toBe("partly");
   });
 
   it.each<PaymentStatus>(["VOIDED", "REFUNDED", "PENDING", "FAILED", "DISPUTED"])("skips a %s payment", (status) => {
     const payments = [payment("skipped", { status, paidAt: NOW }), payment("paid", { paidAt: at(-DAY) })];
-    expect(lastPaymentFor("m1", payments)?.id).toBe("paid");
+    expect(lastPayment(payments)?.id).toBe("paid");
   });
 
-  it("is null without a payment on the membership, as for a partner", () => {
-    expect(lastPaymentFor("m1", [])).toBeNull();
-    expect(lastPaymentFor("m1", [payment("voided", { status: "VOIDED" }), payment("elsewhere", { membershipId: null })])).toBeNull();
+  it("is null without one that counts", () => {
+    expect(lastPayment([])).toBeNull();
+    expect(lastPayment([payment("voided", { status: "VOIDED" })])).toBeNull();
+  });
+});
+
+describe("the member's memberships in words", () => {
+  const BASE_PLAN = { type: "BASE", openAccess: true, classAccess: "NONE", credits: null, trialKind: null } as MyMembership["plan"];
+  const PACK_PLAN = { ...BASE_PLAN, type: "ADDON", openAccess: false, classAccess: "CREDITS", credits: 10 } as MyMembership["plan"];
+  const mine = (overrides: Partial<Parameters<typeof addOnLines>[0]> = {}) => ({
+    status: "ACTIVE" as MembershipStatus,
+    plan: BASE_PLAN,
+    creditBalance: null,
+    freezes: [],
+    currentPeriodStart: at(-5 * DAY),
+    currentPeriodEnd: new Date("2026-12-30T20:00:00.000Z"),
+    endsAtClosing: false,
+    ...overrides,
+  });
+  const pack = (creditBalance: number) => mine({ plan: PACK_PLAN, creditBalance });
+  const running = { id: "f1", category: null, reason: null, requestedAt: null, status: "APPROVED" as FreezeStatus, ...freeze({ year: 2026, month: 12, day: 1 }, { year: 2026, month: 12, day: 7 }) };
+  const today = { endsAtClosing: true, currentPeriodStart: at(-HOUR), currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z") };
+
+  it("says an add-on's credits, then how long they last with the time they end", () => {
+    expect(addOnLines(pack(8), TZ, NOW)).toEqual(["8 of 10 credits left", "28 days left, ends 30 Dec 2026, until 22:00"]);
+    expect(addOnLines({ ...pack(8), ...today, endsAtClosing: false }, TZ, NOW)[1]).toBe("Last day, ends 2 Dec 2026, until 22:00");
+  });
+
+  it("says of a used-up add-on only that", () => {
+    expect(addOnLines(pack(0), TZ, NOW)).toEqual(["All 10 credits used"]);
+  });
+
+  it("gives a trial no day count, which would contradict the 7 days it was offered with", () => {
+    const trial = mine({ plan: { ...PACK_PLAN, credits: 1, trialKind: "CLASS" }, creditBalance: 1 });
+    expect(addOnLines(trial, TZ, NOW)).toEqual(["1 credit left", "Ends 30 Dec 2026, until 22:00"]);
+  });
+
+  it("says a membership in one line, by what matters about it today", () => {
+    expect(membershipLineText(mine(), TZ, NOW)).toBe("28 days left, ends 30 Dec 2026");
+    expect(membershipLineText(mine({ freezes: [running] }), TZ, NOW)).toBe("Starts again on Tuesday 8 December, ends 30 Dec 2026");
+    expect(membershipLineText(mine(today), TZ, NOW)).toBe("Valid today until closing (22:00)");
+    expect(membershipLineText(pack(8), TZ, NOW)).toBe("8 of 10 credits left, ends 30 Dec 2026");
+    expect(membershipLineText(pack(0), TZ, NOW)).toBe("All 10 credits used");
+    const withCredits = mine({ plan: { ...BASE_PLAN, classAccess: "CREDITS", credits: 8 }, creditBalance: 0 });
+    expect(membershipLineText(withCredits, TZ, NOW)).toBe("28 days left, all 8 credits used, ends 30 Dec 2026");
+  });
+});
+
+describe("a member's freezes", () => {
+  const days = freeze({ year: 2026, month: 11, day: 10 }, { year: 2026, month: 11, day: 16 });
+  const ahead = freeze({ year: 2026, month: 12, day: 10 }, { year: 2026, month: 12, day: 16 });
+  const of = (status: FreezeStatus, window = days) => ({ status, ...window });
+
+  it("are running, open or past", () => {
+    const now = of("APPROVED", freeze({ year: 2026, month: 12, day: 1 }, { year: 2026, month: 12, day: 7 }));
+    const [requested, approved, lapsed, over] = [of("REQUESTED", ahead), of("APPROVED", ahead), of("REQUESTED"), of("APPROVED")];
+    const past = [lapsed, over, of("REJECTED", ahead), of("CANCELLED", ahead), of("COMPLETED")];
+    expect(groupFreezes([now, requested, approved, ...past], NOW)).toEqual({ running: true, open: [requested, approved], past });
+    expect(groupFreezes([], NOW)).toEqual({ running: false, open: [], past: [] });
+  });
+
+  it("are counted with how many were used", () => {
+    expect(pastFreezesText([of("REJECTED"), of("CANCELLED")], NOW)).toBe("2 requests, none used");
+    expect(pastFreezesText([of("REJECTED"), of("COMPLETED"), of("APPROVED")], NOW)).toBe("3 requests, 2 used");
+    expect(pastFreezesText([of("COMPLETED")], NOW)).toBe("1 request, used");
+    expect(pastFreezesText([of("REJECTED")], NOW)).toBe("1 request, not used");
+  });
+
+  it("have a tile for the first and the last day, and the year once that day has come round again", () => {
+    const window = freeze({ year: 2026, month: 11, day: 28 }, { year: 2026, month: 11, day: 29 });
+    expect(freezeTiles(window, TZ, NOW)).toEqual({ first: { day: "28", month: "Nov" }, last: { day: "29", month: "Nov" }, year: null });
+    expect(freezeTiles(window, TZ, new Date("2027-11-27T08:00:00.000Z")).year).toBeNull();
+    expect(freezeTiles(window, TZ, new Date("2027-11-28T08:00:00.000Z")).year).toBe("2026");
   });
 });
 
@@ -974,29 +1136,41 @@ describe("membershipEndText", () => {
     currentPeriodEnd: new Date("2026-12-26T20:00:00.000Z"),
     accessUntil: null,
     frozenUntil: null,
+    endsSoon: false,
   } as const;
   const text = (overrides: Partial<Parameters<typeof membershipEndText>[0]> = {}, now = NOW) => membershipEndText({ ...row, ...overrides }, TZ, now);
 
   it("counts the whole local days that are left", () => {
-    expect(text()).toEqual({ day: "26 Dec 2026", detail: "24 days left" });
-    expect(text({ currentPeriodEnd: new Date("2026-12-03T20:00:00.000Z") })).toEqual({ day: "3 Dec 2026", detail: "1 day left" });
+    expect(text()).toEqual({ day: "26 Dec 2026", detail: "24 days left", soon: false });
+    expect(text({ currentPeriodEnd: new Date("2026-12-03T20:00:00.000Z") })).toMatchObject({ day: "3 Dec 2026", detail: "1 day left" });
     expect(text({}, new Date("2026-12-25T21:59:00.000Z")).detail).toBe("1 day left");
     expect(text({}, new Date("2026-12-25T22:00:00.000Z")).detail).toBe("Last day");
   });
 
   it("counts a midnight end as the end of the day before", () => {
-    expect(text({ currentPeriodEnd: new Date("2026-12-26T22:00:00.000Z") })).toEqual({ day: "26 Dec 2026", detail: "24 days left" });
+    expect(text({ currentPeriodEnd: new Date("2026-12-26T22:00:00.000Z") })).toMatchObject({ day: "26 Dec 2026", detail: "24 days left" });
+  });
+
+  it("is soon only while the days left are what counts", () => {
+    const soon = (overrides: Parameters<typeof text>[0] = {}) => text({ endsSoon: true, currentPeriodEnd: at(3 * DAY), ...overrides }).soon;
+    expect(soon()).toBe(true);
+    expect(soon({ currentPeriodEnd: at(HOUR) })).toBe(true);
+    expect(soon({ status: "FROZEN", frozenUntil: at(DAY) })).toBe(false);
+    expect(soon({ status: "PAST_DUE", accessUntil: at(DAY) })).toBe(false);
+    expect(soon({ endsAtClosing: true })).toBe(false);
+    expect(soon({ status: "CANCELLED", endedAt: at(-HOUR) })).toBe(false);
+    expect(soon({ currentPeriodEnd: at(-2 * DAY) })).toBe(false);
   });
 
   it("shows until when a pass for today works", () => {
     const today = { endsAtClosing: true, currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z") };
-    expect(text(today)).toEqual({ day: "2 Dec 2026", detail: "Today, until 22:00" });
+    expect(text(today)).toEqual({ day: "2 Dec 2026", detail: "Today, until 22:00", soon: false });
     expect(text({ ...today, currentPeriodEnd: new Date("2026-12-02T22:00:00.000Z") }).detail).toBe("Today, end of day");
   });
 
   it("shows the day a frozen membership starts again", () => {
     const frozenUntil = new Date("2027-01-05T22:00:00.000Z");
-    expect(text({ status: "FROZEN", frozenUntil })).toEqual({ day: "26 Dec 2026", detail: "Back on 6 Jan 2027" });
+    expect(text({ status: "FROZEN", frozenUntil })).toEqual({ day: "26 Dec 2026", detail: "Back on 6 Jan 2027", soon: false });
     expect(text({ status: "FROZEN" }).detail).toBe("24 days left");
   });
 
@@ -1006,25 +1180,57 @@ describe("membershipEndText", () => {
   });
 
   it("shows when an ended membership ended, not when its period would have", () => {
-    expect(text({ status: "CANCELLED", endedAt: at(-HOUR) })).toEqual({ day: "2 Dec 2026", detail: "Ended today" });
-    expect(text({ status: "EXPIRED", endedAt: new Date("2026-12-01T20:00:00.000Z") })).toEqual({ day: "1 Dec 2026", detail: "Ended 1 day ago" });
-    expect(text({ status: "EXPIRED", endedAt: new Date("2026-11-20T22:00:00.000Z") })).toEqual({ day: "20 Nov 2026", detail: "Ended 12 days ago" });
+    const ended = (day: string, detail: string) => ({ day, detail, soon: false });
+    expect(text({ status: "CANCELLED", endedAt: at(-HOUR) })).toEqual(ended("2 Dec 2026", "Ended today"));
+    expect(text({ status: "EXPIRED", endedAt: new Date("2026-12-01T20:00:00.000Z") })).toEqual(ended("1 Dec 2026", "Ended 1 day ago"));
+    expect(text({ status: "EXPIRED", endedAt: new Date("2026-11-20T22:00:00.000Z") })).toEqual(ended("20 Nov 2026", "Ended 12 days ago"));
   });
 
   it("shows the day a partner left, also right after midnight", () => {
-    expect(text({ status: "LEFT", endedAt: new Date("2026-11-29T22:00:00.000Z") })).toEqual({ day: "30 Nov 2026", detail: "Left 2 days ago" });
+    expect(text({ status: "LEFT", endedAt: new Date("2026-11-29T22:00:00.000Z") })).toEqual({ day: "30 Nov 2026", detail: "Left 2 days ago", soon: false });
   });
 
   it("says nothing about days when the period is over but renews", () => {
     expect(text({ currentPeriodEnd: at(-2 * DAY) }).detail).toBeNull();
   });
 
-  it("joins the plan and the day's meaning on one line for phones", () => {
+  describe("on one line with the plan, for phones", () => {
     const line = (overrides = {}) => membershipRowText({ ...row, planName: "Basic", ...overrides }, TZ, NOW);
-    expect(line()).toBe("Basic, 24 days left");
-    expect(line({ status: "CANCELLED", endedAt: at(-HOUR) })).toBe("Basic, ended today");
-    expect(line({ status: "PAST_DUE", accessUntil: at(2 * DAY) })).toBe("Basic, access until 4 Dec 2026");
-    expect(line({ currentPeriodEnd: at(-2 * DAY) })).toBe("Basic");
+
+    it("names the last day, also while frozen", () => {
+      expect(line()).toBe("Basic, ends 26 Dec");
+      expect(line({ currentPeriodEnd: new Date("2027-03-31T20:00:00.000Z") })).toBe("Basic, ends 31 Mar");
+      expect(line({ status: "FROZEN", frozenUntil: at(DAY) })).toBe("Basic, ends 26 Dec");
+      expect(line({ endsAtClosing: true })).toBe("Basic, ends 26 Dec");
+    });
+
+    it("has the year once the day alone could be this year's or next year's", () => {
+      expect(line({ currentPeriodEnd: new Date("2027-12-01T20:00:00.000Z") })).toBe("Basic, ends 1 Dec");
+      expect(line({ currentPeriodEnd: new Date("2027-12-02T20:00:00.000Z") })).toBe("Basic, ends 2 Dec 2027");
+    });
+
+    it("says what has ended, is past due or is for today", () => {
+      expect(line({ status: "CANCELLED", endedAt: at(-HOUR) })).toBe("Basic, ended today");
+      expect(line({ status: "PAST_DUE", accessUntil: at(2 * DAY) })).toBe("Basic, access until 4 Dec 2026");
+      expect(line({ endsAtClosing: true, currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z") })).toBe("Basic, today, until 22:00");
+      expect(line({ currentPeriodEnd: at(-2 * DAY) })).toBe("Basic");
+    });
+  });
+});
+
+describe("creditsText", () => {
+  it.each([
+    [10, 10, "10 of 10 credits left"],
+    [1, 10, "1 of 10 credits left"],
+    [0, 10, "All 10 credits used"],
+    [-1, 10, "All 10 credits used"],
+    [12, 10, "12 credits left"],
+    [1, 1, "1 credit left"],
+    [0, 1, "The only credit is used"],
+    [3, null, "3 credits left"],
+    [0, null, "No credits left"],
+  ])("%i left of %j: %s", (balance, planCredits, text) => {
+    expect(creditsText(balance, planCredits)).toBe(text);
   });
 });
 
@@ -1085,14 +1291,17 @@ describe("pastPeriodText", () => {
     expect(pastPeriodText({ ...entry, status: "CANCELLED", endedAt: NOW, ...paid }, TZ, NOW)).toBe("2 Dec 2026");
   });
 
-  it("doesn't call a cancelled pass valid, today or later", () => {
+  it("doesn't call a pass that is over valid, today or later", () => {
     const pass = { currentPeriodStart: at(-HOUR), currentPeriodEnd: new Date("2026-12-02T20:00:00.000Z"), endsAtClosing: true };
     const cancelled = { ...entry, status: "CANCELLED", endedAt: NOW, ...pass } as const;
     expect(pastPeriodText(cancelled, TZ, NOW)).toBe("2 Dec 2026");
     expect(pastPeriodText(cancelled, TZ, at(3 * DAY))).toBe("2 Dec 2026");
-    expect(pastPeriodText({ ...cancelled, status: "EXPIRED", endedAt: pass.currentPeriodEnd }, TZ, at(3 * DAY))).toBe(
-      "2 Dec 2026, until closing (22:00)",
-    );
+    const expired = { ...cancelled, status: "EXPIRED", endedAt: pass.currentPeriodEnd } as const;
+    // On its own evening, after closing, and later.
+    expect(pastPeriodText(expired, TZ, at(13 * HOUR))).toBe("2 Dec 2026");
+    expect(pastPeriodText(expired, TZ, at(3 * DAY))).toBe("2 Dec 2026");
+    const midnight = new Date("2026-12-02T22:00:00.000Z");
+    expect(pastPeriodText({ ...expired, currentPeriodEnd: midnight, endedAt: midnight }, TZ, at(3 * DAY))).toBe("2 Dec 2026");
   });
 });
 

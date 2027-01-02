@@ -9,12 +9,14 @@ type ProgressBarProps = {
   /** What the position means in words, e.g. "Day 31 of 92, 61 days left, ends 4 Feb 2027". */
   valueText: string;
   min?: number;
-  /** `ticks` cuts the bar into 40 slanted ticks, for the membership card. */
+  /** `ticks` cuts the bar into 40 ticks, for the membership card. */
   look?: "line" | "ticks";
-  /** With `ticks`: how many positions at the end were added by a freeze, drawn in ice blue where the fill doesn't reach. */
-  added?: number;
+  /** `over` is grey, for something that is used up; `ice` blue, for a frozen membership. */
+  tone?: keyof typeof FILLS;
   className?: string;
 };
+
+const FILLS = { running: "bg-primary", over: "bg-muted-foreground", ice: "bg-pass-ice" };
 
 /** As many as `mask-ticks` in `globals.css` cuts. */
 const TICKS = 40;
@@ -32,7 +34,7 @@ function wholeTicks(fraction: number): number {
  * track and the fill keep a transparent border so forced colours (Windows High Contrast) still draw
  * them; `globals.css` gives the fill system colours there.
  */
-export function ProgressBar({ label, value, max, valueText, min = 1, look = "line", added = 0, className }: ProgressBarProps) {
+export function ProgressBar({ label, value, max, valueText, min = 1, look = "line", tone = "running", className }: ProgressBarProps) {
   const share = (part: number) => (max > 0 ? Math.min(Math.max(part / max, 0), 1) : 0);
   const aria = {
     role: "progressbar",
@@ -46,12 +48,9 @@ export function ProgressBar({ label, value, max, valueText, min = 1, look = "lin
 
   if (look === "ticks") {
     return (
-      <div {...aria} className={cn("h-6.5 w-full border border-transparent px-1.25", className)}>
-        <div className="relative h-full skew-x-20 bg-foreground/24 mask-ticks">
-          {added > 0 ? (
-            <div data-slot="progress-added" className="absolute inset-y-0 right-0 bg-pass-ice" style={{ width: percent(wholeTicks(share(added))) }} />
-          ) : null}
-          <div data-slot="progress-fill" className="absolute inset-y-0 left-0 bg-primary" style={{ width: percent(wholeTicks(share(value))) }} />
+      <div {...aria} className={cn("h-4 w-full border border-transparent", className)}>
+        <div className="h-full bg-foreground/24 mask-ticks">
+          <div data-slot="progress-fill" className={cn("h-full", FILLS[tone])} style={{ width: percent(wholeTicks(share(value))) }} />
         </div>
       </div>
     );
@@ -61,7 +60,7 @@ export function ProgressBar({ label, value, max, valueText, min = 1, look = "lin
     <div {...aria} className={cn("h-2.5 w-full overflow-hidden rounded-full border border-transparent bg-border", className)}>
       <div
         data-slot="progress-fill"
-        className="h-full rounded-full border border-transparent bg-primary"
+        className={cn("h-full rounded-full border border-transparent", FILLS[tone])}
         style={{ width: percent(share(value)) }}
       />
     </div>

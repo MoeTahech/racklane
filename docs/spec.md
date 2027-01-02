@@ -159,7 +159,8 @@ Prices are placeholders in USD, editable by the admin; not final.
 - `/admin/trainers` lists the team above the invites: every
   user with the trainer role, however they got it (invite or Users page),
   anonymized accounts left out, sorted by name (case-insensitive), with name,
-  email and the day they joined. "Invite a trainer" opens the invite form in a dialog.
+  email and the day they joined. One search covers both: the team by name or email, the invites
+  by the email they went to. "Invite a trainer" opens the invite form in a dialog.
   Each invite says what became of it (link works until, accepted, ran out, withdrawn). Roles are still changed only on the Users page, which it links to.
   A role change there invalidates the trainers page, so its list is current on
   the next visit.
@@ -261,7 +262,7 @@ the freeze cap is set per plan.
   member page says in one line that the plan doesn't include freezes. A monthly member
   who wants a break doesn't renew. Only recurring `BASE` plans may have a value above 0
   (database constraint).
-- **Days left.** The freeze form shows the freeze days left, counted for a freeze ending
+- **Days left.** The page shows the freeze days left above the freeze form, counted for a freeze ending
   on the earliest allowed start day. That is a lower bound: a later freeze may have more
   days left, never fewer, and the server checks the exact dates. When it is 0 the form is
   hidden and the page says the plan's freeze days for the last 12 months are used up.
@@ -375,7 +376,7 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     approval, an approved one says where the end date moved. While one runs, the card says "On a
     break" and the day the membership starts again. The owner can withdraw or cancel one until it
     starts. "Request a freeze" opens the request form in
-    place; it asks for a reason category and shows the freeze days left. On a plan without
+    place; it asks for the dates and a reason category, below the freeze days left. On a plan without
     freezes, or with no days left, a one-line explanation replaces it. Only the owner sees
     the reason category. During the partner cooldown the invite form is replaced by the date
     from which a partner can be invited. The page fills one button as its main action: the freeze
@@ -391,22 +392,25 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
     while the member holds no current base membership. With no current membership at all,
     the page tells them to start a trial (if one is offered) or visit the front desk.
   - Payments (date, plan, amount and refunded amount, method, status, period covered) and
-    past memberships (status, including "Left", end date, period). A partner who left or was
+    past memberships (status, including "Left", end date, period), folded unless the member has no
+    membership now. A partner who left or was
     removed sees "Left", the day they left and the days they were on it, whatever happens to
     the membership afterwards. Members never see
     who recorded a payment, its reference or note, or void and refund reasons.
 - **Admin Today** (`/admin/today`, where the admin area starts): what the front desk has to do.
-  A search that opens the members list, the pending freeze requests (soonest start first, with
+  A member search that shows the first eight people it finds in place of the lists, with a link to
+  all of them on the members list; the pending freeze requests (soonest start first, with
   each request's reason category; approve, or reject with an optional reason the member sees),
   front-desk memberships of recurring gym plans that end within 7 days (soonest first, "Extend,
   $x"), members who joined in the last 14 days and never had a membership (newest first), and what
-  was taken today (kept after refunds, by method, and the latest payments). Each list shows five
+  was taken today (kept after refunds, by method; each method leads to its payments). Each list shows five
   and says how many there are, with a link to the rest. Each part loads on its own, so one that
   can't be loaded says so and the others work.
 - **Admin Members** (`/admin/members`): search by name or email, with each member's base
   membership and what its end means today ("54 days left", "Back on 6 Jan 2027"). Filters with
   counts: all, active, frozen, past due, ended (had a base membership, none running), no
-  membership. A search keeps the filter and a filter keeps the search. A member's page has one main action:
+  membership. Every list in the admin area is searched while typing, by name or email; the
+  matching letters are marked, a search keeps the filter and a filter keeps the search. A member's page has one main action:
   "Extend, $81" when their membership can be extended, else "Start a membership" when a payment
   can be recorded; "Change or add plan" stands beside Extend. Each opens a side panel with the
   payment form (the switch confirmation described under Replacing an open base appears only when
@@ -415,8 +419,8 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   the trials they used.
 - **Admin Memberships** (`/admin/memberships`): while freeze requests wait, one line that leads to
   them on Today; below it the memberships: running (the start, soonest end first), ending in
-  7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan and
-  source. "Past due" shows in both lists only when there is one, or while it is chosen. A
+  7 days, past due, frozen, or ended (latest first), each with its count, narrowed by plan,
+  source and a search for the owner or a partner who is on it now. "Past due" shows in both lists only when there is one, or while it is chosen. A
   membership's page shows how it stands, "Extend, $x" (the same side panel), seats, invites, payments
   with their full history and the void or refund each still accepts, freezes with their reason
   category (approve, reject, or cancel an approved one), credits for credit plans, and its whole
@@ -427,9 +431,12 @@ Built for the manual-payment phase; Stripe checkout comes in milestone 2b.
   read out as "Today, 3 freeze requests waiting". It updates after any admin action and
   on a page load, not while the admin only navigates (no polling).
 - **Admin Payments** (`/admin/payments`): the payments of the last 7 days, today, this
-  month, any days chosen, or all of them (whole local days, inclusive), narrowed by method and
-  status, with totals per currency (kept after refunds, then per method, count, taken,
-  refunded) over all payments matching the filters, not just the page. Totals exclude
+  month, any days chosen, or all of them (whole local days, inclusive), narrowed by method,
+  status and a search for the member, with a panel beside them that totals, per
+  currency, what was kept after refunds and what went back, then each method's amount, number of
+  payments and share (whole percents that add up to 100). The totals cover all payments matching
+  the dates, status and search, not just the page, and never follow the method: choosing one in
+  the panel narrows only the list. Totals exclude
   voided, pending, and failed payments. Disputed payments are counted for now; the Stripe
   milestone revisits that.
 - **Confirmations.** These actions ask in a dialog: void (reason required), refund (amount

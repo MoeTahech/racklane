@@ -1,11 +1,12 @@
 import { ActionResults, ActionResultsProvider } from "@/components/action-results";
 import { EmptyState } from "@/components/empty-state";
 import { ADMIN_HOME } from "@/components/layout/nav";
+import { EndsSoon } from "@/components/membership-end";
 import { PersonCell } from "@/components/person-cell";
 import { requirePageUser } from "@/lib/auth/session";
-import { listHref } from "@/lib/list-href";
+import { countText } from "@/lib/found-text";
 import { loadOrNull } from "@/lib/load-or-null";
-import { endsSoonText } from "@/lib/memberships-ui/display";
+import { daysLeftText, endsSoonText } from "@/lib/memberships-ui/display";
 import { listMembershipsToExtend } from "@/lib/services/memberships/queries";
 import { ExtendButton } from "../memberships/extend-panel";
 import { PartUnavailable, TodayRows, TodaySection } from "./today-section";
@@ -22,8 +23,8 @@ export async function EndingSoon() {
     <ActionResultsProvider>
       <TodaySection
         title={ENDING_TITLE}
-        total={list?.total}
-        more={more ? { href: listHref("/admin/memberships", { status: "ending" }), label: "See everything that ends in 7 days" } : null}
+        count={list?.total ? countText(list.total, "person", "people") : undefined}
+        more={more ? { href: "/admin/memberships", label: "See everything that ends in 7 days" } : null}
       >
         <ActionResults />
         {!list ? (
@@ -39,20 +40,24 @@ export async function EndingSoon() {
                 name={owner.name}
                 href={`/admin/members/${owner.id}`}
                 detail={`${planName}, ${endsSoonText(currentPeriodEnd, list.timeZone, list.now)}`}
+                phoneDetail={<EndsSoon>{daysLeftText(currentPeriodEnd, list.timeZone, list.now) ?? "Last day"}</EndsSoon>}
               />
             )}
-            actions={({ id, planName, owner, extension }) => (
-              <ExtendButton
-                membershipId={id}
-                planName={planName}
-                payer={owner}
-                extension={extension}
-                timeZone={list.timeZone}
-                variant="secondary"
-                size="default"
-                context={`, ${owner.name}, ${planName}`}
-              />
-            )}
+            oneAction
+            actions={({ id, planName, owner, extension }) =>
+              extension ? (
+                <ExtendButton
+                  membershipId={id}
+                  planName={planName}
+                  payer={owner}
+                  extension={extension}
+                  timeZone={list.timeZone}
+                  variant="secondary"
+                  size="default"
+                  context={`, ${owner.name}, ${planName}`}
+                />
+              ) : null
+            }
           />
         )}
       </TodaySection>

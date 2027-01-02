@@ -1,46 +1,85 @@
-import { Suspense } from "react";
-import { ADMIN_NAV_GROUPS, FRONT_DESK_NAV, type NavBadges } from "./nav";
+"use client";
+
+import { ChevronRightIcon } from "lucide-react";
+import { Suspense, useState, useSyncExternalStore } from "react";
+import { cn } from "@/lib/utils";
+import { adminMenuCookie, MENU_WIDE_QUERY, type AdminMenuChoice } from "./admin-menu";
+import { ADMIN_NAV_GROUPS, menuFoldClass, type NavBadges } from "./nav";
 import { NavLinks } from "./nav-links";
 import { NavLinksFallback } from "./nav-links-fallback";
 
-/** The admin menu beside the page, from `md` up: a labelled list for each group. */
-export function AdminNav({ badges }: { badges?: NavBadges }) {
+/**
+ * The choice made since the page was loaded. The layout isn't rendered again on navigation, and a copy of it that was
+ * loaded before the choice has the old cookie, so this one wins over what the server read.
+ */
+let chosenHere: AdminMenuChoice | null = null;
+
+function subscribeToWidth(onChange: () => void): () => void {
+  const query = window.matchMedia(MENU_WIDE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Whether the window is wide enough for the words; null until the script runs, since the server can't know. */
+function useWideWindow(): boolean | null {
+  return useSyncExternalStore<boolean | null>(
+    subscribeToWidth,
+    () => window.matchMedia(MENU_WIDE_QUERY).matches,
+    () => null,
+  );
+}
+
+/**
+ * The admin menu beside the page, from `md` up: a labelled list for each group. The round button on its edge shrinks it
+ * to icons, each with its name for screen readers and in a tooltip, and keeps that in a cookie (`stored`). Without a
+ * choice the window's width decides, in CSS alone (`menu-icons`), so the first paint is right either way.
+ */
+export function AdminNav({ stored = null, badges }: { stored?: AdminMenuChoice | null; badges?: NavBadges }) {
+  const [choice, setChoice] = useState(() => chosenHere ?? stored);
+  const wide = useWideWindow();
+  const full = choice ? choice === "full" : wide;
+
+  function toggle() {
+    const next = full ? "icons" : "full";
+    chosenHere = next;
+    setChoice(next);
+    document.cookie = adminMenuCookie(next);
+  }
+
   return (
-    <nav aria-label="Admin" className="hidden border-r border-border md:block print:hidden">
-      <div className="sticky top-0 flex max-h-dvh flex-col gap-6 overflow-y-auto px-4 py-6.5">
-        {ADMIN_NAV_GROUPS.map(({ id, label, items }) => (
+    <nav
+      aria-label="Admin"
+      data-menu={choice ?? "auto"}
+      className="hidden w-47.5 border-r border-border transition-[width] duration-200 menu-icons:w-15 md:block print:hidden"
+    >
+      {/* No height of its own, so the lists start beside the button; it lies on the menu's edge, clear of the page. */}
+      <div className="sticky top-0 z-10 flex h-0 items-start justify-end">
+        <button type="button" aria-label="Full menu" aria-expanded={full ?? undefined} onClick={toggle} className={menuFoldClass}>
+          <ChevronRightIcon aria-hidden strokeWidth={2.6} className="size-4 rotate-180 menu-icons:rotate-0" />
+        </button>
+      </div>
+      {/* Focused links stop below the button when a low window scrolls the menu. */}
+      <div className="sticky top-0 flex max-h-dvh scroll-pt-11 flex-col gap-3 overflow-x-hidden overflow-y-auto px-2.5 py-4 menu-icons:gap-2.5">
+        {ADMIN_NAV_GROUPS.map(({ id, label, items }, index) => (
           <div key={id}>
-            <p id={`admin-nav-${id}`} className="px-3.5 pb-2 text-[0.8125rem] font-semibold text-muted-foreground">
-              {label}
+            <p
+              id={`admin-nav-${id}`}
+              className={cn(
+                "h-6 px-2.5 text-[0.8125rem] leading-5 font-semibold whitespace-nowrap text-muted-foreground",
+                // Shrunk, a line stands for the group's name; the first group starts below the button.
+                index > 0 && "menu-icons:mx-2 menu-icons:mb-2.5 menu-icons:h-0 menu-icons:border-t menu-icons:border-border",
+              )}
+            >
+              <span className="menu-icons:sr-only">{label}</span>
             </p>
-            <ul aria-labelledby={`admin-nav-${id}`} className="flex flex-col gap-1">
+            <ul aria-labelledby={`admin-nav-${id}`} className="flex flex-col gap-0.5">
               <Suspense fallback={<NavLinksFallback items={items} variant="sidebar" withIcons asListItems />}>
-                <NavLinks items={items} variant="sidebar" withIcons asListItems badges={badges} />
+                <NavLinks items={items} variant="sidebar" withIcons asListItems badges={badges} tooltips={full === false} />
               </Suspense>
             </ul>
           </div>
         ))}
       </div>
-    </nav>
-  );
-}
-
-/**
- * The front desk's links at the bottom of a phone; the other admin links are in the phone menu. It is the last thing in
- * the page and sticks to the window's edge, so it never lies over the page's end, and `globals.css` keeps focused
- * controls clear of it. A low window (a phone held sideways, an open keyboard) needs the room, so it isn't there.
- */
-export function AdminTabBar({ badges }: { badges?: NavBadges }) {
-  const { label, items } = FRONT_DESK_NAV;
-  return (
-    <nav
-      aria-label={label}
-      data-slot="admin-tab-bar"
-      className="sticky bottom-0 z-40 flex border-t border-header-border bg-header px-1.5 pt-1.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:hidden short:hidden print:hidden"
-    >
-      <Suspense fallback={<NavLinksFallback items={items} variant="tab" withIcons />}>
-        <NavLinks items={items} variant="tab" withIcons badges={badges} />
-      </Suspense>
     </nav>
   );
 }

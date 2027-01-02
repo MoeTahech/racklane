@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { PriceValue } from "@/components/stat-tile";
+import { PriceValue } from "@/components/stat-value";
 import { motionAllowed } from "@/lib/motion";
 import { countAt, COUNT_MS } from "./count";
 

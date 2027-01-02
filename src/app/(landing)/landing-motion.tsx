@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { currentMotion, onFrames, type Motion } from "@/components/lanes/frame-loop";
 import { motionAllowed } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { currentMotion, onFrames, type Motion } from "./frame-loop";
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 

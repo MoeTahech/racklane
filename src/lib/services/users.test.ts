@@ -4,7 +4,7 @@ import { AuthError, type SessionUser } from "@/lib/auth/guards";
 import { resetDatabase } from "../../../tests/support/database";
 import { createUser } from "../../../tests/support/factories";
 import { sessionUser } from "../../../tests/support/session-user";
-import { listTrainers, listUsers } from "./users";
+import { isMyEmailConfirmed, listTrainers, listUsers } from "./users";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
@@ -57,6 +57,20 @@ describe("listTrainers", () => {
     expect(trainers.slice(-2).map((trainer) => trainer.id)).toEqual(twins.map((twin) => twin.id).sort());
   });
 
+  it("finds trainers by name or email, and nobody else", async () => {
+    await signInAs("ADMIN");
+    await createUser({ role: "TRAINER", name: "Tara Trainer", email: "coach.one@example.test" });
+    await createUser({ role: "TRAINER", name: "Theo Coach", email: "theo@example.test" });
+    await createUser({ role: "TRAINER", name: "Gone Coach", anonymizedAt: new Date() });
+    await createUser({ role: "MEMBER", name: "Member Coach" });
+
+    const names = async (q: unknown) => (await listTrainers({ q })).map((trainer) => trainer.name);
+    expect(await names(" COACH ")).toEqual(["Tara Trainer", "Theo Coach"]);
+    expect(await names("theo@")).toEqual(["Theo Coach"]);
+    expect(await names("maya")).toEqual([]);
+    for (const ignored of ["", "  ", undefined, ["theo"], "x".repeat(101)]) expect(await names(ignored)).toHaveLength(2);
+  });
+
   it("returns an empty list when there are no trainers", async () => {
     await signInAs("ADMIN");
     expect(await listTrainers()).toEqual([]);
@@ -67,6 +81,7 @@ describe("listTrainers", () => {
     await createUser({ role: "TRAINER", name: "Tara Trainer" });
 
     await expect(listTrainers()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "FORBIDDEN");
+    await expect(listTrainers({ q: "tara" })).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "FORBIDDEN");
   });
 
   it("is refused when signed out", async () => {
@@ -76,6 +91,20 @@ describe("listTrainers", () => {
   it("is refused for an admin without two-factor", async () => {
     await signInAs("ADMIN", { twoFactorEnabled: false });
     await expect(listTrainers()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "TWO_FACTOR_REQUIRED");
+  });
+});
+
+describe("isMyEmailConfirmed", () => {
+  it.each(["MEMBER", "TRAINER", "ADMIN"] as const)("tells a %s about their own email only", async (role) => {
+    await createUser({ emailVerified: true });
+    session.user = sessionUser(await createUser({ role, emailVerified: false }));
+    expect(await isMyEmailConfirmed()).toBe(false);
+    session.user = sessionUser(await createUser({ role, emailVerified: true }));
+    expect(await isMyEmailConfirmed()).toBe(true);
+  });
+
+  it("is refused for a signed-out visitor", async () => {
+    await expect(isMyEmailConfirmed()).rejects.toSatisfy((error) => error instanceof AuthError && error.code === "UNAUTHENTICATED");
   });
 });
 
